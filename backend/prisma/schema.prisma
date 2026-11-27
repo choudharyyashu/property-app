@@ -1,0 +1,34 @@
+// =============================================================================
+// WhatsLandlord Backend — Prisma Schema (Phase 1 Foundation)
+// =============================================================================
+// Database: MySQL 8.0+ (InnoDB)
+// ORM: Prisma with provider = "mysql"
+//
+// IMPORTANT:
+// - This is a minimal foundation schema for Phase 1 (health check only).
+// - Full business entities (users, companies, properties, units, tenants,
+//   leases, invoices, payments, ledger, etc.) will be added in later phases
+//   after client approval of financial business rules.
+// - Do NOT run `prisma db push` or `prisma migrate` without explicit approval.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Minimal placeholder model for Prisma schema validation.
+// This will be replaced by the full 29-table schema in Phase 2+.
+// ---------------------------------------------------------------------------
+model HealthCheck {
+  id        Int      @id @default(autoincrement())
+  status    String   @db.VarChar(20)
+  checkedAt DateTime @default(now()) @map("checked_at")
+
+  @@map("_health_checks")
+}
