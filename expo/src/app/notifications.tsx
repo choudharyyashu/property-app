@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 export interface NotificationAlertItem {
   id: string;
@@ -59,6 +60,37 @@ export function NotificationsModuleContent() {
   const [alertsList, setAlertsList] = useState<NotificationAlertItem[]>(
     INITIAL_NOTIFICATIONS_FEED
   );
+
+  const loadNotificationsFromApi = async () => {
+    try {
+      const res = await apiFetch('/api/v1/notifications');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.items) && data.items.length > 0) {
+          setAlertsList(
+            data.items.map((n: any) => ({
+              id: n.id,
+              title: n.title,
+              moduleTag: String(n.type || 'SYSTEM').toUpperCase(),
+              moduleFilterValue: n.type || 'Properties',
+              description: n.message,
+              time: String(n.createdAt || '').slice(11, 16) || 'Now',
+              read: Boolean(n.read),
+              iconName: 'notifications-outline',
+              iconColor: '#1765F5',
+              route: n.actionRoute || undefined,
+            })),
+          );
+        }
+      }
+    } catch {
+      // Keep local fallback when offline/unauthenticated
+    }
+  };
+
+  useEffect(() => {
+    loadNotificationsFromApi();
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Unread' | 'Read'>(
     'All'
@@ -90,7 +122,8 @@ export function NotificationsModuleContent() {
     return matchesStatus && matchesModule && matchesSearch;
   });
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
+    await loadNotificationsFromApi();
     if (alertsList.length === 0) {
       setAlertsList(INITIAL_NOTIFICATIONS_FEED);
     }
@@ -100,8 +133,13 @@ export function NotificationsModuleContent() {
     );
   };
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     setAlertsList((prev) => prev.map((a) => ({ ...a, read: true })));
+    try {
+      await apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' });
+    } catch {
+      // Ignore if offline
+    }
     Alert.alert('Marked All Read', 'All notifications have been marked as read.');
   };
 

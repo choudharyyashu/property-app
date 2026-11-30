@@ -9,18 +9,27 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { TenantsService } from './tenants.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
+@UseGuards(JwtAuthGuard)
 @Controller('tenants')
 export class TenantsController {
   constructor(private readonly tenantsService: TenantsService) {}
 
   @Get()
-  async findAll(@Query('companyId') companyId?: string) {
-    return this.tenantsService.findAll(companyId);
+  async findAll(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    const scopedCompanyId =
+      companyId || (user?.role === 'SUPER_ADMIN' ? undefined : user?.companyId || undefined);
+    return this.tenantsService.findAll(scopedCompanyId);
   }
 
   @Post()

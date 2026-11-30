@@ -1,7 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 const DEFAULT_API_PORT = 3000;
+const ACCESS_TOKEN_KEY = '@whatslandlord_access_token';
 
 /**
  * Resolves the backend API base URL dynamically across Web, Emulator, and Physical Devices:
@@ -38,6 +40,61 @@ export function getApiBaseUrl(): string {
 export const API_BASE_URL = getApiBaseUrl();
 
 export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${API_BASE_URL}${normalizedPath}`;
+}
+
+export async function getAuthHeaders(
+  extraHeaders?: Record<string, string>,
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  };
+
+  try {
+    const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore storage read errors and proceed without Authorization header
+  }
+
+  return headers;
+}
+
+export async function apiFetch(
+  pathOrUrl: string,
+  options: RequestInit & { timeoutMs?: number } = {},
+): Promise<Response> {
+  const { timeoutMs = 8000, headers, signal, ...rest } = options;
+  const authHeaders = await getAuthHeaders(headers as Record<string, string> | undefined);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(apiUrl(pathOrUrl), {
+      ...rest,
+      headers: authHeaders,
+      signal: signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export function isNetworkOrTimeoutError(err: unknown): boolean {
+  const e = err as { name?: string; message?: string } | undefined;
+  return (
+    e?.name === 'AbortError' ||
+    err instanceof TypeError ||
+    /network request failed|failed to fetch|connectexception|canceled|cancelled|aborted|timed out/i.test(
+      String(e?.message || ''),
+    )
+  );
 }

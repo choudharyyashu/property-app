@@ -19,6 +19,7 @@ import { pmStore, useRentInvoices, useRentLedger, useResidentOptions, CreatedInv
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
+import { apiFetch } from '@/config/api';
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
@@ -101,6 +102,43 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   };
   const residentOptions = useResidentOptions();
   const [lateFeeInvoicesCount, setLateFeeInvoicesCount] = useState<number>(0);
+
+  // Hydrate payments from backend API when authenticated
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/payments');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setPaymentsList(
+              data.map((p: any, idx: number) => ({
+                id: p.id,
+                receiptNo: p.referenceNo || `RCP-${3000 + idx}`,
+                tenant: p.tenantName || 'Resident',
+                unitLocation: 'Unit',
+                amount: Number(p.amount || 0),
+                channel: p.method || 'ACH Direct',
+                paymentDate: p.paidDate || '2026-11-30',
+                dueDateRef: p.paidDate || '2026-11-30',
+                referenceNo: p.referenceNo || p.id,
+                rentAlloc: Number(p.amount || 0),
+                utilitiesAlloc: 0,
+                parkingAlloc: 0,
+                petFeeAlloc: 0,
+                notes: 'Synced from backend',
+                status: p.status === 'PENDING' ? 'Processing' : 'Cleared',
+                fifoSummary: 'Backend payment record',
+                whatsappMsg: `"Hello ${p.tenantName || 'Resident'}, your payment of $${Number(p.amount || 0).toLocaleString()} has been confirmed. Thank you!"`,
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep local fallback when offline/unauthenticated
+      }
+    })();
+  }, []);
 
   // Hydrate payments list from existing ledger credit records if initial state is empty
   useEffect(() => {

@@ -20,7 +20,7 @@ import { pmStore, useTenants, TenantDirectoryRecord, PetItem, VehicleItem } from
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
-import { API_BASE_URL } from '@/config/api';
+import { API_BASE_URL, apiFetch } from '@/config/api';
 
 type TenantSubMenu =
   | 'Tenant Directory'
@@ -106,7 +106,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
   const fetchTenantsFromApi = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/tenants`);
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/tenants`);
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -405,7 +405,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
         vehicles: vehiclesList,
       });
 
-      fetch(`${API_BASE_URL}/api/v1/tenants/${editingTenantId}`, {
+      apiFetch(`${API_BASE_URL}/api/v1/tenants/${editingTenantId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(tenantPayload),
@@ -459,7 +459,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
     pmStore.addTenant(tempTenant);
 
-    fetch(`${API_BASE_URL}/api/v1/tenants`, {
+    apiFetch(`${API_BASE_URL}/api/v1/tenants`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(tenantPayload),
@@ -479,7 +479,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   const handleDeleteTenant = (t: TenantDirectoryRecord) => {
     const doDelete = () => {
       pmStore.deleteTenant(t.id);
-      fetch(`${API_BASE_URL}/api/v1/tenants/${t.id}`, {
+      apiFetch(`${API_BASE_URL}/api/v1/tenants/${t.id}`, {
         method: 'DELETE',
       })
         .then(() => fetchTenantsFromApi())

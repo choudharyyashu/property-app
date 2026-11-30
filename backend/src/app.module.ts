@@ -8,6 +8,12 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { PropertiesModule } from './modules/properties/properties.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
+import { LeasesModule } from './modules/leases/leases.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { DocumentsModule } from './modules/documents/documents.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SettingsModule } from './modules/settings/settings.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
@@ -32,6 +38,12 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
     AuthModule,
     PropertiesModule,
     TenantsModule,
+    LeasesModule,
+    MaintenanceModule,
+    DocumentsModule,
+    NotificationsModule,
+    SettingsModule,
+    BillingModule,
 
     // ── Future Phase Modules ──
     // RolesModule,         // Phase 2

@@ -9,23 +9,38 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { PropertiesService } from './properties.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
+@UseGuards(JwtAuthGuard)
 @Controller('properties')
 export class PropertiesController {
   constructor(private readonly propertiesService: PropertiesService) {}
 
   @Get()
-  async findAll(@Query('companyId') companyId?: string) {
-    return this.propertiesService.findAll(companyId);
+  async findAll(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    const scopedCompanyId =
+      companyId || (user?.role === 'SUPER_ADMIN' ? undefined : user?.companyId || undefined);
+    return this.propertiesService.findAll(scopedCompanyId);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() createPropertyDto: CreatePropertyDto) {
+  async create(
+    @Body() createPropertyDto: CreatePropertyDto,
+    @CurrentUser() user?: { companyId?: string | null },
+  ) {
+    if (!createPropertyDto.companyId && user?.companyId) {
+      createPropertyDto.companyId = user.companyId;
+    }
     return this.propertiesService.create(createPropertyDto);
   }
 
