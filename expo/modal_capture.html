@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+body {
+  width: 412px;
+  height: 890px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 20%, #C7DDFD 0%, #D8E7FD 50%, #B9D5FB 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.modal-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-card {
+  width: 100%;
+  max-width: 380px;
+  background: #FFFFFF;
+  border-radius: 24px;
+  padding: 22px 20px;
+  box-shadow: 0 16px 40px rgba(20,43,85,0.18);
+  border: 1px solid #DCE6F5;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+}
+.wrench-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #DBEAFE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.header-text {
+  flex: 1;
+}
+.title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #142544;
+}
+.subtitle {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+.close-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #142544;
+  cursor: pointer;
+}
+
+/* Form fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #142544;
+}
+.input-text {
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  padding: 0 14px;
+  font-size: 13.5px;
+  color: #142544;
+  outline: none;
+}
+.two-cols {
+  display: flex;
+  gap: 12px;
+}
+.col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dropdown-trigger {
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #142544;
+}
+.dropdown-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.exclamation-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #1765F5;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.textarea-wrapper {
+  position: relative;
+}
+.textarea {
+  width: 100%;
+  height: 90px;
+  border-radius: 12px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #142544;
+  resize: none;
+  outline: none;
+}
+.resize-grip {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  opacity: 0.35;
+}
+.grip-line {
+  height: 1.5px;
+  background: #64748B;
+  border-radius: 1px;
+}
+
+/* Modal Footer Buttons */
+.footer-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.btn-cancel {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  color: #142544;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-submit {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 12px;
+  background: #1765F5;
+  border: none;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(23,101,245,0.35);
+}
+</style>
+</head>
+<body>
+<div class="modal-overlay">
+  <div class="modal-card">
+    <!-- Header -->
+    <div class="modal-header">
+      <div class="wrench-box">
+        <svg width="24" height="24" fill="#1765F5" viewBox="0 0 24 24"><path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg>
+      </div>
+      <div class="header-text">
+        <div class="title">Submit Repair Request</div>
+        <div class="subtitle">Let us know about the issue and we'll take care of it.</div>
+      </div>
+      <div class="close-btn">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </div>
+    </div>
+
+    <!-- Field 1: Problem Summary -->
+    <div class="field">
+      <div class="field-label">Problem Summary</div>
+      <input type="text" class="input-text" placeholder="E.g., Dishwasher kitchen leakage">
+    </div>
+
+    <!-- Row 2: Priority Level & Preferred Visit Window -->
+    <div class="two-cols">
+      <div class="col">
+        <div class="field-label">Priority Level</div>
+        <div class="dropdown-trigger">
+          <div class="dropdown-left">
+            <div class="exclamation-circle">!</div>
+            <span>Medium</span>
+          </div>
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </div>
+      </div>
+      <div class="col">
+        <div class="field-label">Preferred Visit Window</div>
+        <div class="dropdown-trigger">
+          <div class="dropdown-left">
+            <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="#1765F5"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span style="font-weight:600; font-size:12.5px;">E.g., Mon/Wed Morning</span>
+          </div>
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Field 3: In-Depth Description -->
+    <div class="field">
+      <div class="field-label">In-Depth Description</div>
+      <div class="textarea-wrapper">
+        <textarea class="textarea" placeholder="Describe what occurred, exact locations, and appliance models..."></textarea>
+        <div class="resize-grip">
+          <div class="grip-line" style="width:12px;"></div>
+          <div class="grip-line" style="width:8px;"></div>
+          <div class="grip-line" style="width:4px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Buttons -->
+    <div class="footer-row">
+      <div class="btn-cancel">Cancel</div>
+      <div class="btn-submit">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+        <span>Submit Request</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

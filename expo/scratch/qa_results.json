@@ -1,0 +1,248 @@
+[
+  {
+    "scenario": 1,
+    "title": "Edit Property (No duplicate created, same ID updated)",
+    "status": "PASS",
+    "details": {
+      "initialCount": 1,
+      "countAfter": 1,
+      "updatedRecord": {
+        "id": "prop-1",
+        "name": "Property 1 (Updated Runtime QA)",
+        "type": "Commercial",
+        "owner": "Owner",
+        "address": "999 QA Boulevard, Austin, TX",
+        "nycBin": "N/A",
+        "units": 2,
+        "occupancy": 100,
+        "revenue": "$7,000",
+        "status": "Active",
+        "createdDate": "2026-10-25"
+      }
+    }
+  },
+  {
+    "scenario": 2,
+    "title": "Delete Property (Record removed cleanly, count decremented)",
+    "status": "PASS",
+    "details": {
+      "initialCount": 1,
+      "countAfterAdd": 2,
+      "countAfterDelete": 1,
+      "foundDeleted": false
+    }
+  },
+  {
+    "scenario": 3,
+    "title": "Edit Unit (No duplicate created, same ID updated)",
+    "status": "PASS",
+    "details": {
+      "initialCount": 2,
+      "countAfter": 2,
+      "updatedRecord": {
+        "id": "unit-1",
+        "unitNumber": "Room1",
+        "property": "Property 1",
+        "floor": "1",
+        "beds": "1",
+        "baths": "1",
+        "sqft": "0",
+        "rent": "$2,500",
+        "tenant": "Divyansh Pal 2 (Verified)",
+        "status": "Occupied",
+        "leaseStart": "2026-01-01",
+        "leaseEnd": "2026-12-31"
+      }
+    }
+  },
+  {
+    "scenario": 4,
+    "title": "Delete Unit (Record removed cleanly, count decremented)",
+    "status": "PASS",
+    "details": {
+      "initialCount": 2,
+      "countAfterAdd": 3,
+      "countAfterDelete": 2,
+      "foundDeleted": false
+    }
+  },
+  {
+    "scenario": 5,
+    "title": "Dashboard Property and Unit Counts match store lists exactly",
+    "status": "PASS",
+    "details": {
+      "activePropertiesCount": 1,
+      "totalUnitsCount": 2,
+      "propertiesInList": [
+        {
+          "id": "prop-1",
+          "name": "Property 1"
+        }
+      ],
+      "unitsInList": [
+        {
+          "id": "unit-1",
+          "number": "Room1",
+          "property": "Property 1"
+        },
+        {
+          "id": "unit-2",
+          "number": "R2",
+          "property": "Property 1"
+        }
+      ]
+    }
+  },
+  {
+    "scenario": 6,
+    "title": "Monthly Collection matches available payment/credit records ($2,000)",
+    "status": "PASS",
+    "details": {
+      "creditEntriesCount": 1,
+      "totalCollectedFromLedger": 2000,
+      "records": [
+        {
+          "id": "led-2",
+          "date": "2026-10-25",
+          "resident": "Divyansh Pal 2",
+          "payment": 2000,
+          "description": "Rent Payment via ACH (Credit)"
+        }
+      ]
+    }
+  },
+  {
+    "scenario": 7,
+    "title": "Outstanding Balance calculation audited against tenant and invoice data",
+    "status": "PASS",
+    "details": {
+      "totalTenantBalanceDue": 8000,
+      "outstandingFromInvoices": 0,
+      "tenantBalances": [
+        {
+          "name": "Divyansh Pal 2",
+          "balance": 5000
+        },
+        {
+          "name": "Divyansh Pal",
+          "balance": 2000
+        },
+        {
+          "name": "John Doe",
+          "balance": 1000
+        }
+      ],
+      "unpaidInvoicesCount": 0
+    }
+  },
+  {
+    "scenario": 8,
+    "title": "Rent Ledger unbundled: Debits and Credits in separate rows with correct running balance",
+    "status": "PASS",
+    "details": {
+      "debitRow": {
+        "id": "led-1",
+        "date": "2026-10-25",
+        "resident": "Divyansh Pal 2",
+        "unit": "Property 1 • Room1",
+        "description": "Monthly Rent Assessment (Oct 2026)",
+        "entryType": "DEBIT (Charge)",
+        "charge": 2000,
+        "payment": 0,
+        "balance": 2000
+      },
+      "creditRow": {
+        "id": "led-2",
+        "date": "2026-10-25",
+        "resident": "Divyansh Pal 2",
+        "unit": "Property 1 • Room1",
+        "description": "Rent Payment via ACH (Credit)",
+        "entryType": "CREDIT (Payment)",
+        "charge": 0,
+        "payment": 2000,
+        "balance": 0
+      },
+      "mathCheck": "2000 - 2000 = 0"
+    }
+  },
+  {
+    "scenario": 9,
+    "title": "Payments are not double-counted (1 payment produces exactly 1 credit entry)",
+    "status": "PASS",
+    "details": {
+      "initialCreditCount": 1,
+      "newCreditCount": 2,
+      "latestEntry": {
+        "id": "led-1794982010552",
+        "date": "2026-11-18",
+        "resident": "Divyansh Pal 2",
+        "unit": "Property 1 • Room1",
+        "description": "Payment via ACH Direct (Credit) — QA Payment idempotency test",
+        "entryType": "CREDIT (Payment)",
+        "charge": 0,
+        "payment": 500,
+        "balance": 4500
+      }
+    }
+  },
+  {
+    "scenario": 10,
+    "title": "Maintenance KPI cards use dynamic dataset calculations instead of static strings",
+    "status": "PASS",
+    "details": {
+      "hasHardcoded1508": false,
+      "hasHardcoded94080": false,
+      "hasDynamicOpenRequests": true,
+      "hasDynamicTotalCost": true
+    }
+  },
+  {
+    "scenario": 11,
+    "title": "Invoice status badges cover all 5 statuses with distinct accessible styles",
+    "status": "PASS",
+    "details": {
+      "hasDraftPill": true,
+      "hasPartialPill": true,
+      "hasSentPill": true,
+      "hasPaidPill": true,
+      "hasOverduePill": true
+    }
+  },
+  {
+    "scenario": 12,
+    "title": "KPI cards are interactive touchable controls with drilldown actions",
+    "status": "PASS",
+    "details": {
+      "dashboardHasDrilldownActions": true,
+      "rentHasTouchableKpis": true
+    }
+  },
+  {
+    "scenario": 13,
+    "title": "Maintenance drawer submenus wire directly to activeTab switching",
+    "status": "PASS",
+    "details": {
+      "drawerSetsActiveMenu": true,
+      "maintenanceListensToActiveMenu": true,
+      "maintenanceReceivesInitialSubMenu": true
+    }
+  },
+  {
+    "scenario": 14,
+    "title": "Form modals and sheets support handled keyboard persistence and smooth scrolling",
+    "status": "PASS",
+    "details": {
+      "propScroll": true,
+      "rentScroll": true
+    }
+  },
+  {
+    "scenario": 15,
+    "title": "Tables and metric bars support horizontal scrolling on narrow viewports without clipping",
+    "status": "PASS",
+    "details": {
+      "rentHorizontalTables": true,
+      "maintHorizontalTabs": true
+    }
+  }
+]

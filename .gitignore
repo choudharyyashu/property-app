@@ -1,0 +1,16 @@
+# Root .gitignore for property-app monorepo
+node_modules/
+*.apk
+*.aab
+*.ipa
+.env
+.env.local
+.DS_Store
+Thumbs.db
+
+# Generated Expo native build folders
+expo/android/
+expo/ios/
+expo/.expo/
+expo/dist/
+expo/web-build/

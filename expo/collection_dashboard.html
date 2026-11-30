@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+body {
+  width: 412px;
+  height: 890px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #EFF6FF;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.bg-sky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 300px;
+  background: #DBEAFE;
+  opacity: 0.5;
+}
+.header-bar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #DCE7F5;
+}
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logo-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #DC2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+}
+.brand-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #172B4D;
+}
+.brand-sub {
+  font-size: 10px;
+  font-weight: 800;
+  color: #DC2626;
+  letter-spacing: 0.8px;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lang-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1765F5;
+}
+.avatar-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #DC2626;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Scroll Content */
+.scroll-wrap {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+.scroll-wrap::-webkit-scrollbar { display: none; }
+
+.page-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #172B4D;
+  letter-spacing: -0.3px;
+}
+.page-sub {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+  margin-bottom: 14px;
+}
+
+/* 4 Metrics Grid */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 2px 6px rgba(20, 43, 85, 0.04);
+}
+.metric-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.metric-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #64748B;
+  letter-spacing: 0.5px;
+}
+.metric-val {
+  font-size: 18px;
+  font-weight: 900;
+}
+.metric-sub {
+  font-size: 10px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+/* Aging Analysis Card */
+.aging-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 6px rgba(20, 43, 85, 0.04);
+}
+.aging-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #172B4D;
+  letter-spacing: 0.6px;
+  margin-bottom: 10px;
+}
+.aging-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.aging-box {
+  flex: 1;
+  text-align: center;
+}
+.aging-divider {
+  width: 1px;
+  height: 36px;
+  background: #E2E8F0;
+}
+.aging-bracket {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748B;
+}
+.aging-amt {
+  font-size: 15px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+.aging-count {
+  font-size: 9.5px;
+  color: #94A3B8;
+  margin-top: 1px;
+}
+
+/* Search Box */
+.search-box {
+  display: flex;
+  align-items: center;
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  border-radius: 12px;
+  padding: 9px 12px;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.search-box input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 12.5px;
+  color: #172B4D;
+}
+
+/* Delinquent Cards */
+.queue-header {
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748B;
+  letter-spacing: 0.6px;
+  margin-bottom: 8px;
+}
+.account-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 6px rgba(20, 43, 85, 0.04);
+}
+.acc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+.acc-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #172B4D;
+}
+.acc-unit {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+.status-pill {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.overdue-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.overdue-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #DC2626;
+  margin-top: 2px;
+}
+.days-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #FEE2E2;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #DC2626;
+}
+.action-row {
+  display: flex;
+  gap: 8px;
+}
+.btn-wa {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-radius: 8px;
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #059669;
+}
+.btn-rec {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #1765F5;
+  border-radius: 8px;
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+</style>
+</head>
+<body>
+<div class="bg-sky"></div>
+
+<!-- Top Header -->
+<div class="header-bar">
+  <div class="brand-group">
+    <div class="logo-badge">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+    </div>
+    <div>
+      <div class="brand-title">WhatsLandlord</div>
+      <div class="brand-sub">COLLECTION PORTAL</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="lang-pill">
+      <span>EN</span>
+      <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+    </div>
+    <div class="avatar-circle">RC</div>
+  </div>
+</div>
+
+<div class="scroll-wrap">
+  <div class="page-title">Collection & Recovery Portal</div>
+  <div class="page-sub">Track overdue rent receivables, aging delinquency analytics & 1-click recovery.</div>
+
+  <!-- 4 Metrics Grid -->
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-top">
+        <span class="metric-label">TOTAL OVERDUE</span>
+        <svg width="15" height="15" fill="#DC2626" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      </div>
+      <div class="metric-val" style="color:#DC2626;">$14,250</div>
+      <div class="metric-sub">8 delinquent units</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-top">
+        <span class="metric-label">RECOVERED THIS MO.</span>
+        <svg width="15" height="15" fill="#059669" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+      </div>
+      <div class="metric-val" style="color:#059669;">$18,500</div>
+      <div class="metric-sub">12 closed arrears</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-top">
+        <span class="metric-label">RECOVERY RATE</span>
+        <svg width="15" height="15" fill="#1765F5" viewBox="0 0 24 24"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>
+      </div>
+      <div class="metric-val" style="color:#1765F5;">94.2%</div>
+      <div class="metric-sub">Target: 92.0% SLA</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-top">
+        <span class="metric-label">LEGAL NOTICES</span>
+        <svg width="15" height="15" fill="#D97706" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+      </div>
+      <div class="metric-val" style="color:#D97706;">3 Units</div>
+      <div class="metric-sub">3-Day formal demands</div>
+    </div>
+  </div>
+
+  <!-- Aging Card -->
+  <div class="aging-card">
+    <div class="aging-title">DELINQUENCY AGING ANALYSIS</div>
+    <div class="aging-row">
+      <div class="aging-box">
+        <div class="aging-bracket">1 - 30 DAYS</div>
+        <div class="aging-amt" style="color:#2563EB;">$7,200</div>
+        <div class="aging-count">4 Units (Grace)</div>
+      </div>
+      <div class="aging-divider"></div>
+      <div class="aging-box">
+        <div class="aging-bracket">31 - 60 DAYS</div>
+        <div class="aging-amt" style="color:#EA580C;">$4,800</div>
+        <div class="aging-count">3 Units (Demands)</div>
+      </div>
+      <div class="aging-divider"></div>
+      <div class="aging-box">
+        <div class="aging-bracket">60+ DAYS</div>
+        <div class="aging-amt" style="color:#DC2626;">$2,250</div>
+        <div class="aging-count">1 Unit (Eviction)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Box -->
+  <div class="search-box">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#1765F5"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <input placeholder="Search by tenant, unit, or property..." />
+  </div>
+
+  <!-- Queue Header -->
+  <div class="queue-header">ACTIVE COLLECTIONS QUEUE (8)</div>
+
+  <!-- Account Card 1 -->
+  <div class="account-card">
+    <div class="acc-top">
+      <div>
+        <div class="acc-name">Devon Brooks</div>
+        <div class="acc-unit">Suite 2B • Oakridge Residential</div>
+      </div>
+      <div class="status-pill" style="background:#FEF3C7; color:#D97706; border:1px solid #FCD34D;">Reminder Sent</div>
+    </div>
+    <div class="overdue-strip">
+      <div>
+        <div style="font-size:9.5px; font-weight:700; color:#64748B;">OVERDUE BALANCE</div>
+        <div class="overdue-val">$1,500</div>
+      </div>
+      <div class="days-badge">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>18 Days Past Due</span>
+      </div>
+    </div>
+    <div class="action-row">
+      <div class="btn-wa">
+        <span>WhatsApp Notice</span>
+      </div>
+      <div class="btn-rec">
+        <span>Record Payment</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Card 2 -->
+  <div class="account-card">
+    <div class="acc-top">
+      <div>
+        <div class="acc-name">Sarah Jenkins</div>
+        <div class="acc-unit">Unit 404 • Skyline Metro Lofts</div>
+      </div>
+      <div class="status-pill" style="background:#FFEDD5; color:#EA580C; border:1px solid #FDBA74;">Demand Notice</div>
+    </div>
+    <div class="overdue-strip">
+      <div>
+        <div style="font-size:9.5px; font-weight:700; color:#64748B;">OVERDUE BALANCE</div>
+        <div class="overdue-val">$2,200</div>
+      </div>
+      <div class="days-badge">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>38 Days Past Due</span>
+      </div>
+    </div>
+    <div class="action-row">
+      <div class="btn-wa">
+        <span>WhatsApp Notice</span>
+      </div>
+      <div class="btn-rec">
+        <span>Record Payment</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
