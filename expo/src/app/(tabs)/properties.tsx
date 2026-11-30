@@ -20,6 +20,7 @@ import { pmStore, useProperties, useUnits, PropertyRecord, UnitRecord } from '@/
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
+import { API_BASE_URL } from '@/config/api';
 
 type PropertySubMenu = 'Properties' | 'Units' | 'Drafts';
 
@@ -109,7 +110,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
   const fetchPropertiesFromApi = async () => {
     try {
-      const response = await fetch('http://localhost:3000/api/v1/properties');
+      const response = await fetch(`${API_BASE_URL}/api/v1/properties`);
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -470,7 +471,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       });
 
       // Send PATCH to backend
-      fetch(`http://localhost:3000/api/v1/properties/${editingPropertyId}`, {
+      fetch(`${API_BASE_URL}/api/v1/properties/${editingPropertyId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -507,7 +508,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     };
 
     // Send to Backend API
-    fetch('http://localhost:3000/api/v1/properties', {
+    fetch(`${API_BASE_URL}/api/v1/properties`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -584,7 +585,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       pmStore.updateUnit(editingUnitId, updatedUnit);
 
       // Send PATCH to backend
-      fetch(`http://localhost:3000/api/v1/properties/units/${editingUnitId}`, {
+      fetch(`${API_BASE_URL}/api/v1/properties/units/${editingUnitId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -645,7 +646,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     const allProps = [...propertiesList, ...draftsList];
     const targetProp = allProps.find((p) => p.name === unitTargetProperty || p.id === unitTargetProperty);
     if (targetProp && targetProp.id) {
-      fetch(`http://localhost:3000/api/v1/properties/${targetProp.id}/units`, {
+      fetch(`${API_BASE_URL}/api/v1/properties/${targetProp.id}/units`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1795,7 +1796,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         onPress={() => {
                           const doDelete = () => {
                             pmStore.deleteProperty(p.id);
-                            fetch(`http://localhost:3000/api/v1/properties/${p.id}`, {
+                            fetch(`${API_BASE_URL}/api/v1/properties/${p.id}`, {
                               method: 'DELETE',
                             })
                               .then(() => fetchPropertiesFromApi())
@@ -1927,7 +1928,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                           onPress={() => {
                             const doDeleteUnit = () => {
                               pmStore.deleteUnit(u.id);
-                              fetch(`http://localhost:3000/api/v1/properties/units/${u.id}`, {
+                              fetch(`${API_BASE_URL}/api/v1/properties/units/${u.id}`, {
                                 method: 'DELETE',
                               })
                                 .then(() => fetchPropertiesFromApi())
@@ -1992,7 +1993,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         onPress={() => {
                           setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
                           pmStore.addProperty({ ...d, status: 'Active' });
-                          fetch(`http://localhost:3000/api/v1/properties/${d.id}`, {
+                          fetch(`${API_BASE_URL}/api/v1/properties/${d.id}`, {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: 'OCCUPIED' }),
@@ -2030,7 +2031,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         onPress={() => {
                           const doDeleteDraft = () => {
                             setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
-                            fetch(`http://localhost:3000/api/v1/properties/${d.id}`, {
+                            fetch(`${API_BASE_URL}/api/v1/properties/${d.id}`, {
                               method: 'DELETE',
                             })
                               .then(() => fetchPropertiesFromApi())
