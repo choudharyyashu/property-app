@@ -27,7 +27,7 @@ cp .env.example .env
 | `DB_PASSWORD` | No | `""` | MySQL password |
 | `DB_DATABASE` | No | `whatslandlord_dev` | MySQL database name |
 | `DATABASE_URL` | **Yes** | — | Prisma MySQL URL: `mysql://USER:PASSWORD@HOST:PORT/DATABASE` |
-| `CORS_ORIGINS` | No | `""` | Comma-separated allowed origins (falls back to `*` if empty) |
+| `CORS_ORIGINS` | In `production` | `""` | Explicit comma-separated allowed browser origins (no wildcard `*`; unapproved origins denied) |
 
 ---
 

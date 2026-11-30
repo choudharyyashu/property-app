@@ -1,4 +1,5 @@
 import { registerAs } from '@nestjs/config';
+import { parseCorsOrigins } from './cors.config';
 
 // ---------------------------------------------------------------------------
 // Typed application configuration loaded from environment variables.
@@ -18,10 +19,7 @@ export const appConfig = registerAs('app', () => ({
   },
 
   cors: {
-    origins: (process.env.CORS_ORIGINS || '')
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
+    origins: parseCorsOrigins(process.env.CORS_ORIGINS),
   },
 }));
 
@@ -43,6 +41,14 @@ export function validateConfig(config: Record<string, unknown>): Record<string, 
   const port = Number(config.APP_PORT || 3000);
   if (isNaN(port) || port < 1 || port > 65535) {
     throw new Error(`APP_PORT must be a valid port number (1-65535). Received: ${config.APP_PORT}`);
+  }
+
+  const nodeEnv = String(config.NODE_ENV || 'development');
+  const rawCors = typeof config.CORS_ORIGINS === 'string' ? config.CORS_ORIGINS : '';
+  const parsedOrigins = parseCorsOrigins(rawCors);
+
+  if (nodeEnv === 'production' && parsedOrigins.length === 0) {
+    throw new Error('CORS_ORIGINS must be explicitly configured when NODE_ENV=production.');
   }
 
   return config;
