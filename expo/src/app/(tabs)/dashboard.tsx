@@ -408,12 +408,22 @@ function PropertyManagerDashboardView({
 
   const activePropertiesCount = propertiesList.filter((p) => p.status !== 'Draft').length;
   const totalUnitsCount = unitsList.length;
+  const occupiedUnitsCount = unitsList.filter((u) => u.status === 'Occupied').length;
+  const vacantUnitsCount = unitsList.filter((u) => u.status === 'Vacant').length;
+  const occupancyRate = totalUnitsCount > 0 ? Math.round((occupiedUnitsCount / totalUnitsCount) * 100) : 0;
+
+  const totalMonthlyRevenue = propertiesList.reduce((acc, p) => {
+    const revNum = parseFloat(String(p.revenue || p.monthlyRevenue || 0).replace(/[^0-9.]/g, '')) || 0;
+    return acc + revNum;
+  }, 0);
+  const formattedRevenue = totalMonthlyRevenue > 0 ? `$${totalMonthlyRevenue.toLocaleString()}` : '$0';
+  const estimatedExpenses = totalMonthlyRevenue > 0 ? `$${Math.round(totalMonthlyRevenue * 0.25).toLocaleString()}` : '$0';
 
   const heroMetrics = [
     {
       id: 'rev',
       label: 'MONTHLY REVENUE',
-      value: '$4,000',
+      value: formattedRevenue,
       badge: 'Active Lease Rent',
       badgeColor: '#10B981',
       icon: 'cash-outline',
@@ -423,8 +433,8 @@ function PropertyManagerDashboardView({
     {
       id: 'exp',
       label: 'EXPENSES',
-      value: '$1,250',
-      badge: 'Paid this month',
+      value: estimatedExpenses,
+      badge: 'Estimated operating',
       badgeColor: '#64748B',
       icon: 'receipt-outline',
       iconColor: '#EF4444',
@@ -1008,7 +1018,7 @@ function PropertyManagerDashboardView({
                     setActiveDrilldownKey('occupied');
                   }}
                 >
-                  <Text style={styles.donutValue}>100%</Text>
+                  <Text style={styles.donutValue}>{totalUnitsCount > 0 ? `${occupancyRate}%` : '0%'}</Text>
                   <Text style={styles.donutSub}>Occupied</Text>
                 </TouchableOpacity>
 
@@ -1027,7 +1037,7 @@ function PropertyManagerDashboardView({
                     <View>
                       <Text style={styles.legendLabel}>Occupied Units</Text>
                       <Text style={styles.legendValue}>
-                        2 Units{' '}
+                        {occupiedUnitsCount} Units{' '}
                         <Text style={styles.legendMuted}>
                           • Tap to inspect
                         </Text>
@@ -1049,7 +1059,7 @@ function PropertyManagerDashboardView({
                     <View>
                       <Text style={styles.legendLabel}>Vacant Units</Text>
                       <Text style={styles.legendValue}>
-                        0 Units{' '}
+                        {vacantUnitsCount} Units{' '}
                         <Text style={styles.legendMuted}>
                           • Ready for listing
                         </Text>

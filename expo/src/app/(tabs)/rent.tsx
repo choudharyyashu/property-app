@@ -52,25 +52,9 @@ interface InvoiceLineItem {
 const RESIDENT_OPTIONS = [
   {
     label: 'Select Resident...',
-    unitLocation: 'Property 1 • Unit Room1',
+    unitLocation: 'Select Unit...',
     monthlyRent: 1500,
-    phone: '+1 (555) 234-8891',
-    graceDays: 5,
-    lateFeeFlat: 50,
-  },
-  {
-    label: 'Divyansh Pal 2',
-    unitLocation: 'Property 1 • Unit Room1',
-    monthlyRent: 2000,
-    phone: '+1 (555) 390-1122',
-    graceDays: 5,
-    lateFeeFlat: 50,
-  },
-  {
-    label: 'John Doe',
-    unitLocation: 'Property 1 • Unit R2',
-    monthlyRent: 1000,
-    phone: '+1 (555) 819-4402',
+    phone: '+1 (555) 000-0000',
     graceDays: 5,
     lateFeeFlat: 50,
   },
@@ -85,19 +69,7 @@ const PAYMENT_CHANNEL_OPTIONS = [
   'Zelle',
 ];
 
-const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [
-  {
-    id: 'led-1',
-    date: '2026-10-25',
-    resident: 'Divyansh Pal 2',
-    unit: 'Property 1 • Room1',
-    description: 'Monthly Rent Assessment (Oct 2026)',
-    entryType: 'DEBIT (Charge)',
-    charge: 2000,
-    payment: 2000,
-    balance: 0,
-  },
-];
+const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 
 function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   const [activeSubMenu, setActiveSubMenu] = useState<RentSubMenu>('Dashboard');

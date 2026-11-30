@@ -1,25 +1,34 @@
-import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../decorators/roles.decorator';
 
-/**
- * RolesGuard — PLACEHOLDER for Phase 2.
- *
- * In Phase 2, this guard will:
- * 1. Read required roles from @Roles() decorator metadata.
- * 2. Compare against req.user.role (set by JwtAuthGuard).
- * 3. Reject with 403 if the user lacks the required role.
- *
- * Supported roles (from architecture blueprint):
- * SUPER_ADMIN, COMPANY_ADMIN, PROPERTY_MANAGER, OWNER, TENANT, STAFF, COLLECTION_MANAGER
- *
- * Currently allows all requests (not applied to any routes).
- */
 @Injectable()
 export class RolesGuard implements CanActivate {
-  private readonly logger = new Logger(RolesGuard.name);
+  constructor(private reflector: Reflector) {}
 
-  canActivate(_context: ExecutionContext): boolean {
-    // Phase 2: Implement role-based authorization
-    this.logger.warn('RolesGuard is a placeholder — not enforcing roles');
-    return true;
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
+    const { user } = context.switchToHttp().getRequest();
+    if (!user || !user.role) {
+      return false;
+    }
+
+    // SUPER_ADMIN has god-mode access
+    if (user.role === 'SUPER_ADMIN' || user.role === 'super_admin') {
+      return true;
+    }
+
+    const normalizedUserRole = user.role.toUpperCase().replace(/\s+/g, '_');
+    return requiredRoles.some(
+      (role) => role.toUpperCase().replace(/\s+/g, '_') === normalizedUserRole,
+    );
   }
 }

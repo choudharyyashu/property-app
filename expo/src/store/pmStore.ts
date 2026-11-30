@@ -153,192 +153,13 @@ export interface ResidentOption {
 // INITIAL SEED DATA
 // ============================================================================
 
-export const INITIAL_PROPERTIES: PropertyRecord[] = [
-  {
-    id: 'prop-1',
-    name: 'Property 1',
-    type: 'Commercial',
-    owner: 'Owner',
-    address: 'Indore, Indore, Mp',
-    nycBin: 'N/A',
-    units: 2,
-    occupancy: 100,
-    revenue: '$7,000',
-    status: 'Active',
-    createdDate: '2026-10-25',
-  },
-];
+export const INITIAL_PROPERTIES: PropertyRecord[] = [];
 
-export const INITIAL_UNITS: UnitRecord[] = [
-  {
-    id: 'unit-1',
-    unitNumber: 'Room1',
-    property: 'Property 1',
-    floor: '1',
-    beds: '1',
-    baths: '1',
-    sqft: '0',
-    rent: '$2,000',
-    tenant: 'Divyansh Pal 2',
-    status: 'Occupied',
-    leaseStart: '2026-01-01',
-    leaseEnd: '2026-12-31',
-  },
-  {
-    id: 'unit-2',
-    unitNumber: 'R2',
-    property: 'Property 1',
-    floor: '1',
-    beds: '2',
-    baths: '2',
-    sqft: '0',
-    rent: '$5,000',
-    tenant: 'John Doe',
-    status: 'Occupied',
-    leaseStart: '2026-01-01',
-    leaseEnd: '2026-12-31',
-  },
-];
+export const INITIAL_UNITS: UnitRecord[] = [];
 
-export const INITIAL_TENANTS: TenantDirectoryRecord[] = [
-  {
-    id: 'ten-1',
-    initials: 'DP',
-    avatarBg: '#65A30D',
-    firstName: 'Divyansh',
-    lastName: 'Pal 2',
-    preferredName: 'Divyansh',
-    fullName: 'Divyansh Pal 2',
-    dob: '14-05-1996',
-    gender: 'Male',
-    nationality: 'American',
-    email: 'd2@gmail.com',
-    phone: '9302511540',
-    alternatePhone: '(512) 555-0192',
-    property: 'Property 1',
-    unitNumber: 'Room1',
-    balanceDue: 5000.0,
-    monthlyRent: 2000,
-    securityDeposit: 2000,
-    leaseStart: '2026-01-01',
-    leaseEnd: '2026-12-31',
-    status: 'Active',
-    idType: 'Driver License',
-    idNumber: 'DL-9920184',
-    emergencyName: 'Ramesh Pal',
-    emergencyRelation: 'Parent',
-    emergencyPhone: '9302511500',
-    employerName: 'Google Inc.',
-    jobPosition: 'Staff Engineer',
-    monthlyIncome: '9500',
-    employmentStatus: 'Full-Time',
-    currentAddress: 'Property 1, Room1, NY',
-    previousAddress: '789 Pine Rd, Austin, TX',
-    pets: [{ id: 'p1', type: 'Dog', breed: 'Golden Retriever', name: 'Max', weight: '28 lbs' }],
-    vehicles: [{ id: 'v1', make: 'Tesla', model: 'Model 3', color: 'Midnight Silver', plate: 'NY-8821A' }],
-    photoFile: 'divyansh_photo.png',
-    govIdFile: 'driver_license_scan.pdf',
-    incomeProofFile: 'google_paystub_oct.pdf',
-  },
-  {
-    id: 'ten-2',
-    initials: 'DP',
-    avatarBg: '#16A34A',
-    firstName: 'Divyansh',
-    lastName: 'Pal',
-    preferredName: 'Divyansh',
-    fullName: 'Divyansh Pal',
-    dob: '20-08-1997',
-    gender: 'Male',
-    nationality: 'American',
-    email: 'd1@gmail.com',
-    phone: '9302511540',
-    alternatePhone: '(512) 555-4321',
-    property: 'Property 1',
-    unitNumber: 'Room1',
-    balanceDue: 2000.0,
-    monthlyRent: 2000,
-    securityDeposit: 2000,
-    leaseStart: '2026-11-01',
-    leaseEnd: '2027-10-31',
-    status: 'Pending',
-    idType: 'Passport',
-    idNumber: 'P-4481920',
-    emergencyName: 'Suresh Pal',
-    emergencyRelation: 'Brother',
-    emergencyPhone: '9302511599',
-    employerName: 'Microsoft Corp.',
-    jobPosition: 'Product Manager',
-    monthlyIncome: '8200',
-    employmentStatus: 'Full-Time',
-    currentAddress: 'Property 1, Room1, NY',
-    previousAddress: '456 Elm St, Dallas, TX',
-    pets: [],
-    vehicles: [],
-    govIdFile: 'passport_verified.pdf',
-  },
-  {
-    id: 'ten-3',
-    initials: 'JD',
-    avatarBg: '#1765F5',
-    firstName: 'John',
-    lastName: 'Doe',
-    preferredName: 'John',
-    fullName: 'John Doe',
-    dob: '12-04-1992',
-    gender: 'Male',
-    nationality: 'American',
-    email: 'john.doe@skyline.io',
-    phone: '+1 (555) 819-4402',
-    alternatePhone: '+1 (555) 819-4403',
-    property: 'Property 1',
-    unitNumber: 'R2',
-    balanceDue: 1000.0,
-    monthlyRent: 1000,
-    securityDeposit: 1000,
-    leaseStart: '2026-01-01',
-    leaseEnd: '2026-12-31',
-    status: 'Active',
-    idType: 'Driver License',
-    idNumber: 'DL-5521990',
-    emergencyName: 'Jane Doe',
-    emergencyRelation: 'Spouse',
-    emergencyPhone: '+1 (555) 819-9999',
-    employerName: 'Acme Corp',
-    jobPosition: 'Consultant',
-    monthlyIncome: '6500',
-    employmentStatus: 'Full-Time',
-    currentAddress: 'Property 1, R2, NY',
-    previousAddress: '100 Main St, Austin, TX',
-    pets: [],
-    vehicles: [],
-  },
-];
+export const INITIAL_TENANTS: TenantDirectoryRecord[] = [];
 
-export const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [
-  {
-    id: 'led-1',
-    date: '2026-10-25',
-    resident: 'Divyansh Pal 2',
-    unit: 'Property 1 • Room1',
-    description: 'Monthly Rent Assessment (Oct 2026)',
-    entryType: 'DEBIT (Charge)',
-    charge: 2000,
-    payment: 0,
-    balance: 2000,
-  },
-  {
-    id: 'led-2',
-    date: '2026-10-25',
-    resident: 'Divyansh Pal 2',
-    unit: 'Property 1 • Room1',
-    description: 'Rent Payment via ACH (Credit)',
-    entryType: 'CREDIT (Payment)',
-    charge: 0,
-    payment: 2000,
-    balance: 0,
-  },
-];
+export const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 
 // ============================================================================
 // STORE STATE & LISTENER SYSTEM
@@ -385,20 +206,33 @@ async function loadFromStorage() {
     const data = await AsyncStorage.getItem(STORAGE_KEY);
     if (data) {
       const parsed = JSON.parse(data);
-      if (Array.isArray(parsed.properties) && parsed.properties.length > 0) {
-        properties = parsed.properties;
+      if (Array.isArray(parsed.properties)) {
+        properties = parsed.properties.filter((p: any) => p.id !== 'prop-1' && p.name !== 'Property 1');
       }
-      if (Array.isArray(parsed.units) && parsed.units.length > 0) {
-        units = parsed.units;
+      if (Array.isArray(parsed.units)) {
+        units = parsed.units.filter((u: any) => u.id !== 'unit-1' && u.id !== 'unit-2' && u.property !== 'Property 1');
       }
       if (Array.isArray(parsed.tenants) && parsed.tenants.length > 0) {
-        tenants = parsed.tenants;
+        tenants = parsed.tenants.filter(
+          (t: any) =>
+            t.id !== 'ten-1' &&
+            t.id !== 'ten-2' &&
+            t.id !== 'ten-3' &&
+            !t.fullName?.includes('Divyansh') &&
+            t.property !== 'Property 1'
+        );
       }
       if (Array.isArray(parsed.invoices)) {
         invoices = parsed.invoices;
       }
       if (Array.isArray(parsed.ledgerEntries) && parsed.ledgerEntries.length > 0) {
-        ledgerEntries = parsed.ledgerEntries;
+        ledgerEntries = parsed.ledgerEntries.filter(
+          (l: any) =>
+            l.id !== 'led-1' &&
+            l.id !== 'led-2' &&
+            !l.resident?.includes('Divyansh') &&
+            !l.unit?.includes('Property 1')
+        );
       }
       notifyListeners();
     }
@@ -468,6 +302,21 @@ export const pmStore = {
 
   setUnits: (newUnits: UnitRecord[]) => {
     units = [...newUnits];
+    notifyListeners();
+  },
+
+  setTenants: (newTenants: TenantDirectoryRecord[]) => {
+    tenants = [...newTenants];
+    notifyListeners();
+  },
+
+  updateTenant: (tenantId: string, updated: Partial<TenantDirectoryRecord>) => {
+    tenants = tenants.map((t) => (t.id === tenantId ? { ...t, ...updated } : t));
+    notifyListeners();
+  },
+
+  deleteTenant: (tenantId: string) => {
+    tenants = tenants.filter((t) => t.id !== tenantId);
     notifyListeners();
   },
 

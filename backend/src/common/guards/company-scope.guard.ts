@@ -1,26 +1,35 @@
-import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 
-/**
- * CompanyScopeGuard — PLACEHOLDER for Phase 2.
- *
- * In Phase 2, this guard will:
- * 1. Read req.user.companyId (set by JwtAuthGuard).
- * 2. Verify that the requested resource belongs to the user's company.
- * 3. Bypass for SUPER_ADMIN role (SaaS-level access).
- * 4. Reject with 403 if the company IDs don't match.
- *
- * This is the application-layer replacement for PostgreSQL RLS,
- * enforcing multi-company data isolation in MySQL.
- *
- * Currently allows all requests (not applied to any routes).
- */
 @Injectable()
 export class CompanyScopeGuard implements CanActivate {
-  private readonly logger = new Logger(CompanyScopeGuard.name);
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest();
+    const user = request.user;
 
-  canActivate(_context: ExecutionContext): boolean {
-    // Phase 2: Implement company-scope isolation
-    this.logger.warn('CompanyScopeGuard is a placeholder — not enforcing company isolation');
+    // Unauthenticated or public routes pass through
+    if (!user) {
+      return true;
+    }
+
+    // SUPER_ADMIN has global SaaS access
+    if (user.role === 'SUPER_ADMIN' || user.role === 'super_admin') {
+      return true;
+    }
+
+    const companyIdParam =
+      request.params.companyId || request.body?.companyId || request.query?.companyId;
+
+    if (companyIdParam && user.companyId && companyIdParam !== user.companyId) {
+      throw new ForbiddenException(
+        'Access denied: You cannot access or modify resources belonging to another company.',
+      );
+    }
+
     return true;
   }
 }

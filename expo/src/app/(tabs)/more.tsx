@@ -650,6 +650,21 @@ export default function MoreScreen() {
   };
 
   const handleSignOut = () => {
+    const doLogout = () => {
+      roleStore.setRole('property_manager');
+      router.replace('/(auth)/login' as any);
+    };
+
+    if (Platform.OS === 'web') {
+      const msg = isES
+        ? '¿Está seguro de que desea cerrar sesión de forma segura de WhatsLandlord?'
+        : 'Are you sure you want to securely log out of WhatsLandlord?';
+      if (typeof window !== 'undefined' && window.confirm(msg)) {
+        doLogout();
+      }
+      return;
+    }
+
     Alert.alert(
       isES ? 'Cerrar Sesión' : 'Sign Out',
       isES
@@ -660,9 +675,7 @@ export default function MoreScreen() {
         {
           text: isES ? 'Cerrar Sesión' : 'Sign Out',
           style: 'destructive',
-          onPress: () => {
-            router.replace('/(auth)/login' as any);
-          },
+          onPress: doLogout,
         },
       ]
     );

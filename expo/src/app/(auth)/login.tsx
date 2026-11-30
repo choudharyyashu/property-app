@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -148,20 +149,46 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      roleStore.setRole(selectedRole as AppUserRole);
+      const response = await fetch('http://localhost:3000/api/v1/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          password: trimmedPass,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Invalid email or password');
+      }
+
+      // Store JWT token and user profile
+      if (data.accessToken) {
+        await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
+        if (data.user) {
+          await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
+        }
+      }
+
+      // Sync role from backend response or keep selected role
+      const backendRole = (data.user?.role || selectedRole).toLowerCase();
+      roleStore.setRole(backendRole as AppUserRole);
 
       // Navigate to the dashboard corresponding to the selected portal
-      if (selectedRole === 'collection') {
+      if (backendRole === 'collection') {
         router.replace('/collection-dashboard' as any);
       } else {
         router.replace({
           pathname: '/(tabs)/dashboard',
-          params: { role: selectedRole },
+          params: { role: backendRole },
         } as any);
       }
-    } catch {
-      setErrorMsg('Authentication failed. Please check your credentials.');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }

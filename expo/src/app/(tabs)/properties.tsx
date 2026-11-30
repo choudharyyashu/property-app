@@ -8,6 +8,7 @@ import {
   Alert,
   Modal,
   StyleSheet,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -66,48 +67,9 @@ const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
 // INITIAL DATA (PROPERTIES LIST & UNITS LIST)
 // ============================================================================
 
-const INITIAL_PROPERTIES_LIST: PropertyRecord[] = [
-  {
-    id: 'prop-1',
-    name: 'Property 1',
-    type: 'Commercial',
-    owner: 'Owner',
-    address: 'Indore, Indore, Mp',
-    nycBin: 'N/A',
-    units: 2,
-    occupancy: 100,
-    revenue: '$7,000',
-    status: 'Active',
-    createdDate: '2026-10-25',
-  },
-];
+const INITIAL_PROPERTIES_LIST: PropertyRecord[] = [];
 
-const INITIAL_UNITS_LIST: UnitRecord[] = [
-  {
-    id: 'unit-1',
-    unitNumber: 'Room1',
-    property: 'Property 1',
-    floor: '1',
-    beds: '1',
-    baths: '1',
-    sqft: '0',
-    rent: '$2,000',
-    tenant: 'Divyansh Pal 2',
-    status: 'Occupied',
-  },
-  {
-    id: 'unit-2',
-    unitNumber: 'R2',
-    property: 'Property 1',
-    floor: '1',
-    beds: '2',
-    baths: '2',
-    sqft: '0',
-    rent: '$5,000',
-    tenant: 'Vacant',
-    status: 'Occupied',
-  },
-];
+const INITIAL_UNITS_LIST: UnitRecord[] = [];
 
 function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string } }) {
   const [activeSubMenu, setActiveSubMenu] =
@@ -140,6 +102,35 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   // Editing state for existing records
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchPropertiesFromApi();
+  }, []);
+
+  const fetchPropertiesFromApi = async () => {
+    try {
+      const response = await fetch('http://localhost:3000/api/v1/properties');
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data)) {
+          const active = data.filter((p: any) => p.status !== 'Draft');
+          const drafts = data.filter((p: any) => p.status === 'Draft');
+          pmStore.setProperties(active);
+          setDraftsList(drafts);
+
+          const allUnits: UnitRecord[] = [];
+          data.forEach((p: any) => {
+            if (Array.isArray(p.unitsList)) {
+              allUnits.push(...p.unitsList);
+            }
+          });
+          pmStore.setUnits(allUnits);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch properties from backend:', err);
+    }
+  };
 
   // ==========================================================================
   // ADD PROPERTY FORM STATE
@@ -477,6 +468,24 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         units: parseInt(formTotalUnits, 10) || 1,
         status: asDraft ? 'Draft' : formStatus,
       });
+
+      // Send PATCH to backend
+      fetch(`http://localhost:3000/api/v1/properties/${editingPropertyId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          address: formStreetAddress.trim() || '124 Oakridge Blvd',
+          city: formCity.trim() || 'Austin',
+          state: formState.trim() || 'TX',
+          zip: formZipCode.trim() || '78701',
+          totalUnits: parseInt(formTotalUnits, 10) || 1,
+        }),
+      })
+        .then((res) => res.json())
+        .then(() => fetchPropertiesFromApi())
+        .catch((err) => console.warn('Failed to update property in backend:', err));
+
       Alert.alert('Property Updated', `"${name}" updated successfully.`);
       resetAddPropertyForm();
       setShowAddPropertyForm(false);
@@ -496,6 +505,24 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       status: asDraft ? 'Draft' : formStatus,
       createdDate: '2026-10-28',
     };
+
+    // Send to Backend API
+    fetch('http://localhost:3000/api/v1/properties', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        address: formStreetAddress.trim() || '124 Oakridge Blvd',
+        city: formCity.trim() || 'Austin',
+        state: formState.trim() || 'TX',
+        zip: formZipCode.trim() || '78701',
+        totalUnits: parseInt(formTotalUnits, 10) || 1,
+        status: asDraft ? 'VACANT' : 'OCCUPIED',
+      }),
+    })
+      .then((res) => res.json())
+      .then(() => fetchPropertiesFromApi())
+      .catch((err) => console.warn('Failed to create property in backend:', err));
 
     if (asDraft || formStatus === 'Draft') {
       setDraftsList((prev) => [newRecord, ...prev]);
@@ -555,6 +582,24 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       };
 
       pmStore.updateUnit(editingUnitId, updatedUnit);
+
+      // Send PATCH to backend
+      fetch(`http://localhost:3000/api/v1/properties/units/${editingUnitId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          unitNumber: uNum,
+          bedrooms: parseInt(unitBedrooms, 10) || 1,
+          bathrooms: parseFloat(unitBathrooms) || 1.0,
+          sqft: parseInt(unitSqft, 10) || 650,
+          rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
+          status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
+        }),
+      })
+        .then((res) => res.json())
+        .then(() => fetchPropertiesFromApi())
+        .catch((err) => console.warn('Failed to update unit in backend:', err));
+
       resetAddUnitForm();
       setShowAddUnitForm(false);
       setActiveSubMenu('Units');
@@ -595,6 +640,32 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           }
         : undefined
     );
+
+    // Sync unit to backend
+    const allProps = [...propertiesList, ...draftsList];
+    const targetProp = allProps.find((p) => p.name === unitTargetProperty || p.id === unitTargetProperty);
+    if (targetProp && targetProp.id) {
+      fetch(`http://localhost:3000/api/v1/properties/${targetProp.id}/units`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          unitNumber: uNum,
+          bedrooms: parseInt(unitBedrooms, 10) || 1,
+          bathrooms: parseFloat(unitBathrooms) || 1.0,
+          sqft: parseInt(unitSqft, 10) || 650,
+          rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
+          status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
+        }),
+      })
+        .then((res) => res.json())
+        .then((createdUnit) => {
+          if (createdUnit?.id) {
+            pmStore.updateUnit(newUnit.id, { id: createdUnit.id });
+          }
+          fetchPropertiesFromApi();
+        })
+        .catch((err) => console.warn('Backend unit creation error:', err));
+    }
 
     resetAddUnitForm();
     setShowAddUnitForm(false);
@@ -1722,15 +1793,34 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                       <TouchableOpacity
                         style={[styles.modernBtnSmall, { borderColor: '#FEE2E2' }]}
                         onPress={() => {
+                          const doDelete = () => {
+                            pmStore.deleteProperty(p.id);
+                            fetch(`http://localhost:3000/api/v1/properties/${p.id}`, {
+                              method: 'DELETE',
+                            })
+                              .then(() => fetchPropertiesFromApi())
+                              .catch((err) => console.warn('Failed to delete property in backend:', err));
+
+                            if (Platform.OS === 'web') {
+                              window.alert(`Property "${p.name}" has been removed.`);
+                            } else {
+                              Alert.alert('Property Deleted', `"${p.name}" has been removed.`);
+                            }
+                          };
+
+                          if (Platform.OS === 'web') {
+                            if (typeof window !== 'undefined' && window.confirm(`Delete "${p.name}"?`)) {
+                              doDelete();
+                            }
+                            return;
+                          }
+
                           Alert.alert('Delete Property', `Delete "${p.name}"?`, [
                             { text: 'Cancel', style: 'cancel' },
                             {
                               text: 'Delete',
                               style: 'destructive',
-                              onPress: () => {
-                                pmStore.deleteProperty(p.id);
-                                Alert.alert('Property Deleted', `"${p.name}" has been removed.`);
-                              },
+                              onPress: doDelete,
                             },
                           ]);
                         }}
@@ -1835,15 +1925,34 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         <TouchableOpacity
                           style={[styles.modernBtnSmall, { borderColor: '#FEE2E2' }]}
                           onPress={() => {
+                            const doDeleteUnit = () => {
+                              pmStore.deleteUnit(u.id);
+                              fetch(`http://localhost:3000/api/v1/properties/units/${u.id}`, {
+                                method: 'DELETE',
+                              })
+                                .then(() => fetchPropertiesFromApi())
+                                .catch((err) => console.warn('Backend unit delete error:', err));
+
+                              if (Platform.OS === 'web') {
+                                window.alert(`Unit "${u.unitNumber}" has been removed.`);
+                              } else {
+                                Alert.alert('Unit Deleted', `Unit "${u.unitNumber}" has been removed.`);
+                              }
+                            };
+
+                            if (Platform.OS === 'web') {
+                              if (typeof window !== 'undefined' && window.confirm(`Delete Unit "${u.unitNumber}"?`)) {
+                                doDeleteUnit();
+                              }
+                              return;
+                            }
+
                             Alert.alert('Delete Unit', `Delete Unit "${u.unitNumber}"?`, [
                               { text: 'Cancel', style: 'cancel' },
                               {
                                 text: 'Delete',
                                 style: 'destructive',
-                                onPress: () => {
-                                  pmStore.deleteUnit(u.id);
-                                  Alert.alert('Unit Deleted', `Unit "${u.unitNumber}" has been removed.`);
-                                },
+                                onPress: doDeleteUnit,
                               },
                             ]);
                           }}
@@ -1883,7 +1992,19 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         onPress={() => {
                           setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
                           pmStore.addProperty({ ...d, status: 'Active' });
-                          Alert.alert('Success', `Property "${d.name}" published!`);
+                          fetch(`http://localhost:3000/api/v1/properties/${d.id}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ status: 'OCCUPIED' }),
+                          })
+                            .then(() => fetchPropertiesFromApi())
+                            .catch((err) => console.warn(err));
+
+                          if (Platform.OS === 'web') {
+                            window.alert(`Property "${d.name}" published!`);
+                          } else {
+                            Alert.alert('Success', `Property "${d.name}" published!`);
+                          }
                         }}
                       >
                         <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
@@ -1893,6 +2014,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                       <TouchableOpacity
                         style={styles.modernBtnSmall}
                         onPress={() => {
+                          setEditingPropertyId(d.id);
                           setFormPropertyName(d.name);
                           setFormPropertyType(d.type);
                           setFormStreetAddress(d.address);
@@ -1906,8 +2028,32 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                       <TouchableOpacity
                         style={[styles.modernBtnSmall, { borderColor: '#FEE2E2' }]}
                         onPress={() => {
-                          setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
-                          Alert.alert('Deleted', 'Draft removed.');
+                          const doDeleteDraft = () => {
+                            setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
+                            fetch(`http://localhost:3000/api/v1/properties/${d.id}`, {
+                              method: 'DELETE',
+                            })
+                              .then(() => fetchPropertiesFromApi())
+                              .catch((err) => console.warn(err));
+
+                            if (Platform.OS === 'web') {
+                              window.alert('Draft removed.');
+                            } else {
+                              Alert.alert('Deleted', 'Draft removed.');
+                            }
+                          };
+
+                          if (Platform.OS === 'web') {
+                            if (typeof window !== 'undefined' && window.confirm(`Delete draft "${d.name}"?`)) {
+                              doDeleteDraft();
+                            }
+                            return;
+                          }
+
+                          Alert.alert('Delete Draft', `Delete draft "${d.name}"?`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Delete', style: 'destructive', onPress: doDeleteDraft },
+                          ]);
                         }}
                       >
                         <Ionicons name="trash-outline" size={15} color="#EF4444" />

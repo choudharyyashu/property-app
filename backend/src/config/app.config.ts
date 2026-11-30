@@ -21,6 +21,11 @@ export const appConfig = registerAs('app', () => ({
   cors: {
     origins: parseCorsOrigins(process.env.CORS_ORIGINS),
   },
+
+  jwt: {
+    secret: process.env.JWT_ACCESS_SECRET || 'whatslandlord_dev_jwt_secret_key_2026_super_secure',
+    expiresIn: process.env.JWT_ACCESS_EXPIRATION || '7d',
+  },
 }));
 
 // ---------------------------------------------------------------------------

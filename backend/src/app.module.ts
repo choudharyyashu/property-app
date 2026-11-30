@@ -4,6 +4,10 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { appConfig, validateConfig } from './config/app.config';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { PropertiesModule } from './modules/properties/properties.module';
+import { TenantsModule } from './modules/tenants/tenants.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
@@ -23,9 +27,13 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
     // ── Health Check ──
     HealthModule,
 
+    // ── Phase 2, 3 & 4 Modules ──
+    UsersModule,
+    AuthModule,
+    PropertiesModule,
+    TenantsModule,
+
     // ── Future Phase Modules ──
-    // AuthModule,          // Phase 2
-    // UsersModule,         // Phase 2
     // RolesModule,         // Phase 2
     // CompaniesModule,     // Phase 3
     // PropertiesModule,    // Phase 3

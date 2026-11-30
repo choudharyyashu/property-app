@@ -1,23 +1,24 @@
-import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
+import { Injectable, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { AuthGuard } from '@nestjs/passport';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
-/**
- * JwtAuthGuard — PLACEHOLDER for Phase 2.
- *
- * In Phase 2, this guard will:
- * 1. Extract the JWT access token from the Authorization header.
- * 2. Verify the token signature and expiration.
- * 3. Attach the decoded user payload (sub, companyId, role) to req.user.
- * 4. Reject with 401 if the token is missing, expired, or invalid.
- *
- * Currently allows all requests (not applied to any routes).
- */
 @Injectable()
-export class JwtAuthGuard implements CanActivate {
-  private readonly logger = new Logger(JwtAuthGuard.name);
+export class JwtAuthGuard extends AuthGuard('jwt') {
+  constructor(private reflector: Reflector) {
+    super();
+  }
 
-  canActivate(_context: ExecutionContext): boolean {
-    // Phase 2: Implement JWT verification
-    this.logger.warn('JwtAuthGuard is a placeholder — not enforcing authentication');
-    return true;
+  canActivate(context: ExecutionContext) {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (isPublic) {
+      return true;
+    }
+
+    return super.canActivate(context);
   }
 }

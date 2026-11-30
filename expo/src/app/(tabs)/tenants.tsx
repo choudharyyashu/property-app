@@ -8,6 +8,7 @@ import {
   Alert,
   Modal,
   StyleSheet,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,89 +46,10 @@ interface ResidentMaintenanceTicket {
   createdAt: string;
 }
 
-const INITIAL_TENANTS: TenantDirectoryRecord[] = [
-  {
-    id: 'ten-1',
-    initials: 'DP',
-    avatarBg: '#65A30D',
-    firstName: 'Divyansh',
-    lastName: 'Pal 2',
-    preferredName: 'Divyansh',
-    fullName: 'Divyansh Pal 2',
-    dob: '14-05-1996',
-    gender: 'Male',
-    nationality: 'American',
-    email: 'd2@gmail.com',
-    phone: '9302511540',
-    alternatePhone: '(512) 555-0192',
-    property: 'Property 1',
-    unitNumber: 'Room1',
-    balanceDue: 5000.0,
-    monthlyRent: 2000,
-    securityDeposit: 2000,
-    leaseStart: '2026-01-01',
-    leaseEnd: '2026-12-31',
-    status: 'Active',
-    idType: 'Driver License',
-    idNumber: 'DL-9920184',
-    emergencyName: 'Ramesh Pal',
-    emergencyRelation: 'Parent',
-    emergencyPhone: '9302511500',
-    employerName: 'Google Inc.',
-    jobPosition: 'Staff Engineer',
-    monthlyIncome: '9500',
-    employmentStatus: 'Full-Time',
-    currentAddress: 'Property 1, Room1, NY',
-    previousAddress: '789 Pine Rd, Austin, TX',
-    pets: [{ id: 'p1', type: 'Dog', breed: 'Golden Retriever', name: 'Max', weight: '28 lbs' }],
-    vehicles: [{ id: 'v1', make: 'Tesla', model: 'Model 3', color: 'Midnight Silver', plate: 'NY-8821A' }],
-    photoFile: 'divyansh_photo.png',
-    govIdFile: 'driver_license_scan.pdf',
-    incomeProofFile: 'google_paystub_oct.pdf',
-  },
-  {
-    id: 'ten-2',
-    initials: 'DP',
-    avatarBg: '#16A34A',
-    firstName: 'Divyansh',
-    lastName: 'Pal',
-    preferredName: 'Divyansh',
-    fullName: 'Divyansh Pal',
-    dob: '20-08-1997',
-    gender: 'Male',
-    nationality: 'American',
-    email: 'd1@gmail.com',
-    phone: '9302511540',
-    alternatePhone: '(512) 555-4321',
-    property: 'Property 1',
-    unitNumber: 'Room1',
-    balanceDue: 2000.0,
-    monthlyRent: 2000,
-    securityDeposit: 2000,
-    leaseStart: '2026-11-01',
-    leaseEnd: '2027-10-31',
-    status: 'Pending',
-    idType: 'Passport',
-    idNumber: 'P-4481920',
-    emergencyName: 'Suresh Pal',
-    emergencyRelation: 'Brother',
-    emergencyPhone: '9302511599',
-    employerName: 'Microsoft Corp.',
-    jobPosition: 'Product Manager',
-    monthlyIncome: '8200',
-    employmentStatus: 'Full-Time',
-    currentAddress: 'Property 1, Room1, NY',
-    previousAddress: '456 Elm St, Dallas, TX',
-    pets: [],
-    vehicles: [],
-    govIdFile: 'passport_verified.pdf',
-  },
-];
+const INITIAL_TENANTS: TenantDirectoryRecord[] = [];
 
 const PROPERTY_FILTER_OPTIONS = [
   'All Properties',
-  'Property 1',
-  'Skyline Heights',
 ];
 
 const STATUS_FILTER_OPTIONS = [
@@ -176,14 +98,25 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
   // Tenants Data State
   const [tenantsList] = useTenants();
-  const setTenantsList = (
-    updater: TenantDirectoryRecord[] | ((prev: TenantDirectoryRecord[]) => TenantDirectoryRecord[])
-  ) => {
-    if (typeof updater === 'function') {
-      const updated = updater(pmStore.getTenants());
-      if (Array.isArray(updated) && updated[0]) {
-        pmStore.addTenant(updated[0]);
+
+  useEffect(() => {
+    fetchTenantsFromApi();
+  }, []);
+
+  const fetchTenantsFromApi = async () => {
+    try {
+      const response = await fetch('http://localhost:3000/api/v1/tenants');
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data)) {
+          pmStore.setTenants(data);
+          if (data.length > 0 && (!selectedResident || !selectedResident.id)) {
+            setSelectedResident(data[0]);
+          }
+        }
       }
+    } catch (err) {
+      console.warn('Failed to fetch tenants from backend:', err);
     }
   };
 
@@ -412,99 +345,163 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     const full = `${fName} ${lName}`.trim();
     const initials = `${fName[0] || 'J'}${lName[0] || 'D'}`.toUpperCase();
 
+    const tenantPayload = {
+      firstName: fName,
+      lastName: lName,
+      preferredName: preferredName.trim() || fName,
+      dob: dob.trim() || '1995-01-01',
+      gender,
+      nationality: nationality.trim() || 'American',
+      email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
+      phone: mobilePhone.trim() || '(512) 555-0199',
+      alternatePhone: alternatePhone.trim(),
+      password: password === '••••••••' ? '123456' : password,
+      idType,
+      idNumber: idNumber.trim() || 'A1234567',
+      emergencyName: emergencyName.trim(),
+      emergencyRelation: emergencyRelation.trim(),
+      emergencyPhone: emergencyPhone.trim(),
+      employerName: employerName.trim(),
+      jobPosition: jobPosition.trim(),
+      monthlyIncome: monthlyIncome.trim(),
+      employmentStatus,
+      currentAddress: currentAddress.trim(),
+      previousAddress: previousAddress.trim(),
+      pets: petsList,
+      vehicles: vehiclesList,
+      monthlyRent: Number(customMonthlyRent) || 1500,
+      securityDeposit: Number(customMonthlyRent) || 1500,
+      openingBalance: Number(customOpeningBalance) || 0,
+      leaseStart: customLeaseStart.trim() || '2026-11-01',
+      leaseEnd: customLeaseEnd.trim() || '2027-10-31',
+    };
+
     if (editingTenantId) {
-      setTenantsList((prev) =>
-        prev.map((t) =>
-          t.id === editingTenantId
-            ? {
-                ...t,
-                initials,
-                firstName: fName,
-                lastName: lName,
-                preferredName: preferredName.trim() || fName,
-                fullName: full,
-                dob: dob.trim() || '01-01-1995',
-                gender,
-                nationality: nationality.trim() || 'American',
-                email: emailAddress.trim() || 'john.doe@gmail.com',
-                phone: mobilePhone.trim() || '(512) 555-0199',
-                alternatePhone: alternatePhone.trim(),
-                idType,
-                idNumber: idNumber.trim() || 'A1234567',
-                emergencyName: emergencyName.trim() || 'Mary Doe',
-                emergencyRelation: emergencyRelation.trim() || 'Spouse / Parent',
-                emergencyPhone: emergencyPhone.trim() || '(512) 555-9876',
-                employerName: employerName.trim() || 'Google Inc.',
-                jobPosition: jobPosition.trim() || 'Staff Engineer',
-                monthlyIncome: monthlyIncome.trim() || '3500',
-                employmentStatus,
-                currentAddress: currentAddress.trim() || '789 Pine Rd, Austin, TX',
-                previousAddress: previousAddress.trim() || '456 Elm St, Dallas, TX',
-                pets: petsList,
-                vehicles: vehiclesList,
-                photoFile: tenantPhotoFile,
-                govIdFile: govIdScanFile,
-                incomeProofFile: proofOfIncomeFile,
-              }
-            : t
-        )
-      );
+      pmStore.updateTenant(editingTenantId, {
+        initials,
+        firstName: fName,
+        lastName: lName,
+        preferredName: preferredName.trim() || fName,
+        fullName: full,
+        dob: dob.trim() || '01-01-1995',
+        gender,
+        nationality: nationality.trim() || 'American',
+        email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
+        phone: mobilePhone.trim() || '(512) 555-0199',
+        alternatePhone: alternatePhone.trim(),
+        idType,
+        idNumber: idNumber.trim() || 'A1234567',
+        emergencyName: emergencyName.trim(),
+        emergencyRelation: emergencyRelation.trim(),
+        emergencyPhone: emergencyPhone.trim(),
+        employerName: employerName.trim(),
+        jobPosition: jobPosition.trim(),
+        monthlyIncome: monthlyIncome.trim(),
+        employmentStatus,
+        currentAddress: currentAddress.trim(),
+        previousAddress: previousAddress.trim(),
+        pets: petsList,
+        vehicles: vehiclesList,
+      });
+
+      fetch(`http://localhost:3000/api/v1/tenants/${editingTenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tenantPayload),
+      })
+        .then((res) => res.json())
+        .then(() => fetchTenantsFromApi())
+        .catch((err) => console.warn('Failed to update tenant in backend:', err));
+
       resetAddTenantForm();
       setViewMode('directory');
-      Alert.alert(
-        'Tenant Updated',
-        `${full}'s KYC, employment, and living profile has been updated.`
-      );
+      Alert.alert('Tenant Updated', `${full}'s profile has been updated.`);
       return;
     }
 
-    const newTenant: TenantDirectoryRecord = {
+    const tempTenant: TenantDirectoryRecord = {
       id: `ten-${Date.now()}`,
       initials,
       avatarBg: '#1765F5',
       firstName: fName,
       lastName: lName,
-      preferredName: preferredName.trim() || 'Johnny',
+      preferredName: preferredName.trim() || fName,
       fullName: full,
       dob: dob.trim() || '12-04-1994',
       gender,
       nationality: nationality.trim() || 'American',
-      email: emailAddress.trim() || 'john.doe@gmail.com',
+      email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
       phone: mobilePhone.trim() || '(512) 555-0199',
-      alternatePhone: alternatePhone.trim() || '(512) 555-4321',
-      property: 'Property 1',
-      unitNumber: 'Room1',
+      alternatePhone: alternatePhone.trim(),
+      property: 'Skyline Properties',
+      unitNumber: 'Suite 101',
       balanceDue: Number(customOpeningBalance) || 0,
-      monthlyRent: Number(customMonthlyRent) || 2000,
-      securityDeposit: Number(customMonthlyRent) || 2000,
+      monthlyRent: Number(customMonthlyRent) || 1500,
+      securityDeposit: Number(customMonthlyRent) || 1500,
       leaseStart: customLeaseStart.trim() || '2026-11-01',
       leaseEnd: customLeaseEnd.trim() || '2027-10-31',
       status: 'Active',
       idType,
       idNumber: idNumber.trim() || 'A1234567',
-      emergencyName: emergencyName.trim() || 'Mary Doe',
-      emergencyRelation: emergencyRelation.trim() || 'Spouse / Parent',
-      emergencyPhone: emergencyPhone.trim() || '(512) 555-9876',
-      employerName: employerName.trim() || 'Google Inc.',
-      jobPosition: jobPosition.trim() || 'Staff Engineer',
-      monthlyIncome: monthlyIncome.trim() || '3500',
+      emergencyName: emergencyName.trim(),
+      emergencyRelation: emergencyRelation.trim(),
+      emergencyPhone: emergencyPhone.trim(),
+      employerName: employerName.trim(),
+      jobPosition: jobPosition.trim(),
+      monthlyIncome: monthlyIncome.trim(),
       employmentStatus,
-      currentAddress: currentAddress.trim() || '789 Pine Rd, Austin, TX',
-      previousAddress: previousAddress.trim() || '456 Elm St, Dallas, TX',
+      currentAddress: currentAddress.trim(),
+      previousAddress: previousAddress.trim(),
       pets: petsList,
       vehicles: vehiclesList,
-      photoFile: tenantPhotoFile || 'tenant_avatar.png',
-      govIdFile: govIdScanFile || 'driver_license_scan.pdf',
-      incomeProofFile: proofOfIncomeFile || 'proof_of_income.pdf',
     };
 
-    pmStore.addTenant(newTenant);
+    pmStore.addTenant(tempTenant);
+
+    fetch('http://localhost:3000/api/v1/tenants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(tenantPayload),
+    })
+      .then((res) => res.json())
+      .then(() => fetchTenantsFromApi())
+      .catch((err) => console.warn('Failed to save tenant to backend:', err));
+
     resetAddTenantForm();
     setViewMode('directory');
     Alert.alert(
       'Tenant Onboarded & Portal Credentials Sent',
-      `${newTenant.fullName} has been added to Tenant Directory.\n• Login Email: ${newTenant.email}\n• Resident Portal Credentials dispatched.`
+      `${tempTenant.fullName} has been added to Tenant Directory.\n• Login Email: ${tempTenant.email}\n• Resident Portal Credentials dispatched.`
     );
+  };
+
+  const handleDeleteTenant = (t: TenantDirectoryRecord) => {
+    const doDelete = () => {
+      pmStore.deleteTenant(t.id);
+      fetch(`http://localhost:3000/api/v1/tenants/${t.id}`, {
+        method: 'DELETE',
+      })
+        .then(() => fetchTenantsFromApi())
+        .catch((err) => console.warn('Failed to delete tenant in backend:', err));
+
+      if (Platform.OS === 'web') {
+        window.alert(`Tenant "${t.fullName}" removed.`);
+      } else {
+        Alert.alert('Tenant Removed', `"${t.fullName}" has been removed.`);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Delete tenant "${t.fullName}"?`)) {
+        doDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Delete Tenant', `Are you sure you want to delete "${t.fullName}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: doDelete },
+    ]);
   };
 
   // Add Pet Row (Image 4 "+ Add Pet")
@@ -2022,11 +2019,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                             </TouchableOpacity>
 
                             <TouchableOpacity
-                              onPress={() =>
-                                setTenantsList((prev) =>
-                                  prev.filter((item) => item.id !== t.id)
-                                )
-                              }
+                              onPress={() => handleDeleteTenant(t)}
                             >
                               <Ionicons
                                 name="trash-outline"
@@ -2494,13 +2487,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           0,
                           selectedResident.balanceDue - paid
                         );
-                        setTenantsList((prev) =>
-                          prev.map((t) =>
-                            t.id === selectedResident.id
-                              ? { ...t, balanceDue: newBal }
-                              : t
-                          )
-                        );
+                        pmStore.updateTenant(selectedResident.id, { balanceDue: newBal });
                         setSelectedResident((prev) => ({
                           ...prev,
                           balanceDue: newBal,

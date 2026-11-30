@@ -51,15 +51,25 @@ export function GlobalNavigationDrawer() {
 
   const handleLogOut = () => {
     drawerStore.close();
+
+    const doLogout = () => {
+      roleStore.setRole('property_manager');
+      router.replace('/(auth)/login' as any);
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm('Are you sure you want to log out of WhatsLandlord?')) {
+        doLogout();
+      }
+      return;
+    }
+
     Alert.alert('Log Out', 'Are you sure you want to log out of WhatsLandlord?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Log Out',
         style: 'destructive',
-        onPress: () => {
-          roleStore.setRole('property_manager');
-          router.replace('/(auth)/login' as any);
-        },
+        onPress: doLogout,
       },
     ]);
   };

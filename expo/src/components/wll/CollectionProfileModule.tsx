@@ -140,6 +140,22 @@ export function CollectionProfileModule({ onNavigateTab, onOpenMore }: Collectio
 
   // Secure Sign Out
   const handleLogout = () => {
+    const doLogout = async () => {
+      await collectionProfileService.logout();
+      roleStore.setRole('collection');
+      router.replace('/(auth)/login' as any);
+    };
+
+    if (Platform.OS === 'web') {
+      const msg = isES
+        ? '¿Estás seguro de que deseas cerrar sesión de forma segura?'
+        : 'Are you sure you want to securely end your active session?';
+      if (typeof window !== 'undefined' && window.confirm(msg)) {
+        doLogout();
+      }
+      return;
+    }
+
     Alert.alert(
       isES ? 'Cerrar Sesión' : 'Sign Out',
       isES
@@ -150,11 +166,7 @@ export function CollectionProfileModule({ onNavigateTab, onOpenMore }: Collectio
         {
           text: isES ? 'Cerrar Sesión' : 'Sign Out',
           style: 'destructive',
-          onPress: async () => {
-            await collectionProfileService.logout();
-            roleStore.setRole('collection');
-            router.replace('/(auth)/login' as any);
-          },
+          onPress: doLogout,
         },
       ]
     );
