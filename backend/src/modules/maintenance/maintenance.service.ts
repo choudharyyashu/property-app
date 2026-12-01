@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel } from '@prisma/client';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel, UserRole } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -276,6 +277,40 @@ export class MaintenanceService {
         lastActiveAt: true,
       },
       orderBy: { fullName: 'asc' },
+    });
+  }
+
+  async createStaff(
+    dto: { fullName: string; email: string; phone?: string },
+    companyId?: string,
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (existing) {
+      throw new BadRequestException('A user with this email already exists');
+    }
+    const passwordHash = await bcrypt.hash('Staff@123', 10);
+    return this.prisma.user.create({
+      data: {
+        companyId,
+        email: dto.email,
+        passwordHash,
+        fullName: dto.fullName,
+        phone: dto.phone || null,
+        role: UserRole.STAFF,
+        isVerified: true,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        role: true,
+        isVerified: true,
+        lastActiveAt: true,
+      },
     });
   }
 }

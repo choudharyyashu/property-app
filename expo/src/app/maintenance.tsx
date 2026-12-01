@@ -593,7 +593,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     );
   };
 
-  const handleCreatePlatformStaffUser = () => {
+  const handleCreatePlatformStaffUser = async () => {
     if (!newStaffName.trim() || !newStaffEmail.trim()) {
       Alert.alert('Required Fields', 'Please enter Staff Name and Login Email.');
       return;
@@ -627,16 +627,33 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       lastLogin: 'Never (New Account)',
     };
 
-    setStaffUsers((prev) => [newStaff, ...prev]);
-    setShowAddStaffModal(false);
-    setNewStaffName('');
-    setNewStaffEmail('');
-    setNewStaffPhone('');
+    try {
+      const res = await apiFetch('/api/v1/maintenance/staff', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: newStaffName.trim(),
+          email: newStaffEmail.trim(),
+          phone: newStaffPhone.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errData.message || `Failed to create staff (${res.status})`);
+      }
+      const saved = (await res.json()) as { id: string; fullName: string; email: string; phone?: string };
+      setStaffUsers((prev) => [{ ...newStaff, id: saved.id, name: saved.fullName, email: saved.email }, ...prev]);
+      setShowAddStaffModal(false);
+      setNewStaffName('');
+      setNewStaffEmail('');
+      setNewStaffPhone('');
 
-    Alert.alert(
-      'Staff Account Generated 🎉',
-      `Technician: ${newStaff.name}\nEmail: ${newStaff.email}\nCompany: ${newStaff.assignedCompany}\nRole: ${newStaff.role}\n\nStaff can now securely login via /staff/dashboard with temporary credentials.`
-    );
+      Alert.alert(
+        'Staff Account Generated 🎉',
+        `Technician: ${saved.fullName}\nEmail: ${saved.email}\nSaved to MySQL.`
+      );
+    } catch (err: unknown) {
+      Alert.alert('Staff Error', (err as Error)?.message || 'Unable to create staff account.');
+    }
   };
 
   const handleSaveStaffConfig = () => {
@@ -665,89 +682,163 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   // WORKFLOW: DISPATCH & COMPLETE TICKET
   // ============================================================================
 
-  const handleCreateServiceTicket = () => {
+  const handleCreateServiceTicket = async () => {
     if (!newTicketTitle.trim()) {
       Alert.alert('Required Field', 'Please enter a ticket title or issue summary.');
       return;
     }
-    const newTkt: ServiceTicket = {
-      id: `tkt-${Date.now()}`,
-      requestNo: `#${tickets.length + 1}`,
-      title: newTicketTitle.trim(),
-      description: newTicketDesc.trim() || 'Tenant reported maintenance issue.',
-      propertyLocation: newTicketProperty,
-      unit: newTicketUnit,
-      resident: newTicketResident,
-      priority: newTicketPriority,
-      status: 'Pending',
-      submittedDate: new Date().toISOString().split('T')[0],
-      category: 'General',
+    const title = newTicketTitle.trim();
+    const description = newTicketDesc.trim() || 'Tenant reported maintenance issue.';
+    const priorityMap: Record<string, string> = {
+      Emergency: 'URGENT',
+      High: 'HIGH',
+      Medium: 'MEDIUM',
+      Low: 'LOW',
     };
 
-    setTickets((prev) => [newTkt, ...prev]);
-    setShowCreateRequestModal(false);
-    setNewTicketTitle('');
-    setNewTicketDesc('');
-    setActiveTab('Service Requests');
-    Alert.alert('Service Ticket Submitted ✓', `Ticket ${newTkt.requestNo} recorded in maintenance log.`);
+    try {
+      const propRes = await apiFetch('/api/v1/properties');
+      const props = propRes.ok
+        ? ((await propRes.json()) as Array<{ id: string; name: string }>)
+        : [];
+      const matchedProp =
+        props.find((p) => p.name.toLowerCase() === newTicketProperty.toLowerCase()) || props[0];
+      if (!matchedProp?.id) {
+        throw new Error('No property found in database. Please create a property first.');
+      }
+
+      const res = await apiFetch('/api/v1/maintenance', {
+        method: 'POST',
+        body: JSON.stringify({
+          propertyId: matchedProp.id,
+          title,
+          description,
+          category: 'GENERAL',
+          priority: priorityMap[newTicketPriority] || 'MEDIUM',
+        }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errData.message || `Failed to create ticket (${res.status})`);
+      }
+      const saved = (await res.json()) as { id: string };
+
+      const newTkt: ServiceTicket = {
+        id: saved.id,
+        requestNo: `#${saved.id.slice(0, 6).toUpperCase()}`,
+        title,
+        description,
+        propertyLocation: matchedProp.name,
+        unit: newTicketUnit,
+        resident: newTicketResident,
+        priority: newTicketPriority,
+        status: 'Pending',
+        submittedDate: new Date().toISOString().split('T')[0],
+        category: 'General',
+      };
+
+      setTickets((prev) => [newTkt, ...prev]);
+      setShowCreateRequestModal(false);
+      setNewTicketTitle('');
+      setNewTicketDesc('');
+      setActiveTab('Service Requests');
+      Alert.alert('Service Ticket Submitted ✓', `Ticket ${newTkt.requestNo} saved to MySQL.`);
+    } catch (err: unknown) {
+      Alert.alert('Ticket Error', (err as Error)?.message || 'Unable to create service ticket.');
+    }
   };
 
-  const handleDispatchTicketToTech = (tkt: ServiceTicket, tech: PlatformStaffUser) => {
-    setTickets((prev) =>
-      prev.map((t) =>
-        t.id === tkt.id
-          ? { ...t, status: 'Dispatched', assignedTech: tech.name, assignedVendor: tech.assignedCompany }
-          : t
-      )
-    );
+  const handleDispatchTicketToTech = async (tkt: ServiceTicket, tech: PlatformStaffUser) => {
+    try {
+      const res = await apiFetch(`/api/v1/maintenance/${tkt.id}/work-orders`, {
+        method: 'POST',
+        body: JSON.stringify({
+          assignedUserId: tech.id,
+          instructions: tkt.title,
+          scheduledDate: new Date().toISOString(),
+        }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errData.message || `Failed to dispatch work order (${res.status})`);
+      }
+      const saved = (await res.json()) as { id: string };
 
-    const generatedWoNo = `#WO-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newWo: WorkOrder = {
-      id: `wo-${Date.now()}`,
-      workOrderNo: generatedWoNo,
-      propertyLocation: tkt.propertyLocation,
-      unit: tkt.unit,
-      contractorVendor: tech.assignedCompany,
-      assignedTech: tech.name,
-      scheduledDate: new Date().toISOString().split('T')[0],
-      estCost: tkt.priority === 'Emergency' ? 250 : 150,
-      actualCost: 0,
-      status: 'Pending',
-      description: tkt.title,
-    };
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === tkt.id
+            ? { ...t, status: 'Dispatched', assignedTech: tech.name, assignedVendor: tech.assignedCompany }
+            : t
+        )
+      );
 
-    setWorkOrders((prev) => [newWo, ...prev]);
-    setShowTicketDetailModal(false);
-    Alert.alert(
-      'Dispatched to Field Crew 🚀',
-      `Ticket ${tkt.requestNo} assigned to ${tech.name} (${tech.trade}).\nWork Order ${generatedWoNo} generated.\n\nTechnician received instant push notification in Staff Portal.`
-    );
+      const generatedWoNo = `#WO-${saved.id.slice(0, 6).toUpperCase()}`;
+      const newWo: WorkOrder = {
+        id: saved.id,
+        workOrderNo: generatedWoNo,
+        propertyLocation: tkt.propertyLocation,
+        unit: tkt.unit,
+        contractorVendor: tech.assignedCompany,
+        assignedTech: tech.name,
+        scheduledDate: new Date().toISOString().split('T')[0],
+        estCost: tkt.priority === 'Emergency' ? 250 : 150,
+        actualCost: 0,
+        status: 'Pending',
+        description: tkt.title,
+      };
+
+      setWorkOrders((prev) => [newWo, ...prev]);
+      setShowTicketDetailModal(false);
+      Alert.alert(
+        'Dispatched to Field Crew 🚀',
+        `Ticket ${tkt.requestNo} assigned to ${tech.name} (${tech.trade}).\nWork Order ${generatedWoNo} saved to MySQL.`
+      );
+    } catch (err: unknown) {
+      Alert.alert('Dispatch Error', (err as Error)?.message || 'Unable to dispatch work order.');
+    }
   };
 
-  const handleCompleteWorkOrder = (wo: WorkOrder) => {
+  const handleCompleteWorkOrder = async (wo: WorkOrder) => {
     const labor = Number(closeLaborCost) || 0;
     const mat = Number(closeMaterialCost) || 0;
     const total = labor + mat;
 
-    setWorkOrders((prev) =>
-      prev.map((item) =>
-        item.id === wo.id
-          ? {
-              ...item,
-              status: 'Completed',
-              laborCost: labor,
-              materialCost: mat,
-              actualCost: total,
-            }
-          : item
-      )
-    );
+    try {
+      const res = await apiFetch(`/api/v1/maintenance/work-orders/${wo.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'COMPLETED',
+          actualCost: total,
+          completedDate: new Date().toISOString(),
+        }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errData.message || `Failed to complete work order (${res.status})`);
+      }
 
-    setShowWorkOrderDetailModal(false);
-    Alert.alert(
-      'Work Order Completed & Closed ✓',
-      `Work Order: ${wo.workOrderNo}\nLabor: $${labor} + Materials: $${mat} = $${total}\n\nAuto-deducted from Owner Monthly Payout statement as Operating Expense. Tenant notification dispatched via SMS/WhatsApp.`
-    );
+      setWorkOrders((prev) =>
+        prev.map((item) =>
+          item.id === wo.id
+            ? {
+                ...item,
+                status: 'Completed',
+                laborCost: labor,
+                materialCost: mat,
+                actualCost: total,
+              }
+            : item
+        )
+      );
+
+      setShowWorkOrderDetailModal(false);
+      Alert.alert(
+        'Work Order Completed & Closed ✓',
+        `Work Order: ${wo.workOrderNo}\nLabor: $${labor} + Materials: $${mat} = $${total}\n\nSaved to MySQL.`
+      );
+    } catch (err: unknown) {
+      Alert.alert('Completion Error', (err as Error)?.message || 'Unable to complete work order.');
+    }
   };
 
   const handleSyncDob = () => {
