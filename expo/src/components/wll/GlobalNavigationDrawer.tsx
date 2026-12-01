@@ -58,6 +58,9 @@ export function GlobalNavigationDrawer() {
   };
 
   const canViewDrawerItem = (id: string) => {
+    if (id === 'Settings') {
+      return role === 'property_manager' || role === 'super_admin' || role === 'admin';
+    }
     const mod = DRAWER_TO_RBAC_MODULE[id];
     if (!mod) return true;
     return hasPermission(role, mod, 'VIEW');

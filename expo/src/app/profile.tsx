@@ -147,20 +147,42 @@ export default function ProfileScreen() {
     setActiveTab('overview');
   };
 
-  const handleUpdatePassword = () => {
+  const handleUpdatePassword = async () => {
     if (!currentPassword || !newPassword) {
       Alert.alert('Required Fields', 'Please enter your current and new password.');
+      return;
+    }
+    if (newPassword.trim().length < 8) {
+      Alert.alert('Weak Password', 'New password must be at least 8 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
       Alert.alert('Mismatch', 'New password and confirmation do not match.');
       return;
     }
-    Alert.alert('Security Credentials Updated', 'Your account password has been updated securely.');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setActiveTab('overview');
+
+    try {
+      const res = await apiFetch('/api/v1/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Password Update Failed', err?.message || 'Could not update password.');
+        return;
+      }
+
+      Alert.alert('Security Credentials Updated', 'Your account password has been updated securely.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setActiveTab('overview');
+    } catch {
+      Alert.alert('Network Error', 'Could not reach the server to update your password.');
+    }
   };
 
   // If role is collection, preserve the existing collection profile module

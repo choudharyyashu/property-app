@@ -1673,12 +1673,37 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                   <TouchableOpacity
                     style={styles.exportCsvDarkBtn}
                     activeOpacity={0.85}
-                    onPress={() =>
-                      Alert.alert(
-                        'Export CSV',
-                        `Exported ${filteredTenants.length} resident records to tenants_directory.csv.`
-                      )
-                    }
+                    onPress={() => {
+                      if (filteredTenants.length === 0) {
+                        Alert.alert('Export CSV', 'No resident records to export.');
+                        return;
+                      }
+                      const esc = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                      const headers = ['Name', 'Email', 'Phone', 'Property', 'Unit', 'Status', 'Balance Due'];
+                      const rows = filteredTenants.map((t: any) => [
+                        esc(t.fullName || t.preferredName || `${t.firstName || ''} ${t.lastName || ''}`.trim()),
+                        esc(t.email || ''),
+                        esc(t.phone || ''),
+                        esc(t.property || ''),
+                        esc(t.unit || ''),
+                        esc(t.status || ''),
+                        esc(t.balanceDue ?? 0),
+                      ].join(','));
+                      const csv = [headers.join(','), ...rows].join('\r\n');
+                      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.setAttribute('download', 'tenants_directory.csv');
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        URL.revokeObjectURL(url);
+                      } else {
+                        Alert.alert('Export CSV', `Prepared ${filteredTenants.length} resident records.`);
+                      }
+                    }}
                   >
                     <Ionicons
                       name="download-outline"

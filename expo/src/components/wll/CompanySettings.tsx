@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BrandHeader } from './BrandHeader';
 import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
+import { useAppRole } from '@/store/roleStore';
 import {
   usePermissions,
   RBAC_ROLES,
@@ -31,7 +32,6 @@ export const SETTINGS_TABS = [
   'Users & Roles',
   'Roles & Permissions',
   'Payment Settings',
-  'Subscription & Billing',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -89,6 +89,8 @@ interface StaffUser {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
+  const [role] = useAppRole();
+  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'admin';
   const [tab, setTab] = useState<SettingsTab>(initialTab || 'Company Profile');
 
   // ── 1. Company Profile ─────────────────────────────────────────────────────
@@ -323,6 +325,18 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   );
 
   // ─────────────────────────────────────────────────────────────────────────
+  if (!isAdminOrPm) {
+    return (
+      <View style={[s.card, { marginTop: 16, alignItems: 'center', paddingVertical: 32, gap: 10 }]}>
+        <Ionicons name="lock-closed-outline" size={36} color="#EF4444" />
+        <Text style={s.h}>Access Restricted</Text>
+        <Text style={[s.mut, { textAlign: 'center' }]}>
+          Organization Settings, Users & Roles, and Permissions can only be viewed or modified by Property Managers and Administrators.
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View style={{ gap: 12 }}>
       {/* Tab navigation pills with visible horizontal scroll indicator */}
@@ -995,114 +1009,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 <Text style={s.btnTxt}>Save Delivery Preferences</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
-      )}
-
-      {/* ═══════════════ 7. SUBSCRIPTION & BILLING ═══════════════ */}
-      {tab === 'Subscription & Billing' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Subscription Billing" sub="Verify invoicing transaction histories, upgrade operational tier limits, or replace active credit cards." />
-
-          {/* Active plan banner */}
-          <Text style={[s.h, { color: '#94A3B8', fontSize: 11 }]}>Current Company Active Subscription</Text>
-          <View style={s.planCard}>
-            <View style={s.between}>
-              <View>
-                <Text style={s.activePlanBadge}>ACTIVE PLAN</Text>
-                <View style={s.row}>
-                  <Ionicons name="sparkles-outline" size={14} color="#60A5FA" />
-                  <Text style={s.planName}>Enterprise SaaS Tier</Text>
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={s.planPrice}>$499</Text>
-                <Text style={s.help}>per month</Text>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              {[
-                { l: 'BILLING CYCLE', v: 'Monthly' },
-                { l: 'NEXT RENEWAL INVOICE', v: '2026-08-01' },
-                { l: 'TENANT / PROPERTY LIMITS', v: 'Unlimited Properties & Units' },
-                { l: 'ACTIVE PAYMENT CARD', v: 'Visa ending 4242' },
-              ].map((item) => (
-                <View key={item.l} style={s.infoBox}>
-                  <Text style={[s.help, { color: '#64748B', fontSize: 9.5 }]}>{item.l}</Text>
-                  <Text style={[s.bold, { fontSize: 12 }]}>{item.v}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* Plan tier picker */}
-          <View style={s.card}>
-            <Text style={s.h}>PLAN TIER SELECTOR</Text>
-            <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
-              {SAAS_PLANS.map((p) => (
-                <TouchableOpacity key={p.name} style={[s.plan, saasplan === p.name && s.planOn]} onPress={() => setSaasPlan(p.name)}>
-                  <Text style={[s.bold, { color: saasplan === p.name ? '#60A5FA' : '#FFFFFF' }]}>{p.name}</Text>
-                  <Text style={s.mut}>${p.price}/mo</Text>
-                  <Text style={[s.help, { fontSize: 9.5 }]}>{p.desc}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <Select label="BILLING CYCLE" v={bCycle} opts={['Monthly', 'Yearly (15% off)']} set={setBCycle} />
-            <Text style={s.bold}>Selected: {saasplan} — ${saasPrice}/{bCycle.startsWith('Yearly') ? 'yr' : 'mo'}</Text>
-            {/* Usage bars */}
-            <Usage label={`Active Properties  ${propList.length} / ${curSaasPlan.props === 9999 ? '∞' : curSaasPlan.props}`} pct={curSaasPlan.props === 9999 ? 5 : (propList.length / curSaasPlan.props) * 100} />
-            <Usage label={`Units  ${unitList.length} / ${curSaasPlan.units === 99999 ? '∞' : curSaasPlan.units}`} pct={curSaasPlan.units === 99999 ? 3 : (unitList.length / curSaasPlan.units) * 100} />
-            <TouchableOpacity style={s.btn} onPress={() => Alert.alert('Plan Updated', `${saasplan} (${bCycle}) — $${saasPrice}. Redirecting to payment portal.`)}>
-              <Ionicons name="arrow-up-circle-outline" size={14} color="#FFFFFF" />
-              <Text style={s.btnTxt}>Upgrade / Change Plan</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Available tiers (scrollable) */}
-          <View style={s.between}>
-            <View style={s.row}>
-              <Ionicons name="sparkles-outline" size={14} color="#60A5FA" />
-              <Text style={s.h}>Available Subscription Tiers (SuperAdmin Plans)</Text>
-            </View>
-            <Text style={[s.help, { color: '#60A5FA' }]}>Scroll right →</Text>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              {TIERS.map((tier) => (
-                <View key={tier.name} style={s.tierCard}>
-                  <View style={s.between}>
-                    <Text style={[s.bold, { fontSize: 14 }]}>{tier.name}</Text>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={s.tierPrice}>${tier.price}</Text>
-                      <Text style={[s.help, { fontSize: 10 }]}>{tier.per}</Text>
-                    </View>
-                  </View>
-                  <View style={s.div} />
-                  {TIER_FEATURES.map((f) => (
-                    <View key={f} style={[s.row, { gap: 6 }]}>
-                      <Ionicons name="checkmark" size={13} color="#10B981" />
-                      <Text style={s.feat}>{f}</Text>
-                    </View>
-                  ))}
-                  <View style={s.div} />
-                  <Text style={[s.help, { textAlign: 'center', color: '#64748B' }]}>SuperAdmin Configured Plan</Text>
-                </View>
-              ))}
-            </View>
-          </ScrollView>
-
-          {/* Invoice archive */}
-          <View style={s.card}>
-            <Text style={s.h}>INVOICE ARCHIVE</Text>
-            <Text style={s.help}>Download past SaaS platform invoices as PDF.</Text>
-            {['Oct 2026', 'Sep 2026', 'Aug 2026'].map((m) => (
-              <TouchableOpacity key={m} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#111B33' }]} onPress={() => Alert.alert('Invoice Downloaded', `SaaS invoice ${m}.pdf downloaded.`)}>
-                <Ionicons name="document-outline" size={14} color="#60A5FA" />
-                <Text style={s.link}>SaaS Invoice — {m}</Text>
-                <View style={{ flex: 1 }} />
-                <Ionicons name="download-outline" size={14} color="#60A5FA" />
-              </TouchableOpacity>
-            ))}
           </View>
         </View>
       )}
