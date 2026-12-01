@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { User, UserRole } from '@prisma/client';
 
@@ -51,13 +51,29 @@ export class UsersService {
 
   async updateProfile(
     id: string,
-    data: { fullName?: string; phone?: string },
+    data: { fullName?: string; phone?: string; email?: string },
   ): Promise<Omit<User, 'passwordHash'>> {
+    let normalizedEmail: string | undefined;
+    if (data.email !== undefined) {
+      normalizedEmail = data.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        throw new BadRequestException('Please enter a valid email address');
+      }
+      const existing = await this.prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      });
+      if (existing && existing.id !== id) {
+        throw new ConflictException('Email address is already in use by another account');
+      }
+    }
+
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
         ...(data.fullName !== undefined ? { fullName: data.fullName.trim() } : {}),
         ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
       },
       include: {
         company: true,

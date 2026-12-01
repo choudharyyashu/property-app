@@ -148,7 +148,7 @@ export class AuthService {
     return user;
   }
 
-  async updateProfile(userId: string, dto: { fullName?: string; phone?: string }) {
+  async updateProfile(userId: string, dto: { fullName?: string; phone?: string; email?: string }) {
     return this.usersService.updateProfile(userId, dto);
   }
 }

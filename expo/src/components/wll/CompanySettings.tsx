@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BrandHeader } from './BrandHeader';
 import { apiFetch } from '@/config/api';
+import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { SafeAreaView } from 'react-native';
 
 const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
@@ -178,6 +179,8 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
     })();
   }, []);
 
+  const { code: activeCurrencyCode, rate: activeCurrencyRate } = useCurrency();
+
   const persistCompanyProfile = async () => {
     const profilePayload = {
       coName: coName.trim(),
@@ -191,6 +194,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 
     try {
       await AsyncStorage.setItem(COMPANY_PROFILE_STORAGE_KEY, JSON.stringify(profilePayload));
+      await currencyStore.setCurrency(cur);
       const res = await apiFetch('/api/v1/settings', {
         method: 'PUT',
         body: JSON.stringify({
@@ -419,7 +423,19 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Field label="Helpline Phone" v={helpPhone} set={setHelpPhone} off={!editProfile} placeholder="+1 (800) 555-0199" />
             <Select label="System Timezone" v={tz} opts={TIMEZONES} set={setTz} off={!editProfile} />
             <Text style={s.help}>Midnight invoicing & cron jobs run in this timezone.</Text>
-            <Select label="Base Currency" v={cur} opts={CURRENCIES} set={setCur} off={!editProfile} />
+            <Select
+              label="Base Currency"
+              v={cur}
+              opts={CURRENCIES}
+              set={(nextCur: string) => {
+                setCur(nextCur);
+                void currencyStore.setCurrency(nextCur);
+              }}
+              off={!editProfile}
+            />
+            <Text style={s.help}>
+              Live FX rate ({activeCurrencyCode}): 1 USD = {activeCurrencyRate.toFixed(4)} {parseCurrencyCode(cur)}
+            </Text>
 
             {editProfile && (
               <TouchableOpacity
