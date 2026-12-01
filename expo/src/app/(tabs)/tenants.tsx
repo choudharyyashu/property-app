@@ -20,7 +20,7 @@ import { pmStore, useTenants, TenantDirectoryRecord, PetItem, VehicleItem } from
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
-import { API_BASE_URL, apiFetch } from '@/config/api';
+import { API_BASE_URL, apiFetch, downloadBackendFile } from '@/config/api';
 
 type TenantSubMenu =
   | 'Tenant Directory'
@@ -256,6 +256,37 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     },
   ]);
   const [newGuestName, setNewGuestName] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/tenants/services/gate-passes');
+        if (!active || !res.ok) return;
+        const rows = (await res.json()) as Array<{
+          id: string;
+          visitorName: string;
+          purpose?: string | null;
+          passCode: string;
+        }>;
+        if (Array.isArray(rows) && rows.length > 0) {
+          setVisitorPasses(
+            rows.map((r) => ({
+              id: r.id,
+              guestName: r.visitorName,
+              relation: r.purpose || 'Authorized Visitor',
+              code: r.passCode,
+            })),
+          );
+        }
+      } catch {
+        // Keep initial state when offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -2139,7 +2170,14 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                 SUB-MENU 3: PART B — TENANT RESIDENT PORTAL EXPERIENCE
                 (1. Dashboard, 2. Pay Rent, 3. My Lease, 4. Maintenance, 5. AI Assistant, 6. Services)
                 ============================================================== */}
-            {activeSubMenu === 'Resident Portal' && (
+            {activeSubMenu === 'Resident Portal' && !selectedResident && (
+              <View style={styles.formMainCard}>
+                <Text style={styles.sectionHeaderWhiteText}>
+                  No resident found. Please add a tenant in Tenant Directory first.
+                </Text>
+              </View>
+            )}
+            {activeSubMenu === 'Resident Portal' && selectedResident && (
               <View style={{ gap: 14 }}>
                 {/* Resident Portal Banner */}
                 <View style={styles.residentPortalBanner}>
@@ -2557,12 +2595,39 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           gap: 8,
                         },
                       ]}
-                      onPress={() =>
-                        Alert.alert(
-                          'Certified Lease PDF Downloaded',
-                          `Official Lease Agreement for ${selectedResident.fullName} (${selectedResident.unitNumber}) saved as PDF.`
-                        )
-                      }
+                      onPress={async () => {
+                        try {
+                          const res = await apiFetch('/api/v1/leases');
+                          if (!res.ok) {
+                            throw new Error(`Unable to fetch leases (${res.status})`);
+                          }
+                          const leases = (await res.json()) as Array<{
+                            id: string;
+                            tenantId?: string;
+                            tenantName?: string;
+                          }>;
+                          const matched =
+                            leases.find((l) => l.tenantId === selectedResident.id) ||
+                            leases.find(
+                              (l) =>
+                                l.tenantName?.toLowerCase() ===
+                                selectedResident.fullName?.toLowerCase(),
+                            ) ||
+                            leases[0];
+                          if (!matched?.id) {
+                            throw new Error('No active lease record found in database.');
+                          }
+                          await downloadBackendFile(
+                            `/api/v1/leases/${matched.id}/pdf`,
+                            `Lease_${selectedResident.fullName.replace(/\s+/g, '_')}.pdf`,
+                          );
+                        } catch (err: unknown) {
+                          Alert.alert(
+                            'Lease PDF Error',
+                            (err as Error)?.message || 'Failed to download certified lease PDF.',
+                          );
+                        }
+                      }}
                     >
                       <Ionicons
                         name="document-text-outline"
@@ -2731,24 +2796,41 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                       />
                       <TouchableOpacity
                         style={styles.saveTenantBlueBtn}
-                        onPress={() => {
+                        onPress={async () => {
                           const gName =
                             newGuestName.trim() || 'Delivery Courier';
-                          const code = `GATE-${Math.floor(1000 + Math.random() * 9000)}`;
-                          setVisitorPasses((prev) => [
-                            {
-                              id: `vp-${Date.now()}`,
-                              guestName: gName,
-                              relation: 'Authorized Visitor',
-                              code,
-                            },
-                            ...prev,
-                          ]);
-                          setNewGuestName('');
-                          Alert.alert(
-                            'Digital Gate-Pass Generated',
-                            `Visitor Pass ${code} created for ${gName}.`
-                          );
+                          try {
+                            const res = await apiFetch('/api/v1/tenants/services/gate-passes', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                tenantId: selectedResident.id,
+                                visitorName: gName,
+                                purpose: 'Authorized Visitor',
+                                visitDate: new Date().toISOString(),
+                              }),
+                            });
+                            if (!res.ok) {
+                              const errData = (await res.json().catch(() => ({}))) as { message?: string };
+                              throw new Error(errData.message || `Gate pass failed (${res.status})`);
+                            }
+                            const saved = (await res.json()) as { id: string; passCode: string };
+                            setVisitorPasses((prev) => [
+                              {
+                                id: saved.id,
+                                guestName: gName,
+                                relation: 'Authorized Visitor',
+                                code: saved.passCode,
+                              },
+                              ...prev,
+                            ]);
+                            setNewGuestName('');
+                            Alert.alert(
+                              'Digital Gate-Pass Generated',
+                              `Visitor Pass ${saved.passCode} created for ${gName}.`
+                            );
+                          } catch (err: unknown) {
+                            Alert.alert('Gate Pass Error', (err as Error)?.message || 'Unable to generate gate pass.');
+                          }
                         }}
                       >
                         <Text style={styles.saveTenantBlueBtnText}>

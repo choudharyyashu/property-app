@@ -300,4 +300,154 @@ export class BillingService {
 
     return calculateOwnerStatement(fromCents(grossCents), fromCents(expenseCents), mgmtFeePct);
   }
+
+  async getInvoice(id: string, companyId?: string, tenantUserId?: string) {
+    const where: Prisma.RentInvoiceWhereInput = { id };
+    if (companyId) where.lease = { unit: { property: { companyId } } };
+    if (tenantUserId) {
+      where.lease = {
+        ...(where.lease as Prisma.LeaseWhereInput | undefined),
+        tenant: { userId: tenantUserId },
+      };
+    }
+    const invoice = await this.prisma.rentInvoice.findFirst({
+      where,
+      include: {
+        lease: { include: { tenant: true, unit: { include: { property: true } } } },
+        payments: true,
+      },
+    });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    return invoice;
+  }
+
+  async updateInvoice(
+    id: string,
+    dto: { amount?: number; dueDate?: string; status?: PaymentStatus },
+    companyId?: string,
+  ) {
+    await this.getInvoice(id, companyId);
+    return this.prisma.rentInvoice.update({
+      where: { id },
+      data: {
+        ...(dto.amount !== undefined ? { amount: fromCents(toCents(dto.amount)) } : {}),
+        ...(dto.dueDate !== undefined ? { dueDate: new Date(dto.dueDate) } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
+  }
+
+  async deleteInvoice(id: string, companyId?: string) {
+    const invoice = await this.getInvoice(id, companyId);
+    if (invoice.payments.some((p) => p.status === PaymentStatus.PAID)) {
+      throw new BadRequestException('Cannot delete an invoice with recorded paid payments');
+    }
+    await this.prisma.rentInvoice.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  async getPayment(id: string, companyId?: string, tenantUserId?: string) {
+    const where: Prisma.RentPaymentWhereInput = { id };
+    if (companyId) {
+      where.tenant = {
+        OR: [
+          { user: { companyId } },
+          { leases: { some: { unit: { property: { companyId } } } } },
+        ],
+      };
+    }
+    if (tenantUserId) {
+      where.tenant = {
+        ...(where.tenant as Prisma.TenantWhereInput | undefined),
+        userId: tenantUserId,
+      };
+    }
+    const payment = await this.prisma.rentPayment.findFirst({
+      where,
+      include: {
+        tenant: true,
+        invoice: { include: { lease: { include: { unit: { include: { property: true } } } } } },
+      },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    return payment;
+  }
+
+  async getDashboardStats(companyId?: string) {
+    const invWhere: Prisma.RentInvoiceWhereInput = companyId
+      ? { lease: { unit: { property: { companyId } } } }
+      : {};
+    const payWhere: Prisma.RentPaymentWhereInput = companyId
+      ? {
+          tenant: {
+            OR: [
+              { user: { companyId } },
+              { leases: { some: { unit: { property: { companyId } } } } },
+            ],
+          },
+        }
+      : {};
+
+    const [invoices, payments] = await Promise.all([
+      this.prisma.rentInvoice.findMany({ where: invWhere }),
+      this.prisma.rentPayment.findMany({ where: payWhere }),
+    ]);
+
+    const totalBilledCents = invoices.reduce((s, i) => s + toCents(Number(i.amount)), 0);
+    const totalCollectedCents = payments
+      .filter((p) => p.status === PaymentStatus.PAID)
+      .reduce((s, p) => s + toCents(Number(p.amount)), 0);
+    const pendingCents = invoices
+      .filter((i) => i.status === PaymentStatus.PENDING)
+      .reduce((s, i) => s + toCents(Number(i.amount)), 0);
+    const overdueCents = invoices
+      .filter((i) => i.status === PaymentStatus.OVERDUE)
+      .reduce((s, i) => s + toCents(Number(i.amount)), 0);
+
+    return {
+      totalBilled: fromCents(totalBilledCents),
+      totalCollected: fromCents(totalCollectedCents),
+      pendingAmount: fromCents(pendingCents),
+      overdueAmount: fromCents(overdueCents),
+      outstandingAmount: fromCents(Math.max(0, totalBilledCents - totalCollectedCents)),
+      invoiceCount: invoices.length,
+      paymentCount: payments.length,
+    };
+  }
+
+  async getAuditLedger(companyId?: string) {
+    const [invoices, payments] = await Promise.all([
+      this.findAllInvoices(companyId),
+      this.findAllPayments(companyId),
+    ]);
+
+    const entries = [
+      ...invoices.map((inv) => ({
+        id: `DEBIT-${inv.id}`,
+        date: inv.dueDate,
+        type: 'DEBIT',
+        account: 'Accounts Receivable',
+        reference: inv.invoiceNo,
+        tenantName: inv.tenantName,
+        description: `Rent Invoice ${inv.invoiceNo} (${inv.propertyName} • ${inv.unitNumber})`,
+        debit: inv.amount,
+        credit: 0,
+        status: inv.status,
+      })),
+      ...payments.map((p) => ({
+        id: `CREDIT-${p.id}`,
+        date: p.paidDate,
+        type: 'CREDIT',
+        account: 'Cash / Operating Account',
+        reference: p.referenceNo || p.id.slice(0, 8),
+        tenantName: p.tenantName,
+        description: `Rent Payment (${p.method})`,
+        debit: 0,
+        credit: p.amount,
+        status: p.status,
+      })),
+    ];
+
+    return entries.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
 }

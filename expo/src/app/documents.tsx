@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
-import { apiFetch } from '@/config/api';
+import { apiFetch, downloadBackendFile } from '@/config/api';
 
 type DocumentCategory = 'All' | 'Leases' | 'Invoices' | 'Compliance' | 'Notices';
 type RoleFilter = 'All' | 'Tenant' | 'Owner' | 'Property Manager';
@@ -409,13 +409,23 @@ export default function DocumentsScreen() {
                     <View style={{ width: 90, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
                       <TouchableOpacity
                         style={styles.actionBtnSmall}
-                        onPress={() => Alert.alert('Downloading', `Downloading ${item.name}...`)}
+                        onPress={() => {
+                          downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name).catch(
+                            (err: unknown) =>
+                              Alert.alert('Download Failed', (err as Error)?.message || 'Unable to download file'),
+                          );
+                        }}
                       >
                         <Ionicons name="download-outline" size={15} color="#1765F5" />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.actionBtnSmall}
-                        onPress={() => Alert.alert('Document Viewer', `Viewing ${item.name}`)}
+                        onPress={() => {
+                          downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name, true).catch(
+                            (err: unknown) =>
+                              Alert.alert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
+                          );
+                        }}
                       >
                         <Ionicons name="eye-outline" size={15} color="#64748B" />
                       </TouchableOpacity>
@@ -469,14 +479,24 @@ export default function DocumentsScreen() {
                       <View style={{ flexDirection: 'row', gap: 8 }}>
                         <TouchableOpacity
                           style={styles.cardActionBtn}
-                          onPress={() => Alert.alert('Downloading', `Downloading ${item.name}...`)}
+                          onPress={() => {
+                            downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name).catch(
+                              (err: unknown) =>
+                                Alert.alert('Download Failed', (err as Error)?.message || 'Unable to download file'),
+                            );
+                          }}
                         >
                           <Ionicons name="download-outline" size={14} color="#1765F5" />
                           <Text style={styles.cardActionBtnText}>Download</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.cardActionBtn, { backgroundColor: '#F1F5F9' }]}
-                          onPress={() => Alert.alert('Preview', `Opening viewer for ${item.name}...`)}
+                          onPress={() => {
+                            downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name, true).catch(
+                              (err: unknown) =>
+                                Alert.alert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
+                            );
+                          }}
                         >
                           <Ionicons name="eye-outline" size={14} color="#475569" />
                         </TouchableOpacity>

@@ -1,6 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { LeaseStatus, Prisma, UnitStatus } from '@prisma/client';
+import { existsSync } from 'fs';
+import { join } from 'path';
 import { PrismaService } from '../../database/prisma.service';
+import { DOCUMENTS_UPLOAD_DIR } from '../documents/documents.service';
+import { buildLeasePdfBuffer } from '../documents/pdf-builder.util';
 
 @Injectable()
 export class LeasesService {
@@ -40,6 +44,26 @@ export class LeasesService {
     }));
   }
 
+  async findOne(id: string, companyId?: string, tenantUserId?: string) {
+    const where: Prisma.LeaseWhereInput = { id };
+    if (companyId) {
+      where.unit = { property: { companyId } };
+    }
+    if (tenantUserId) {
+      where.tenant = { userId: tenantUserId };
+    }
+    const lease = await this.prisma.lease.findFirst({
+      where,
+      include: {
+        tenant: true,
+        unit: { include: { property: true } },
+        invoices: { orderBy: { dueDate: 'desc' } },
+      },
+    });
+    if (!lease) throw new NotFoundException('Lease not found');
+    return lease;
+  }
+
   async create(
     dto: {
       unitId: string;
@@ -56,6 +80,13 @@ export class LeasesService {
         where: companyId ? { id: dto.unitId, property: { companyId } } : { id: dto.unitId },
       });
       if (!unit) throw new NotFoundException('Property unit not found');
+
+      const activeLease = await tx.lease.findFirst({
+        where: { unitId: dto.unitId, status: LeaseStatus.ACTIVE },
+      });
+      if (activeLease) {
+        throw new BadRequestException('Property unit already has an active lease');
+      }
 
       const tenant = await tx.tenant.findFirst({
         where: companyId
@@ -128,5 +159,67 @@ export class LeasesService {
       });
       return { deleted: true, id };
     });
+  }
+
+  async getLeasePdf(
+    id: string,
+    companyId?: string,
+    tenantUserId?: string,
+  ): Promise<{ buffer?: Buffer; filePath?: string; filename: string }> {
+    const where: Prisma.LeaseWhereInput = { id };
+    if (companyId) {
+      where.unit = { property: { companyId } };
+    }
+    if (tenantUserId) {
+      where.tenant = { userId: tenantUserId };
+    }
+
+    const lease = await this.prisma.lease.findFirst({
+      where,
+      include: {
+        tenant: true,
+        unit: { include: { property: true } },
+        documents: {
+          where: { storageKey: { not: null } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    if (!lease) {
+      throw new NotFoundException('Lease not found');
+    }
+
+    const attached = lease.documents[0];
+    if (attached?.storageKey) {
+      const filePath = join(DOCUMENTS_UPLOAD_DIR, attached.storageKey);
+      if (existsSync(filePath)) {
+        return {
+          filePath,
+          filename: attached.name.endsWith('.pdf') ? attached.name : `${attached.name}.pdf`,
+        };
+      }
+    }
+
+    const buffer = buildLeasePdfBuffer({
+      id: lease.id,
+      status: lease.status,
+      startDate: lease.startDate,
+      endDate: lease.endDate,
+      monthlyRent: Number(lease.monthlyRent),
+      securityDeposit: Number(lease.securityDeposit),
+      tenantName: lease.tenant.name,
+      tenantEmail: lease.tenant.email,
+      tenantPhone: lease.tenant.phone,
+      propertyName: lease.unit.property.name,
+      propertyAddress: `${lease.unit.property.address}, ${lease.unit.property.city}, ${lease.unit.property.state} ${lease.unit.property.zip}`,
+      unitNumber: lease.unit.unitNumber,
+    });
+
+    const safeTenant = lease.tenant.name.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return {
+      buffer,
+      filename: `Lease_${safeTenant}_${lease.unit.unitNumber}.pdf`,
+    };
   }
 }

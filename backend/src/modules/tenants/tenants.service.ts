@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
@@ -311,5 +317,219 @@ export class TenantsService {
     return this.prisma.tenant.delete({
       where: { id },
     });
+  }
+
+  async findMe(userId?: string) {
+    if (!userId) {
+      throw new NotFoundException('Authenticated user not found');
+    }
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { userId },
+      include: {
+        leases: {
+          orderBy: { createdAt: 'desc' },
+          include: { unit: { include: { property: true } } },
+        },
+      },
+    });
+    if (!tenant) {
+      throw new NotFoundException('Tenant profile not found for this user');
+    }
+    return tenant;
+  }
+
+  private async resolveTenantIdForService(
+    companyId: string | undefined,
+    user?: { id?: string; role?: string },
+    requestedTenantId?: string,
+  ): Promise<string> {
+    if (user?.role?.toUpperCase() === 'TENANT' && user.id) {
+      const own = await this.prisma.tenant.findFirst({ where: { userId: user.id } });
+      if (!own) throw new NotFoundException('Tenant profile not found');
+      return own.id;
+    }
+    if (!requestedTenantId) {
+      throw new BadRequestException('tenantId is required');
+    }
+    const tenant = await this.prisma.tenant.findFirst({
+      where: companyId
+        ? {
+            id: requestedTenantId,
+            OR: [
+              { companyId },
+              { user: { companyId } },
+              { leases: { some: { unit: { property: { companyId } } } } },
+            ],
+          }
+        : { id: requestedTenantId },
+    });
+    if (!tenant) throw new NotFoundException('Tenant not found');
+    return tenant.id;
+  }
+
+  async listGatePasses(
+    companyId?: string,
+    user?: { id?: string; role?: string },
+    tenantId?: string,
+  ) {
+    const where: Record<string, unknown> = {};
+    if (companyId) where.companyId = companyId;
+    if (user?.role?.toUpperCase() === 'TENANT' && user.id) {
+      where.tenant = { userId: user.id };
+    } else if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    return this.prisma.visitorPass.findMany({
+      where,
+      include: { tenant: { select: { id: true, name: true } } },
+      orderBy: { visitDate: 'desc' },
+    });
+  }
+
+  async createGatePass(
+    dto: {
+      tenantId?: string;
+      visitorName: string;
+      visitorPhone?: string;
+      purpose?: string;
+      visitDate: string;
+    },
+    companyId?: string,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId) throw new ForbiddenException('Verified company context is required');
+    const tenantId = await this.resolveTenantIdForService(companyId, user, dto.tenantId);
+    const passCode = `GP-${Math.floor(100000 + Math.random() * 900000)}`;
+    return this.prisma.visitorPass.create({
+      data: {
+        companyId,
+        tenantId,
+        visitorName: dto.visitorName,
+        visitorPhone: dto.visitorPhone || null,
+        purpose: dto.purpose || null,
+        visitDate: new Date(dto.visitDate),
+        passCode,
+        status: 'ACTIVE',
+      },
+    });
+  }
+
+  async updateGatePass(
+    id: string,
+    dto: { status?: string; visitorName?: string; purpose?: string; visitDate?: string },
+    companyId?: string,
+    user?: { id?: string; role?: string },
+  ) {
+    const existing = await this.prisma.visitorPass.findFirst({
+      where: companyId ? { id, companyId } : { id },
+      include: { tenant: { select: { userId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Visitor pass not found');
+    if (user?.role?.toUpperCase() === 'TENANT' && existing.tenant.userId !== user.id) {
+      throw new ForbiddenException('Cannot modify another tenant visitor pass');
+    }
+    return this.prisma.visitorPass.update({
+      where: { id },
+      data: {
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.visitorName !== undefined ? { visitorName: dto.visitorName } : {}),
+        ...(dto.purpose !== undefined ? { purpose: dto.purpose } : {}),
+        ...(dto.visitDate !== undefined ? { visitDate: new Date(dto.visitDate) } : {}),
+      },
+    });
+  }
+
+  async deleteGatePass(
+    id: string,
+    companyId?: string,
+    user?: { id?: string; role?: string },
+  ) {
+    const existing = await this.prisma.visitorPass.findFirst({
+      where: companyId ? { id, companyId } : { id },
+      include: { tenant: { select: { userId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Visitor pass not found');
+    if (user?.role?.toUpperCase() === 'TENANT' && existing.tenant.userId !== user.id) {
+      throw new ForbiddenException('Cannot delete another tenant visitor pass');
+    }
+    await this.prisma.visitorPass.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  async listPackages(
+    companyId?: string,
+    user?: { id?: string; role?: string },
+    tenantId?: string,
+  ) {
+    const where: Record<string, unknown> = {};
+    if (companyId) where.companyId = companyId;
+    if (user?.role?.toUpperCase() === 'TENANT' && user.id) {
+      where.tenant = { userId: user.id };
+    } else if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    return this.prisma.packageDelivery.findMany({
+      where,
+      include: { tenant: { select: { id: true, name: true } } },
+      orderBy: { receivedAt: 'desc' },
+    });
+  }
+
+  async createPackage(
+    dto: {
+      tenantId: string;
+      carrier: string;
+      trackingNo?: string;
+      description?: string;
+      lockerCode?: string;
+    },
+    companyId?: string,
+  ) {
+    if (!companyId) throw new ForbiddenException('Verified company context is required');
+    const tenantId = await this.resolveTenantIdForService(companyId, undefined, dto.tenantId);
+    return this.prisma.packageDelivery.create({
+      data: {
+        companyId,
+        tenantId,
+        carrier: dto.carrier,
+        trackingNo: dto.trackingNo || null,
+        description: dto.description || null,
+        lockerCode: dto.lockerCode || `L-${Math.floor(100 + Math.random() * 900)}`,
+        status: 'RECEIVED',
+      },
+    });
+  }
+
+  async updatePackage(
+    id: string,
+    dto: { status?: string; lockerCode?: string },
+    companyId?: string,
+    user?: { id?: string; role?: string },
+  ) {
+    const existing = await this.prisma.packageDelivery.findFirst({
+      where: companyId ? { id, companyId } : { id },
+      include: { tenant: { select: { userId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Package delivery not found');
+    if (user?.role?.toUpperCase() === 'TENANT' && existing.tenant.userId !== user.id) {
+      throw new ForbiddenException('Cannot modify another tenant package');
+    }
+    return this.prisma.packageDelivery.update({
+      where: { id },
+      data: {
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.lockerCode !== undefined ? { lockerCode: dto.lockerCode } : {}),
+        ...(dto.status === 'COLLECTED' ? { collectedAt: new Date() } : {}),
+      },
+    });
+  }
+
+  async deletePackage(id: string, companyId?: string) {
+    const existing = await this.prisma.packageDelivery.findFirst({
+      where: companyId ? { id, companyId } : { id },
+    });
+    if (!existing) throw new NotFoundException('Package delivery not found');
+    await this.prisma.packageDelivery.delete({ where: { id } });
+    return { deleted: true, id };
   }
 }

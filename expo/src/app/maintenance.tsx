@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { BrandHeader } from '@/components/wll/BrandHeader';
 import { useAppRole } from '@/store/roleStore';
+import { apiFetch } from '@/config/api';
 import { useActiveDrawerMenu, drawerStore } from '@/store/drawerStore';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { StatusBar } from 'expo-status-bar';
@@ -375,6 +376,95 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(INITIAL_WORK_ORDERS);
   const [violations, setViolations] = useState<CodeViolation[]>(INITIAL_VIOLATIONS);
   const [staffUsers, setStaffUsers] = useState<PlatformStaffUser[]>(INITIAL_PLATFORM_STAFF);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [reqRes, woRes, staffRes] = await Promise.all([
+          apiFetch('/api/v1/maintenance'),
+          apiFetch('/api/v1/maintenance/work-orders'),
+          apiFetch('/api/v1/maintenance/staff'),
+        ]);
+        if (!active) return;
+
+        if (reqRes.ok) {
+          const rows = (await reqRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setTickets(
+              rows.map((r) => ({
+                id: r.id,
+                requestNo: r.id.slice(0, 8).toUpperCase(),
+                title: r.title,
+                propertyLocation: r.propertyName || 'Property',
+                unit: 'Unit',
+                resident: r.tenantName || 'Resident',
+                category: (r.category || 'GENERAL') as ServiceTicket['category'],
+                priority: (r.priority || 'Medium') as ServiceTicket['priority'],
+                status: (r.status || 'Pending') as ServiceTicket['status'],
+                submittedDate: String(r.createdAt || '').split('T')[0],
+                estimatedCost: Number(r.estimatedCost || 0),
+                description: r.description || '',
+              })),
+            );
+          }
+        }
+
+        if (woRes.ok) {
+          const rows = (await woRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setWorkOrders(
+              rows.map((w) => ({
+                id: w.id,
+                workOrderNo: `WO-${w.id.slice(0, 6).toUpperCase()}`,
+                ticketId: w.requestId,
+                title: w.request?.title || 'Work Order',
+                propertyLocation: w.request?.property?.name || 'Property',
+                unit: 'Unit',
+                contractorVendor: w.assignedUser?.fullName || 'Unassigned',
+                assignedTech: w.assignedUser?.fullName || 'Unassigned',
+                trade: w.request?.category || 'General',
+                status: (w.status || 'Pending') as WorkOrder['status'],
+                scheduledDate: w.scheduledDate ? String(w.scheduledDate).split('T')[0] : '',
+                estCost: w.actualCost ? Number(w.actualCost) : 0,
+                actualCost: w.actualCost ? Number(w.actualCost) : 0,
+                description: w.instructions || '',
+              })),
+            );
+          }
+        }
+
+        if (staffRes.ok) {
+          const rows = (await staffRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setStaffUsers(
+              rows.map((s) => ({
+                id: s.id,
+                name: s.fullName,
+                email: s.email,
+                phone: s.phone || '',
+                role: 'Maintenance Tech',
+                assignedCompany: 'Company Staff',
+                trade: 'General',
+                tradeIcon: 'construct-outline',
+                assignedProperties: ['All Properties'],
+                activeJobs: 0,
+                completedJobs: 0,
+                hourlyRate: 45,
+                status: 'Available',
+                rating: 4.8,
+              })) as unknown as PlatformStaffUser[],
+            );
+          }
+        }
+      } catch {
+        // Keep initial state when offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Dynamic Real-Time Calculations from Live Datasets (No fabricated static numbers)
   const openRequests = tickets.filter((t) => t.status !== 'Completed');

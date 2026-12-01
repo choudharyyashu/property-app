@@ -7,8 +7,12 @@ import {
   Body,
   Param,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { createReadStream } from 'fs';
+import type { Response } from 'express';
 import { LeaseStatus } from '@prisma/client';
 import { LeasesService } from './leases.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -16,6 +20,7 @@ import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CreateLeaseDto, UpdateLeaseStatusDto } from './dto/lease.dto';
 
 @UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
 @Controller('leases')
@@ -45,15 +50,7 @@ export class LeasesController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post()
   create(
-    @Body()
-    body: {
-      unitId: string;
-      tenantId: string;
-      startDate: string;
-      endDate: string;
-      monthlyRent: number;
-      securityDeposit?: number;
-    },
+    @Body() body: CreateLeaseDto,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
     return this.leasesService.create(body, this.resolveCompanyId(user));
@@ -63,10 +60,49 @@ export class LeasesController {
   @Patch(':id')
   updateStatus(
     @Param('id') id: string,
-    @Body('status') status: LeaseStatus,
+    @Body() body: UpdateLeaseStatusDto,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
-    return this.leasesService.updateStatus(id, status, this.resolveCompanyId(user));
+    return this.leasesService.updateStatus(id, body.status, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
+  @Get(':id')
+  findOne(
+    @Param('id') id: string,
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    const tenantUserId = user?.role?.toUpperCase() === 'TENANT' ? user.id : undefined;
+    return this.leasesService.findOne(id, this.resolveCompanyId(user, companyId), tenantUserId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
+  @Get(':id/pdf')
+  async downloadPdf(
+    @Param('id') id: string,
+    @Query('preview') preview?: string,
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<StreamableFile> {
+    const tenantUserId = user?.role?.toUpperCase() === 'TENANT' ? user.id : undefined;
+    const result = await this.leasesService.getLeasePdf(
+      id,
+      this.resolveCompanyId(user, companyId),
+      tenantUserId,
+    );
+
+    const disposition = preview === 'true' ? 'inline' : 'attachment';
+    res?.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${disposition}; filename="${result.filename}"`,
+    });
+
+    if (result.filePath) {
+      return new StreamableFile(createReadStream(result.filePath));
+    }
+    return new StreamableFile(result.buffer!);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')

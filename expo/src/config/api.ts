@@ -98,3 +98,43 @@ export function isNetworkOrTimeoutError(err: unknown): boolean {
     )
   );
 }
+
+export async function downloadBackendFile(
+  pathOrUrl: string,
+  filename: string,
+  preview = false,
+): Promise<boolean> {
+  const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY).catch(() => null);
+  const targetUrl = apiUrl(
+    preview && !pathOrUrl.includes('preview=')
+      ? `${pathOrUrl}${pathOrUrl.includes('?') ? '&' : '?'}preview=true`
+      : pathOrUrl,
+  );
+
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const res = await fetch(targetUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!res.ok) {
+      throw new Error(`Download failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    if (preview) {
+      window.open(objectUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    return true;
+  }
+
+  const WebBrowser = await import('expo-web-browser');
+  await WebBrowser.openBrowserAsync(targetUrl);
+  return true;
+}

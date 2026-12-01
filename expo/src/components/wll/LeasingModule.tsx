@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pmStore } from '@/store/pmStore';
+import { apiFetch } from '@/config/api';
 
 export const LEASING_TABS = [
   'Leads',
@@ -366,6 +367,129 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
     },
   ]);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [leadsRes, appsRes, scrRes, leasesRes] = await Promise.all([
+          apiFetch('/api/v1/leasing/leads'),
+          apiFetch('/api/v1/leasing/applications'),
+          apiFetch('/api/v1/leasing/screenings'),
+          apiFetch('/api/v1/leases'),
+        ]);
+        if (!active) return;
+
+        if (leadsRes.ok) {
+          const rows = (await leadsRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setLeads(
+              rows.map((r) => ({
+                id: r.id,
+                name: r.name,
+                email: r.email,
+                phone: r.phone || '',
+                property: r.property?.name || 'Property 1',
+                monthlyRent: r.budget ? Number(r.budget) : 1500,
+                targetDate: r.desiredMoveIn
+                  ? String(r.desiredMoveIn).split('T')[0]
+                  : '2026-12-01',
+                priority: 'Medium',
+                stage: (r.stage as LeadItem['stage']) || 'NEW',
+                notes: r.notes || '',
+              })),
+            );
+          }
+        }
+
+        if (appsRes.ok) {
+          const rows = (await appsRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setApplications(
+              rows.map((r) => ({
+                id: r.id,
+                applicant: r.applicantName,
+                email: r.applicantEmail,
+                phone: r.applicantPhone || '',
+                property: r.property?.name || 'Property',
+                unit: r.unitId || 'Unit',
+                submissionDate: String(r.createdAt || '').split('T')[0],
+                proposedRent: r.proposedRent ? Number(r.proposedRent) : 0,
+                income: r.monthlyIncome ? Number(r.monthlyIncome) : 0,
+                employer: r.employerName || 'On File',
+                creditScore: r.screenings?.[0]?.creditScore || 700,
+                references: '2 Verified',
+                status:
+                  r.status === 'APPROVED'
+                    ? 'Approved'
+                    : r.status === 'REJECTED'
+                      ? 'Rejected'
+                      : 'Under Review',
+              })),
+            );
+          }
+        }
+
+        if (scrRes.ok) {
+          const rows = (await scrRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setScreenings(
+              rows.map((r) => ({
+                id: r.id,
+                applicantName: r.applicantName,
+                email: `${String(r.applicantName || 'applicant').toLowerCase().replace(/\s+/g, '')}@gmail.com`,
+                property: 'Property 1',
+                unit: 'Unit 101',
+                package: 'Credit + Criminal',
+                status:
+                  r.status === 'COMPLETED'
+                    ? 'Approved'
+                    : r.status === 'FAILED'
+                      ? 'Flagged'
+                      : 'Pending',
+                score: r.creditScore || 700,
+                evictions: r.evictionHistory ? 1 : 0,
+                criminalRecords: 0,
+                recommendation: r.status === 'FAILED' ? 'DECLINE' : 'APPROVE',
+                ssnVerified: true,
+                docUploaded: Boolean(r.incomeVerified),
+              })),
+            );
+          }
+        }
+
+        if (leasesRes.ok) {
+          const rows = (await leasesRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(rows)) {
+            setLeases(
+              rows.map((r, idx) => ({
+                id: r.id,
+                leaseNum: idx + 1,
+                resident: r.tenantName || 'Resident',
+                property: r.propertyName || 'Property',
+                unit: r.unitNumber || 'Unit',
+                startDate: r.startDate,
+                endDate: r.endDate,
+                monthlyRent: Number(r.monthlyRent || 0),
+                securityDeposit: Number(r.securityDeposit || 0),
+                status:
+                  r.status === 'ACTIVE'
+                    ? 'Active'
+                    : r.status === 'TERMINATED'
+                      ? 'Expired'
+                      : 'Pending_Move_In',
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep initial state when offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Create Lease Wizard (Screenshot 2 exact match!)
   const [createWizardOpen, setCreateWizardOpen] = useState(false);
   const [wizProp, setWizProp] = useState('Property 1');
@@ -593,16 +717,31 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [newTmplRooms, setNewTmplRooms] = useState('4');
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-  const moveLeadStage = (leadId: string, direction: 'prev' | 'next') => {
+  const moveLeadStage = async (leadId: string, direction: 'prev' | 'next') => {
+    const current = leads.find((l) => l.id === leadId);
+    if (!current) return;
+    const curIdx = KANBAN_STAGES.indexOf(current.stage);
+    const nextIdx = direction === 'next' ? curIdx + 1 : curIdx - 1;
+    if (nextIdx < 0 || nextIdx >= KANBAN_STAGES.length) return;
+    const nextStage = KANBAN_STAGES[nextIdx];
+
     setLeads((prev) =>
-      prev.map((l) => {
-        if (l.id !== leadId) return l;
-        const curIdx = KANBAN_STAGES.indexOf(l.stage);
-        const nextIdx = direction === 'next' ? curIdx + 1 : curIdx - 1;
-        if (nextIdx < 0 || nextIdx >= KANBAN_STAGES.length) return l;
-        return { ...l, stage: KANBAN_STAGES[nextIdx] };
-      })
+      prev.map((l) => (l.id === leadId ? { ...l, stage: nextStage } : l))
     );
+
+    try {
+      const res = await apiFetch(`/api/v1/leasing/leads/${leadId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ stage: nextStage }),
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to update stage (${res.status})`);
+      }
+    } catch {
+      setLeads((prev) =>
+        prev.map((l) => (l.id === leadId ? { ...l, stage: current.stage } : l))
+      );
+    }
   };
 
   const filteredLeads = leads.filter((l) => {
@@ -1920,29 +2059,51 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.blueSubmitModalBtn}
-                  onPress={() => {
+                  onPress={async () => {
                     if (!newLeadName.trim()) {
                       Alert.alert('Required Field', 'Please provide a lead name.');
                       return;
                     }
-                    const created: LeadItem = {
-                      id: `lead-${Date.now()}`,
+                    const payload = {
                       name: newLeadName.trim(),
                       email: newLeadEmail.trim() || 'lead@example.com',
                       phone: newLeadPhone.trim() || '+1 (555) 000-0000',
-                      property: newLeadProp.trim() || 'Property 1',
-                      monthlyRent: Number(newLeadRent) || 1500,
-                      targetDate: newLeadDate.trim() || '2026-12-01',
-                      priority: newLeadPriority,
+                      budget: Number(newLeadRent) || 1500,
+                      desiredMoveIn: newLeadDate.trim() || '2026-12-01',
                       stage: 'NEW',
                       notes: 'New prospect recorded via mobile.',
                     };
-                    setLeads((prev) => [created, ...prev]);
-                    setAddLeadOpen(false);
-                    setNewLeadName('');
-                    setNewLeadEmail('');
-                    setNewLeadPhone('');
-                    Alert.alert('Lead Created', `${created.name} registered in NEW stage.`);
+                    try {
+                      const res = await apiFetch('/api/v1/leasing/leads', {
+                        method: 'POST',
+                        body: JSON.stringify(payload),
+                      });
+                      if (!res.ok) {
+                        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+                        throw new Error(errData.message || `Failed to save lead (${res.status})`);
+                      }
+                      const saved = (await res.json()) as { id: string };
+                      const created: LeadItem = {
+                        id: saved.id,
+                        name: payload.name,
+                        email: payload.email,
+                        phone: payload.phone,
+                        property: newLeadProp.trim() || 'Property 1',
+                        monthlyRent: payload.budget,
+                        targetDate: payload.desiredMoveIn,
+                        priority: newLeadPriority,
+                        stage: 'NEW',
+                        notes: payload.notes,
+                      };
+                      setLeads((prev) => [created, ...prev]);
+                      setAddLeadOpen(false);
+                      setNewLeadName('');
+                      setNewLeadEmail('');
+                      setNewLeadPhone('');
+                      Alert.alert('Lead Created', `${created.name} registered in NEW stage.`);
+                    } catch (err: unknown) {
+                      Alert.alert('Lead Error', (err as Error)?.message || 'Unable to save lead.');
+                    }
                   }}
                 >
                   <Ionicons name="add" size={14} color="#FFFFFF" />
@@ -2687,29 +2848,51 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   const prop = reqProperty;
                   const unit = reqUnit;
 
-                  setScreenings((prev) => [
-                    ...prev,
-                    {
-                      id: `scr-${Date.now()}`,
+                  apiFetch('/api/v1/leasing/screenings', {
+                    method: 'POST',
+                    body: JSON.stringify({
                       applicantName,
-                      email: `${applicantName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
-                      property: prop,
-                      unit,
-                      package: reqPackage.startsWith('Basic') ? 'Basic' : 'Credit + Criminal',
-                      status: 'Pending',
-                      score: 740,
-                      evictions: 0,
-                      criminalRecords: 0,
-                      recommendation: 'APPROVE',
-                      ssnVerified: true,
-                      docUploaded: true,
-                    },
-                  ]);
-                  setReqScreeningOpen(false);
-                  Alert.alert(
-                    'Invitation Dispatched',
-                    `TransUnion background check invitation dispatched to ${applicantName}. (${reqResponsibility})`
-                  );
+                      creditScore: 740,
+                      backgroundStatus: 'PENDING',
+                      evictionHistory: false,
+                      incomeVerified: true,
+                      status: 'PENDING',
+                      summary: `${reqPackage} (${reqResponsibility})`,
+                    }),
+                  })
+                    .then(async (res) => {
+                      if (!res.ok) {
+                        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+                        throw new Error(errData.message || `Screening request failed (${res.status})`);
+                      }
+                      const saved = (await res.json()) as { id: string };
+                      setScreenings((prev) => [
+                        ...prev,
+                        {
+                          id: saved.id,
+                          applicantName,
+                          email: `${applicantName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
+                          property: prop,
+                          unit,
+                          package: reqPackage.startsWith('Basic') ? 'Basic' : 'Credit + Criminal',
+                          status: 'Pending',
+                          score: 740,
+                          evictions: 0,
+                          criminalRecords: 0,
+                          recommendation: 'APPROVE',
+                          ssnVerified: true,
+                          docUploaded: true,
+                        },
+                      ]);
+                      setReqScreeningOpen(false);
+                      Alert.alert(
+                        'Invitation Dispatched',
+                        `TransUnion background check invitation dispatched to ${applicantName}. (${reqResponsibility})`
+                      );
+                    })
+                    .catch((err: unknown) => {
+                      Alert.alert('Screening Error', (err as Error)?.message || 'Unable to dispatch screening.');
+                    });
                 }}
               >
                 <Ionicons name="paper-plane" size={14} color="#FFFFFF" />

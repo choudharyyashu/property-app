@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { apiFetch } from '@/config/api';
 import {
   View,
   Text,
@@ -49,6 +50,40 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
 
   // Ledger state
   const [entries, setEntries] = useState<LedgerEntry[]>(ledgerStore.getEntries());
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/billing/audit-ledger');
+        if (!active || !res.ok) return;
+        const rows = (await res.json()) as Array<Record<string, any>>;
+        if (Array.isArray(rows)) {
+          setEntries(
+            rows.map((r) => ({
+              id: r.id,
+              date: String(r.date || '').split('T')[0],
+              type: r.type === 'CREDIT' ? 'Payment' : 'Charge',
+              tenant: r.tenantName || 'Resident',
+              property: 'Property',
+              unit: 'Unit',
+              description: r.description || '',
+              reference: r.reference || '',
+              debit: Number(r.debit || 0),
+              credit: Number(r.credit || 0),
+              balance: 0,
+              status: r.status || 'POSTED',
+            })) as unknown as LedgerEntry[],
+          );
+        }
+      } catch {
+        // Keep initial state when offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProperty, setSelectedProperty] = useState('All Properties');
   const [selectedType, setSelectedType] = useState<'All' | LedgerTransactionType>('All');

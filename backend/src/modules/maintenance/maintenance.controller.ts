@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -15,6 +16,12 @@ import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import {
+  CreateMaintenanceDto,
+  CreateWorkOrderDto,
+  UpdateMaintenanceStatusDto,
+  UpdateWorkOrderDto,
+} from './dto/maintenance.dto';
 
 @UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
 @Controller('maintenance')
@@ -41,39 +48,102 @@ export class MaintenanceController {
     return this.maintenanceService.findAll(this.resolveCompanyId(user, companyId), tenantUserId);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Get('overview')
+  getOverview(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.getOverview(this.resolveCompanyId(user, companyId));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Get('staff')
+  listStaff(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.listStaff(this.resolveCompanyId(user, companyId));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Get('work-orders')
+  listWorkOrders(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    const staffUserId = user?.role?.toUpperCase() === 'STAFF' ? user.id : undefined;
+    return this.maintenanceService.listWorkOrders(
+      this.resolveCompanyId(user, companyId),
+      staffUserId,
+    );
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
+  @Patch('work-orders/:workOrderId')
+  updateWorkOrder(
+    @Param('workOrderId') workOrderId: string,
+    @Body() body: UpdateWorkOrderDto,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.updateWorkOrder(
+      workOrderId,
+      body,
+      this.resolveCompanyId(user),
+    );
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Delete('work-orders/:workOrderId')
+  removeWorkOrder(
+    @Param('workOrderId') workOrderId: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.removeWorkOrder(workOrderId, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
+  @Get(':id')
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.findOne(id, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Delete(':id')
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.remove(id, this.resolveCompanyId(user));
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
   @Post()
   create(
-    @Body()
-    body: {
-      propertyId: string;
-      tenantId?: string;
-      title: string;
-      category?: MaintenanceCategory;
-      priority?: PriorityLevel;
-      estimatedCost?: number;
-      description: string;
-    },
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @Body() body: CreateMaintenanceDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.create(body, this.resolveCompanyId(user));
+    return this.maintenanceService.create(body, this.resolveCompanyId(user), user);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
   @Patch(':id')
   updateStatus(
     @Param('id') id: string,
-    @Body('status') status: MaintenanceStatus,
+    @Body() body: UpdateMaintenanceStatusDto,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.updateStatus(id, status, this.resolveCompanyId(user));
+    return this.maintenanceService.updateStatus(id, body.status, this.resolveCompanyId(user));
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post(':id/work-orders')
   dispatchWorkOrder(
     @Param('id') id: string,
-    @Body() body: { assignedUserId?: string; instructions?: string; scheduledDate?: string },
+    @Body() body: CreateWorkOrderDto,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
     return this.maintenanceService.dispatchWorkOrder(id, body, this.resolveCompanyId(user));
