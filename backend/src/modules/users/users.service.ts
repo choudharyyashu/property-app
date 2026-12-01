@@ -26,7 +26,7 @@ export class UsersService {
     }
 
     const { passwordHash: _passwordHash, ...result } = user;
-    return result as any;
+    return result as unknown as Omit<User, 'passwordHash'>;
   }
 
   async create(data: {
@@ -47,5 +47,25 @@ export class UsersService {
         companyId: data.companyId,
       },
     });
+  }
+
+  async updateProfile(
+    id: string,
+    data: { fullName?: string; phone?: string },
+  ): Promise<Omit<User, 'passwordHash'>> {
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(data.fullName !== undefined ? { fullName: data.fullName.trim() } : {}),
+        ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
+      },
+      include: {
+        company: true,
+        tenantProfile: true,
+      },
+    });
+
+    const { passwordHash: _passwordHash, ...result } = updated;
+    return result as unknown as Omit<User, 'passwordHash'>;
   }
 }

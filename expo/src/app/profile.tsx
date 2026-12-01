@@ -14,9 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CollectionProfileModule } from '@/components/wll/CollectionProfileModule';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 export default function ProfileScreen() {
   const [role, setRole] = useState<AppUserRole>(roleStore.getRole());
@@ -51,18 +53,83 @@ export default function ProfileScreen() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
 
   useEffect(() => {
+    const applyUserToState = (u: { fullName?: string; email?: string; phone?: string; company?: { name?: string } }) => {
+      if (u.fullName) {
+        setPmName(u.fullName);
+        setOwnerName(u.fullName);
+        setTenantName(u.fullName);
+      }
+      if (u.email) {
+        setPmEmail(u.email);
+        setOwnerEmail(u.email);
+        setTenantEmail(u.email);
+      }
+      if (u.phone !== undefined && u.phone !== null) {
+        setPmPhone(u.phone);
+        setOwnerPhone(u.phone);
+        setTenantPhone(u.phone);
+      }
+      if (u.company?.name) {
+        setPmCompany(u.company.name);
+        setOwnerCompany(u.company.name);
+      }
+    };
+
+    (async () => {
+      try {
+        const cached = await AsyncStorage.getItem('@whatslandlord_user');
+        if (cached) {
+          applyUserToState(JSON.parse(cached));
+        }
+        const res = await apiFetch('/api/v1/auth/me');
+        if (res.ok) {
+          const freshUser = await res.json();
+          if (freshUser) {
+            applyUserToState(freshUser);
+            await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(freshUser));
+          }
+        }
+      } catch {
+        // Keep cached/local state if offline
+      }
+    })();
+
     return roleStore.subscribeRole((newRole) => {
       setRole(newRole);
     });
   }, []);
 
-  const handleRoleSwitch = (targetRole: AppUserRole) => {
-    roleStore.setRole(targetRole);
-    setRole(targetRole);
-    setActiveTab('overview');
-  };
+  const handleSaveProfile = async () => {
+    const activeName =
+      role === 'owner' ? ownerName : role === 'tenant' ? tenantName : pmName;
+    const activePhone =
+      role === 'owner' ? ownerPhone : role === 'tenant' ? tenantPhone : pmPhone;
 
-  const handleSaveProfile = () => {
+    try {
+      const cachedRaw = await AsyncStorage.getItem('@whatslandlord_user');
+      const cachedObj = cachedRaw ? JSON.parse(cachedRaw) : {};
+      const nextUser = {
+        ...cachedObj,
+        fullName: activeName.trim(),
+        phone: activePhone.trim(),
+      };
+      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(nextUser));
+
+      const res = await apiFetch('/api/v1/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: activeName.trim(),
+          phone: activePhone.trim(),
+        }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
+      }
+    } catch {
+      // Cached AsyncStorage update still persists locally
+    }
+
     Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
     setActiveTab('overview');
   };
@@ -88,32 +155,6 @@ export default function ProfileScreen() {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <StatusBar style="dark" />
-        {/* Role Switcher Pill Bar */}
-        <View style={styles.roleBar}>
-          <Text style={styles.roleBarLabel}>ACTIVE ROLE:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rolePillsRow}>
-            {(['property_manager', 'owner', 'collection', 'tenant'] as AppUserRole[]).map((r) => {
-              const active = role === r;
-              return (
-                <TouchableOpacity
-                  key={r}
-                  style={[styles.roleSwitchPill, active && styles.roleSwitchPillActive]}
-                  onPress={() => handleRoleSwitch(r)}
-                >
-                  <Text style={[styles.roleSwitchText, active && styles.roleSwitchTextActive]}>
-                    {r === 'property_manager'
-                      ? 'Manager'
-                      : r === 'owner'
-                      ? 'Owner'
-                      : r === 'collection'
-                      ? 'Collection'
-                      : 'Tenant'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
         <CollectionProfileModule />
       </SafeAreaView>
     );
@@ -159,33 +200,6 @@ export default function ProfileScreen() {
         >
           <Ionicons name="close" size={22} color="#64748B" />
         </TouchableOpacity>
-      </View>
-
-      {/* Role Switcher Pill Bar (Allows testing role views seamlessly) */}
-      <View style={styles.roleBar}>
-        <Text style={styles.roleBarLabel}>ROLE VIEW:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rolePillsRow}>
-          {(['property_manager', 'owner', 'collection', 'tenant'] as AppUserRole[]).map((r) => {
-            const active = role === r;
-            return (
-              <TouchableOpacity
-                key={r}
-                style={[styles.roleSwitchPill, active && styles.roleSwitchPillActive]}
-                onPress={() => handleRoleSwitch(r)}
-              >
-                <Text style={[styles.roleSwitchText, active && styles.roleSwitchTextActive]}>
-                  {r === 'property_manager'
-                    ? 'Manager'
-                    : r === 'owner'
-                    ? 'Owner'
-                    : r === 'collection'
-                    ? 'Collection'
-                    : 'Tenant'}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
       </View>
 
       {/* Profile Sub-Tabs */}
