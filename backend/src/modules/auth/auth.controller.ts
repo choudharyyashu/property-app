@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   UseGuards,
   HttpCode,
@@ -36,5 +37,14 @@ export class AuthController {
   @Get('me')
   async getProfile(@CurrentUser() user: any) {
     return this.authService.getProfile(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  async updateProfile(
+    @CurrentUser() user: { id: string },
+    @Body() body: { fullName?: string; phone?: string },
+  ) {
+    return this.authService.updateProfile(user.id, body);
   }
 }

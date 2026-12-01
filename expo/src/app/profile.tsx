@@ -14,9 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CollectionProfileModule } from '@/components/wll/CollectionProfileModule';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 export default function ProfileScreen() {
   const [role, setRole] = useState<AppUserRole>(roleStore.getRole());
@@ -51,6 +53,47 @@ export default function ProfileScreen() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
 
   useEffect(() => {
+    const applyUserToState = (u: { fullName?: string; email?: string; phone?: string; company?: { name?: string } }) => {
+      if (u.fullName) {
+        setPmName(u.fullName);
+        setOwnerName(u.fullName);
+        setTenantName(u.fullName);
+      }
+      if (u.email) {
+        setPmEmail(u.email);
+        setOwnerEmail(u.email);
+        setTenantEmail(u.email);
+      }
+      if (u.phone !== undefined && u.phone !== null) {
+        setPmPhone(u.phone);
+        setOwnerPhone(u.phone);
+        setTenantPhone(u.phone);
+      }
+      if (u.company?.name) {
+        setPmCompany(u.company.name);
+        setOwnerCompany(u.company.name);
+      }
+    };
+
+    (async () => {
+      try {
+        const cached = await AsyncStorage.getItem('@whatslandlord_user');
+        if (cached) {
+          applyUserToState(JSON.parse(cached));
+        }
+        const res = await apiFetch('/api/v1/auth/me');
+        if (res.ok) {
+          const freshUser = await res.json();
+          if (freshUser) {
+            applyUserToState(freshUser);
+            await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(freshUser));
+          }
+        }
+      } catch {
+        // Keep cached/local state if offline
+      }
+    })();
+
     return roleStore.subscribeRole((newRole) => {
       setRole(newRole);
     });
@@ -62,7 +105,37 @@ export default function ProfileScreen() {
     setActiveTab('overview');
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
+    const activeName =
+      role === 'owner' ? ownerName : role === 'tenant' ? tenantName : pmName;
+    const activePhone =
+      role === 'owner' ? ownerPhone : role === 'tenant' ? tenantPhone : pmPhone;
+
+    try {
+      const cachedRaw = await AsyncStorage.getItem('@whatslandlord_user');
+      const cachedObj = cachedRaw ? JSON.parse(cachedRaw) : {};
+      const nextUser = {
+        ...cachedObj,
+        fullName: activeName.trim(),
+        phone: activePhone.trim(),
+      };
+      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(nextUser));
+
+      const res = await apiFetch('/api/v1/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: activeName.trim(),
+          phone: activePhone.trim(),
+        }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
+      }
+    } catch {
+      // Cached AsyncStorage update still persists locally
+    }
+
     Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
     setActiveTab('overview');
   };
