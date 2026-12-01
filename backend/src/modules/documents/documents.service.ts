@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -20,16 +20,13 @@ export class DocumentsService {
     fileUrl: string;
     fileSize: string;
   }) {
-    let companyId = dto.companyId;
-    if (!companyId) {
-      const defaultCompany = await this.prisma.company.findFirst();
-      if (!defaultCompany) throw new NotFoundException('No company found');
-      companyId = defaultCompany.id;
+    if (!dto.companyId) {
+      throw new ForbiddenException('Verified company context is required to upload a document');
     }
 
     return this.prisma.storedDocument.create({
       data: {
-        companyId,
+        companyId: dto.companyId,
         name: dto.name,
         category: dto.category,
         propertyName: dto.propertyName || null,
@@ -39,8 +36,10 @@ export class DocumentsService {
     });
   }
 
-  async remove(id: string) {
-    const existing = await this.prisma.storedDocument.findUnique({ where: { id } });
+  async remove(id: string, companyId?: string) {
+    const existing = await this.prisma.storedDocument.findFirst({
+      where: companyId ? { id, companyId } : { id },
+    });
     if (!existing) throw new NotFoundException('Document not found');
     await this.prisma.storedDocument.delete({ where: { id } });
     return { deleted: true, id };

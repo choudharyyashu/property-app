@@ -1,14 +1,22 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { MaintenanceCategory, MaintenanceStatus, PriorityLevel } from '@prisma/client';
+import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class MaintenanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string) {
+  async findAll(companyId?: string, tenantUserId?: string) {
+    const where: Prisma.MaintenanceRequestWhereInput = {};
+    if (companyId) {
+      where.property = { companyId };
+    }
+    if (tenantUserId) {
+      where.tenant = { userId: tenantUserId };
+    }
+
     const requests = await this.prisma.maintenanceRequest.findMany({
-      where: companyId ? { property: { companyId } } : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       include: {
         property: true,
         tenant: true,
@@ -41,17 +49,35 @@ export class MaintenanceService {
     }));
   }
 
-  async create(dto: {
-    propertyId: string;
-    tenantId?: string;
-    title: string;
-    category?: MaintenanceCategory;
-    priority?: PriorityLevel;
-    estimatedCost?: number;
-    description: string;
-  }) {
-    const property = await this.prisma.property.findUnique({ where: { id: dto.propertyId } });
+  async create(
+    dto: {
+      propertyId: string;
+      tenantId?: string;
+      title: string;
+      category?: MaintenanceCategory;
+      priority?: PriorityLevel;
+      estimatedCost?: number;
+      description: string;
+    },
+    companyId?: string,
+  ) {
+    const property = await this.prisma.property.findFirst({
+      where: companyId ? { id: dto.propertyId, companyId } : { id: dto.propertyId },
+    });
     if (!property) throw new NotFoundException('Property not found');
+
+    if (dto.tenantId && companyId) {
+      const tenant = await this.prisma.tenant.findFirst({
+        where: {
+          id: dto.tenantId,
+          OR: [
+            { user: { companyId } },
+            { leases: { some: { unit: { property: { companyId } } } } },
+          ],
+        },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+    }
 
     return this.prisma.maintenanceRequest.create({
       data: {
@@ -67,8 +93,10 @@ export class MaintenanceService {
     });
   }
 
-  async updateStatus(id: string, status: MaintenanceStatus) {
-    const existing = await this.prisma.maintenanceRequest.findUnique({ where: { id } });
+  async updateStatus(id: string, status: MaintenanceStatus, companyId?: string) {
+    const existing = await this.prisma.maintenanceRequest.findFirst({
+      where: companyId ? { id, property: { companyId } } : { id },
+    });
     if (!existing) throw new NotFoundException('Maintenance request not found');
 
     return this.prisma.maintenanceRequest.update({
@@ -80,8 +108,11 @@ export class MaintenanceService {
   async dispatchWorkOrder(
     requestId: string,
     dto: { assignedUserId?: string; instructions?: string; scheduledDate?: string },
+    companyId?: string,
   ) {
-    const request = await this.prisma.maintenanceRequest.findUnique({ where: { id: requestId } });
+    const request = await this.prisma.maintenanceRequest.findFirst({
+      where: companyId ? { id: requestId, property: { companyId } } : { id: requestId },
+    });
     if (!request) throw new NotFoundException('Maintenance request not found');
 
     return this.prisma.$transaction(async (tx) => {

@@ -23,10 +23,17 @@ export const appConfig = registerAs('app', () => ({
   },
 
   jwt: {
-    secret: process.env.JWT_ACCESS_SECRET || 'whatslandlord_dev_jwt_secret_key_2026_super_secure',
+    secret: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || '',
     expiresIn: process.env.JWT_ACCESS_EXPIRATION || '7d',
   },
 }));
+
+const INSECURE_PLACEHOLDER_SECRETS = new Set([
+  'whatslandlord_dev_jwt_secret_key_2026_super_secure',
+  'your_jwt_access_secret_here',
+  'changeme',
+  'secret',
+]);
 
 // ---------------------------------------------------------------------------
 // Environment validation — runs at startup; throws on missing required vars.
@@ -40,6 +47,20 @@ export function validateConfig(config: Record<string, unknown>): Record<string, 
     throw new Error(
       `Missing required environment variables: ${missing.join(', ')}. ` +
         `Copy .env.example to .env and configure these values.`,
+    );
+  }
+
+  const jwtSecret = String(config.JWT_ACCESS_SECRET || config.JWT_SECRET || '').trim();
+  if (!jwtSecret) {
+    throw new Error(
+      'Missing required environment variable: JWT_ACCESS_SECRET (or JWT_SECRET). ' +
+        'Generate a strong random secret (minimum 32 characters).',
+    );
+  }
+  if (jwtSecret.length < 32 || INSECURE_PLACEHOLDER_SECRETS.has(jwtSecret)) {
+    throw new Error(
+      'JWT_ACCESS_SECRET is too weak or uses an insecure placeholder value. ' +
+        'Provide a strong random secret of at least 32 characters.',
     );
   }
 

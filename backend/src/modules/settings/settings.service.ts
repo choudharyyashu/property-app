@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -6,15 +6,12 @@ export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getForCompany(companyId?: string) {
-    let targetCompanyId = companyId;
-    if (!targetCompanyId) {
-      const first = await this.prisma.company.findFirst();
-      if (!first) throw new NotFoundException('Company not found');
-      targetCompanyId = first.id;
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
     }
 
     const company = await this.prisma.company.findUnique({
-      where: { id: targetCompanyId },
+      where: { id: companyId },
       include: { settings: true },
     });
     if (!company) throw new NotFoundException('Company not found');
@@ -40,17 +37,14 @@ export class SettingsService {
       mgmtFeePct?: number;
     },
   ) {
-    let targetCompanyId = companyId;
-    if (!targetCompanyId) {
-      const first = await this.prisma.company.findFirst();
-      if (!first) throw new NotFoundException('Company not found');
-      targetCompanyId = first.id;
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
     }
 
     return this.prisma.companySetting.upsert({
-      where: { companyId: targetCompanyId },
+      where: { companyId },
       create: {
-        companyId: targetCompanyId,
+        companyId,
         lateFeeType: dto.lateFeeType || 'PERCENTAGE',
         lateFeeAmount: dto.lateFeeAmount ?? 5.0,
         gracePeriodDays: dto.gracePeriodDays ?? 5,

@@ -2,7 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
-  BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +12,12 @@ import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UserRole } from '@prisma/client';
+
+const ALLOWED_PUBLIC_REGISTRATION_ROLES = new Set<UserRole>([
+  UserRole.PROPERTY_MANAGER,
+  UserRole.OWNER,
+  UserRole.TENANT,
+]);
 
 @Injectable()
 export class AuthService {
@@ -71,6 +77,13 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto) {
+    const requestedRole = registerDto.role ?? UserRole.PROPERTY_MANAGER;
+    if (!ALLOWED_PUBLIC_REGISTRATION_ROLES.has(requestedRole)) {
+      throw new ForbiddenException(
+        'Self-registration is not permitted for privileged or internal roles.',
+      );
+    }
+
     const existing = await this.usersService.findByEmail(registerDto.email);
     if (existing) {
       throw new ConflictException('An account with this email address already exists');
@@ -104,7 +117,7 @@ export class AuthService {
       passwordHash,
       fullName: registerDto.fullName,
       phone: registerDto.phone,
-      role: registerDto.role || UserRole.PROPERTY_MANAGER,
+      role: requestedRole,
       companyId,
     });
 

@@ -17,10 +17,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     configService: ConfigService,
     private readonly usersService: UsersService,
   ) {
+    const secret = configService.getOrThrow<string>('app.jwt.secret');
+    if (!secret) {
+      throw new Error('JWT secret is not configured');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('app.jwt.secret') || 'whatslandlord_dev_jwt_secret_key_2026_super_secure',
+      secretOrKey: secret,
     });
   }
 

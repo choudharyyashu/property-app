@@ -1,14 +1,22 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { LeaseStatus, UnitStatus } from '@prisma/client';
+import { LeaseStatus, Prisma, UnitStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class LeasesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string) {
+  async findAll(companyId?: string, tenantUserId?: string) {
+    const where: Prisma.LeaseWhereInput = {};
+    if (companyId) {
+      where.unit = { property: { companyId } };
+    }
+    if (tenantUserId) {
+      where.tenant = { userId: tenantUserId };
+    }
+
     const leases = await this.prisma.lease.findMany({
-      where: companyId ? { unit: { property: { companyId } } } : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       include: {
         tenant: true,
         unit: { include: { property: true } },
@@ -32,19 +40,34 @@ export class LeasesService {
     }));
   }
 
-  async create(dto: {
-    unitId: string;
-    tenantId: string;
-    startDate: string;
-    endDate: string;
-    monthlyRent: number;
-    securityDeposit?: number;
-  }) {
+  async create(
+    dto: {
+      unitId: string;
+      tenantId: string;
+      startDate: string;
+      endDate: string;
+      monthlyRent: number;
+      securityDeposit?: number;
+    },
+    companyId?: string,
+  ) {
     return this.prisma.$transaction(async (tx) => {
-      const unit = await tx.propertyUnit.findUnique({ where: { id: dto.unitId } });
+      const unit = await tx.propertyUnit.findFirst({
+        where: companyId ? { id: dto.unitId, property: { companyId } } : { id: dto.unitId },
+      });
       if (!unit) throw new NotFoundException('Property unit not found');
 
-      const tenant = await tx.tenant.findUnique({ where: { id: dto.tenantId } });
+      const tenant = await tx.tenant.findFirst({
+        where: companyId
+          ? {
+              id: dto.tenantId,
+              OR: [
+                { user: { companyId } },
+                { leases: { some: { unit: { property: { companyId } } } } },
+              ],
+            }
+          : { id: dto.tenantId },
+      });
       if (!tenant) throw new NotFoundException('Tenant not found');
 
       const lease = await tx.lease.create({
@@ -68,8 +91,10 @@ export class LeasesService {
     });
   }
 
-  async updateStatus(id: string, status: LeaseStatus) {
-    const existing = await this.prisma.lease.findUnique({ where: { id } });
+  async updateStatus(id: string, status: LeaseStatus, companyId?: string) {
+    const existing = await this.prisma.lease.findFirst({
+      where: companyId ? { id, unit: { property: { companyId } } } : { id },
+    });
     if (!existing) throw new NotFoundException('Lease not found');
 
     return this.prisma.$transaction(async (tx) => {
@@ -89,8 +114,10 @@ export class LeasesService {
     });
   }
 
-  async remove(id: string) {
-    const existing = await this.prisma.lease.findUnique({ where: { id } });
+  async remove(id: string, companyId?: string) {
+    const existing = await this.prisma.lease.findFirst({
+      where: companyId ? { id, unit: { property: { companyId } } } : { id },
+    });
     if (!existing) throw new NotFoundException('Lease not found');
 
     return this.prisma.$transaction(async (tx) => {

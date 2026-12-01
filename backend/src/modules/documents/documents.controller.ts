@@ -1,23 +1,36 @@
 import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { DocumentsService } from './documents.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
 @Controller('documents')
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
+  private resolveCompanyId(
+    user?: { role?: string; companyId?: string | null },
+    requestedCompanyId?: string,
+  ): string | undefined {
+    if (user?.role?.toUpperCase() === 'SUPER_ADMIN') {
+      return requestedCompanyId;
+    }
+    return user?.companyId || undefined;
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'COLLECTION')
   @Get()
   findAll(
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
-    const scopedCompanyId =
-      companyId || (user?.role === 'SUPER_ADMIN' ? undefined : user?.companyId || undefined);
-    return this.documentsService.findAll(scopedCompanyId);
+    return this.documentsService.findAll(this.resolveCompanyId(user, companyId));
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Post()
   create(
     @Body()
@@ -29,16 +42,20 @@ export class DocumentsController {
       fileUrl: string;
       fileSize: string;
     },
-    @CurrentUser() user?: { companyId?: string | null },
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
     return this.documentsService.create({
       ...body,
-      companyId: body.companyId || user?.companyId || undefined,
+      companyId: this.resolveCompanyId(user, body.companyId),
     });
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.documentsService.remove(id);
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.documentsService.remove(id, this.resolveCompanyId(user));
   }
 }
