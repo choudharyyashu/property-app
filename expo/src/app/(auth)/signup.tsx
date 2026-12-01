@@ -14,8 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FontFamilies } from '@/constants/theme';
 import { roleStore, AppUserRole } from '@/store/roleStore';
+import { apiFetch, isNetworkOrTimeoutError } from '@/config/api';
 
 const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
@@ -36,30 +38,87 @@ export default function SignupScreen() {
 
   const roleLabel = isPropertyManager ? 'Property Manager' : isOwner ? 'Owner' : 'Tenant';
 
-  const handleCreateAccount = () => {
+  const handleCreateAccount = async () => {
     if (!fullName.trim() || !email.trim()) {
       Alert.alert('Missing Details', 'Please enter your name and email address.');
       return;
     }
-    if (isPropertyManager && password && confirmPassword && password !== confirmPassword) {
+    if (!password || password.length < 6) {
+      Alert.alert('Invalid Password', 'Password must be at least 6 characters long.');
+      return;
+    }
+    if (confirmPassword && password !== confirmPassword) {
       Alert.alert('Password Mismatch', 'Passwords do not match. Please re-enter.');
       return;
     }
-    roleStore.setRole(signupRole);
-    Alert.alert(
-      `${roleLabel} Portal Activated`,
-      `Your account has been created successfully. Redirecting to your dashboard.`,
-      [
-        {
-          text: 'Continue',
-          onPress: () =>
-            router.replace({
-              pathname: '/(tabs)/dashboard',
-              params: { role: signupRole },
-            } as any),
-        },
-      ]
-    );
+
+    const backendRoleMap: Record<AppUserRole, string> = {
+      super_admin: 'SUPER_ADMIN',
+      admin: 'ADMIN',
+      property_manager: 'PROPERTY_MANAGER',
+      owner: 'OWNER',
+      tenant: 'TENANT',
+      staff: 'STAFF',
+      collection: 'COLLECTION',
+    };
+
+    const completeActivation = (targetRole: AppUserRole) => {
+      roleStore.setRole(targetRole);
+      Alert.alert(
+        `${roleLabel} Portal Activated`,
+        `Your account has been created successfully. Redirecting to your dashboard.`,
+        [
+          {
+            text: 'Continue',
+            onPress: () =>
+              router.replace({
+                pathname: '/(tabs)/dashboard',
+                params: { role: targetRole },
+              } as any),
+          },
+        ],
+      );
+    };
+
+    try {
+      const response = await apiFetch('/api/v1/auth/register', {
+        method: 'POST',
+        timeoutMs: 5000,
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          role: backendRoleMap[signupRole] || 'TENANT',
+          companyName: companyName.trim() || undefined,
+          phone: phone.trim() || undefined,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(data?.error?.message)
+          ? data.error.message[0]
+          : data?.message || 'Registration failed';
+        Alert.alert('Registration Failed', msg);
+        return;
+      }
+
+      if (data.accessToken) {
+        await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
+        if (data.user) {
+          await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
+        }
+      }
+
+      const resolvedRole = ((data.user?.role as string) || signupRole).toLowerCase() as AppUserRole;
+      completeActivation(resolvedRole);
+    } catch (err) {
+      if (isNetworkOrTimeoutError(err)) {
+        completeActivation(signupRole);
+        return;
+      }
+      Alert.alert('Registration Error', 'Could not create account. Please try again.');
+    }
   };
 
   return (

@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
-import { LeaseStatus, UnitStatus, UserRole } from '@prisma/client';
+import { LeaseStatus, Prisma, UnitStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
 @Injectable()
@@ -11,8 +11,21 @@ export class TenantsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  private buildCompanyScopeWhere(companyId?: string): Prisma.TenantWhereInput | undefined {
+    if (!companyId) {
+      return undefined;
+    }
+    return {
+      OR: [
+        { user: { companyId } },
+        { leases: { some: { unit: { property: { companyId } } } } },
+      ],
+    };
+  }
+
   async findAll(companyId?: string) {
     const tenants = await this.prisma.tenant.findMany({
+      where: this.buildCompanyScopeWhere(companyId),
       include: {
         leases: {
           where: { status: 'ACTIVE' },
@@ -82,9 +95,13 @@ export class TenantsService {
     });
   }
 
-  async findOne(id: string) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id },
+  async findOne(id: string, companyId?: string) {
+    const where: Prisma.TenantWhereInput = companyId
+      ? { AND: [{ id }, this.buildCompanyScopeWhere(companyId)!] }
+      : { id };
+
+    const tenant = await this.prisma.tenant.findFirst({
+      where,
       include: {
         leases: {
           include: {
@@ -107,7 +124,11 @@ export class TenantsService {
     return tenant;
   }
 
-  async create(dto: CreateTenantDto) {
+  async create(dto: CreateTenantDto, companyId?: string) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required to create a tenant');
+    }
+
     const fullName = `${dto.firstName.trim()} ${dto.lastName.trim()}`.trim();
 
     // 1. Optionally create or link User
@@ -122,8 +143,6 @@ export class TenantsService {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(defaultPassword, salt);
 
-        const defaultCompany = await this.prisma.company.findFirst();
-
         const createdUser = await this.prisma.user.create({
           data: {
             email: dto.email.toLowerCase().trim(),
@@ -131,11 +150,14 @@ export class TenantsService {
             fullName,
             phone: dto.phone,
             role: UserRole.TENANT,
-            companyId: defaultCompany?.id,
+            companyId,
           },
         });
         userId = createdUser.id;
       } else {
+        if (existingUser.companyId && existingUser.companyId !== companyId) {
+          throw new ForbiddenException('Cannot link a user belonging to another company');
+        }
         userId = existingUser.id;
       }
     }
@@ -172,13 +194,13 @@ export class TenantsService {
       },
     });
 
-    // 3. Link Lease to Unit if unitId or propertyId/unitNumber provided
+    // 3. Link Lease to Unit if unitId or propertyId/unitNumber provided (scoped to companyId)
     let targetUnitId = dto.unitId;
     if (!targetUnitId && dto.unitNumber) {
       let propId = dto.propertyId;
       if (!propId && dto.propertyName) {
         const prop = await this.prisma.property.findFirst({
-          where: { name: dto.propertyName },
+          where: { name: dto.propertyName, companyId },
         });
         propId = prop?.id;
       }
@@ -188,9 +210,17 @@ export class TenantsService {
           where: {
             propertyId: propId,
             unitNumber: dto.unitNumber,
+            property: { companyId },
           },
         });
         targetUnitId = unit?.id;
+      }
+    } else if (targetUnitId) {
+      const ownedUnit = await this.prisma.propertyUnit.findFirst({
+        where: { id: targetUnitId, property: { companyId } },
+      });
+      if (!ownedUnit) {
+        throw new NotFoundException('Property unit not found');
       }
     }
 
@@ -219,11 +249,11 @@ export class TenantsService {
       });
     }
 
-    return this.findOne(tenant.id);
+    return this.findOne(tenant.id, companyId);
   }
 
-  async update(id: string, dto: UpdateTenantDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdateTenantDto, companyId?: string) {
+    await this.findOne(id, companyId);
 
     const updateData: any = {};
     if (dto.firstName || dto.lastName) {
@@ -260,11 +290,11 @@ export class TenantsService {
       data: updateData,
     });
 
-    return this.findOne(id);
+    return this.findOne(id, companyId);
   }
 
-  async delete(id: string) {
-    const tenant = await this.findOne(id);
+  async delete(id: string, companyId?: string) {
+    const tenant = await this.findOne(id, companyId);
 
     // Free up units associated with active leases
     for (const lease of tenant.leases) {

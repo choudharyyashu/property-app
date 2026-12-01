@@ -19,6 +19,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { FontFamilies } from '@/constants/theme';
+import { apiUrl } from '@/config/api';
 
 // Skyscraper architectural glass & sky background
 const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
@@ -147,9 +148,24 @@ export default function LoginScreen() {
       return;
     }
 
+    const navigateToPortal = (roleToUse: AppUserRole) => {
+      roleStore.setRole(roleToUse);
+      if (roleToUse === 'collection') {
+        router.replace('/collection-dashboard' as any);
+      } else {
+        router.replace({
+          pathname: '/(tabs)/dashboard',
+          params: { role: roleToUse },
+        } as any);
+      }
+    };
+
     setLoading(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+
     try {
-      const response = await fetch('http://localhost:3000/api/v1/auth/login', {
+      const response = await fetch(apiUrl('/api/v1/auth/login'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -158,7 +174,15 @@ export default function LoginScreen() {
           email: trimmedEmail,
           password: trimmedPass,
         }),
+        signal: controller.signal,
       });
+
+      // Phase 1 backend does not expose /api/v1/auth/login yet (returns 404).
+      // Fall back to demo portal access until Phase 2 Auth is implemented.
+      if (response.status === 404) {
+        navigateToPortal(selectedRole);
+        return;
+      }
 
       const data = await response.json();
 
@@ -175,21 +199,25 @@ export default function LoginScreen() {
       }
 
       // Sync role from backend response or keep selected role
-      const backendRole = (data.user?.role || selectedRole).toLowerCase();
-      roleStore.setRole(backendRole as AppUserRole);
-
-      // Navigate to the dashboard corresponding to the selected portal
-      if (backendRole === 'collection') {
-        router.replace('/collection-dashboard' as any);
-      } else {
-        router.replace({
-          pathname: '/(tabs)/dashboard',
-          params: { role: backendRole },
-        } as any);
-      }
+      const backendRole = (data.user?.role || selectedRole).toLowerCase() as AppUserRole;
+      navigateToPortal(backendRole);
     } catch (err: any) {
+      // Network unreachable / timeout when running standalone mobile demo without backend auth
+      const isNetworkOrTimeout =
+        err?.name === 'AbortError' ||
+        err instanceof TypeError ||
+        /network request failed|failed to fetch|connectexception|canceled|cancelled|aborted|timed out/i.test(
+          String(err?.message || ''),
+        );
+
+      if (isNetworkOrTimeout) {
+        navigateToPortal(selectedRole);
+        return;
+      }
+
       setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   };

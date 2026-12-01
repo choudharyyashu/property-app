@@ -1,0 +1,100 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
+const DEFAULT_API_PORT = 3000;
+const ACCESS_TOKEN_KEY = '@whatslandlord_access_token';
+
+/**
+ * Resolves the backend API base URL dynamically across Web, Emulator, and Physical Devices:
+ * 1. Explicit EXPO_PUBLIC_API_URL environment variable (if provided)
+ * 2. Expo dev server host IP (Constants.expoConfig.hostUri) so physical phones on LAN
+ *    connect to the developer's PC instead of phone-local 127.0.0.1
+ * 3. Android emulator host loopback (10.0.2.2) or localhost fallback
+ */
+export function getApiBaseUrl(): string {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
+  }
+
+  const hostUri =
+    Constants.expoConfig?.hostUri ??
+    (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
+      .manifest2?.extra?.expoGo?.debuggerHost;
+
+  if (hostUri) {
+    const host = hostUri.split(':')[0]?.trim();
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      return `http://${host}:${DEFAULT_API_PORT}`;
+    }
+  }
+
+  if (Platform.OS === 'android') {
+    return `http://10.0.2.2:${DEFAULT_API_PORT}`;
+  }
+
+  return `http://localhost:${DEFAULT_API_PORT}`;
+}
+
+export const API_BASE_URL = getApiBaseUrl();
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalizedPath}`;
+}
+
+export async function getAuthHeaders(
+  extraHeaders?: Record<string, string>,
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  };
+
+  try {
+    const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore storage read errors and proceed without Authorization header
+  }
+
+  return headers;
+}
+
+export async function apiFetch(
+  pathOrUrl: string,
+  options: RequestInit & { timeoutMs?: number } = {},
+): Promise<Response> {
+  const { timeoutMs = 8000, headers, signal, ...rest } = options;
+  const authHeaders = await getAuthHeaders(headers as Record<string, string> | undefined);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(apiUrl(pathOrUrl), {
+      ...rest,
+      headers: authHeaders,
+      signal: signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export function isNetworkOrTimeoutError(err: unknown): boolean {
+  const e = err as { name?: string; message?: string } | undefined;
+  return (
+    e?.name === 'AbortError' ||
+    err instanceof TypeError ||
+    /network request failed|failed to fetch|connectexception|canceled|cancelled|aborted|timed out/i.test(
+      String(e?.message || ''),
+    )
+  );
+}

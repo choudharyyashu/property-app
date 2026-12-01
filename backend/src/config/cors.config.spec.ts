@@ -39,6 +39,7 @@ describe('CORS Configuration', () => {
     expect(() =>
       validateConfig({
         DATABASE_URL: 'mysql://user:pass@localhost:3306/db',
+        JWT_ACCESS_SECRET: 'test_secret_at_least_32_characters_long_123456',
         NODE_ENV: 'production',
         CORS_ORIGINS: '',
       }),

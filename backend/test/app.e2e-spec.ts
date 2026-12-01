@@ -12,6 +12,9 @@ describe('App E2E (Phase 1 Foundation)', () => {
     if (!process.env.DATABASE_URL) {
       process.env.DATABASE_URL = 'mysql://test:test@localhost:3306/test_db';
     }
+    if (!process.env.JWT_ACCESS_SECRET) {
+      process.env.JWT_ACCESS_SECRET = 'e2e_test_secret_at_least_32_characters_long_12345';
+    }
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],

@@ -16,15 +16,19 @@ import { DatabaseModule } from '../../database/database.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: async (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('app.jwt.secret') ||
-          'whatslandlord_dev_jwt_secret_key_2026_super_secure',
-        signOptions: {
-          expiresIn:
-            (configService.get<string>('app.jwt.expiresIn') as any) || '7d',
-        },
-      }),
+      useFactory: async (configService: ConfigService) => {
+        const secret = configService.getOrThrow<string>('app.jwt.secret');
+        if (!secret) {
+          throw new Error('JWT secret is not configured');
+        }
+        return {
+          secret,
+          signOptions: {
+            expiresIn:
+              (configService.get<string>('app.jwt.expiresIn') as any) || '7d',
+          },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

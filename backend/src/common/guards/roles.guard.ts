@@ -1,10 +1,16 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  UnauthorizedException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
+  constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
@@ -16,19 +22,27 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const { user } = context.switchToHttp().getRequest();
-    if (!user || !user.role) {
-      return false;
-    }
+    const request = context.switchToHttp().getRequest<{ user?: { role?: string } }>();
+    const user = request?.user;
 
-    // SUPER_ADMIN has god-mode access
-    if (user.role === 'SUPER_ADMIN' || user.role === 'super_admin') {
-      return true;
+    if (!user || !user.role) {
+      throw new UnauthorizedException('Authentication context is missing');
     }
 
     const normalizedUserRole = user.role.toUpperCase().replace(/\s+/g, '_');
-    return requiredRoles.some(
+
+    if (normalizedUserRole === 'SUPER_ADMIN') {
+      return true;
+    }
+
+    const hasRole = requiredRoles.some(
       (role) => role.toUpperCase().replace(/\s+/g, '_') === normalizedUserRole,
     );
+
+    if (!hasRole) {
+      throw new ForbiddenException('You do not have permission to access this resource');
+    }
+
+    return true;
   }
 }

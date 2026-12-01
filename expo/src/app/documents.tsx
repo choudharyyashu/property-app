@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 type DocumentCategory = 'All' | 'Leases' | 'Invoices' | 'Compliance' | 'Notices';
 type RoleFilter = 'All' | 'Tenant' | 'Owner' | 'Property Manager';
@@ -117,6 +118,36 @@ export default function DocumentsScreen() {
   const isTablet = width >= 768;
 
   const [documents, setDocuments] = useState<DocumentItem[]>(INITIAL_DOCUMENTS);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/documents');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setDocuments(
+              data.map((d: any) => ({
+                id: d.id,
+                name: d.name,
+                category: (['Leases', 'Invoices', 'Compliance', 'Notices'].includes(d.category)
+                  ? d.category
+                  : 'Leases') as DocumentItem['category'],
+                role: 'Property Manager',
+                relatedEntity: d.propertyName || 'Portfolio Document',
+                uploadDate: String(d.createdAt || '').split('T')[0] || 'Today',
+                fileType: 'PDF',
+                fileSize: d.fileSize || '1.0 MB',
+                status: 'Verified',
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep local fallback documents when offline/unauthenticated
+      }
+    })();
+  }, []);
   const [selectedCategory, setSelectedCategory] = useState<DocumentCategory>('All');
   const [selectedRole, setSelectedRole] = useState<RoleFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -144,14 +175,38 @@ export default function DocumentsScreen() {
     Alert.alert('File Attached', 'Selected "Signed_Rental_Agreement_2026.pdf" for document vault.');
   };
 
-  const handleUploadSubmit = () => {
+  const handleUploadSubmit = async () => {
     if (!newDocTitle.trim()) {
       Alert.alert('Required Field', 'Please provide a document title.');
       return;
     }
+    const fileName = newDocTitle.trim().endsWith('.pdf')
+      ? newDocTitle.trim()
+      : `${newDocTitle.trim()}.pdf`;
+
+    let savedId = `doc-${Date.now()}`;
+    try {
+      const res = await apiFetch('/api/v1/documents', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: fileName,
+          category: newDocCategory,
+          propertyName: newDocProperty,
+          fileUrl: `https://storage.whatslandlord.local/docs/${encodeURIComponent(fileName)}`,
+          fileSize: '1.8 MB',
+        }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        if (saved?.id) savedId = saved.id;
+      }
+    } catch {
+      // Fallback to local state if offline
+    }
+
     const created: DocumentItem = {
-      id: `doc-${Date.now()}`,
-      name: newDocTitle.trim().endsWith('.pdf') ? newDocTitle.trim() : `${newDocTitle.trim()}.pdf`,
+      id: savedId,
+      name: fileName,
       category: newDocCategory,
       role: newDocCategory === 'Leases' || newDocCategory === 'Notices' ? 'Tenant' : 'Owner',
       relatedEntity: `${newDocEntity} • ${newDocProperty}`,

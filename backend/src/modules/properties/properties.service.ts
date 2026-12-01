@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
@@ -77,9 +77,9 @@ export class PropertiesService {
     });
   }
 
-  async findOne(id: string) {
-    const property = await this.prisma.property.findUnique({
-      where: { id },
+  async findOne(id: string, companyId?: string) {
+    const property = await this.prisma.property.findFirst({
+      where: companyId ? { id, companyId } : { id },
       include: {
         units: {
           include: {
@@ -111,11 +111,9 @@ export class PropertiesService {
   }
 
   async create(dto: CreatePropertyDto, userCompanyId?: string) {
-    // If no companyId, associate with default demo company
-    let targetCompanyId = dto.companyId || userCompanyId;
+    const targetCompanyId = userCompanyId || dto.companyId;
     if (!targetCompanyId) {
-      const defaultCompany = await this.prisma.company.findFirst();
-      targetCompanyId = defaultCompany?.id || 'comp-skyline-001';
+      throw new ForbiddenException('Verified company context is required to create a property');
     }
 
     const typeEnum = this.mapPropertyType(dto.type);
@@ -144,8 +142,8 @@ export class PropertiesService {
     return created;
   }
 
-  async update(id: string, dto: Partial<CreatePropertyDto>) {
-    await this.findOne(id);
+  async update(id: string, dto: Partial<CreatePropertyDto>, companyId?: string) {
+    await this.findOne(id, companyId);
 
     const data: any = {};
     if (dto.name !== undefined) data.name = dto.name;
@@ -167,15 +165,15 @@ export class PropertiesService {
     });
   }
 
-  async delete(id: string) {
-    await this.findOne(id);
+  async delete(id: string, companyId?: string) {
+    await this.findOne(id, companyId);
     return this.prisma.property.delete({
       where: { id },
     });
   }
 
-  async createUnit(propertyId: string, dto: CreateUnitDto) {
-    const property = await this.findOne(propertyId);
+  async createUnit(propertyId: string, dto: CreateUnitDto, companyId?: string) {
+    const property = await this.findOne(propertyId, companyId);
 
     const unit = await this.prisma.propertyUnit.create({
       data: {
@@ -200,8 +198,8 @@ export class PropertiesService {
     return unit;
   }
 
-  async getUnits(propertyId: string) {
-    await this.findOne(propertyId);
+  async getUnits(propertyId: string, companyId?: string) {
+    await this.findOne(propertyId, companyId);
     return this.prisma.propertyUnit.findMany({
       where: { propertyId },
       include: {
@@ -213,9 +211,9 @@ export class PropertiesService {
     });
   }
 
-  async updateUnit(unitId: string, dto: Partial<CreateUnitDto>) {
-    const existing = await this.prisma.propertyUnit.findUnique({
-      where: { id: unitId },
+  async updateUnit(unitId: string, dto: Partial<CreateUnitDto>, companyId?: string) {
+    const existing = await this.prisma.propertyUnit.findFirst({
+      where: companyId ? { id: unitId, property: { companyId } } : { id: unitId },
     });
     if (!existing) {
       throw new NotFoundException(`Unit with ID ${unitId} not found`);
@@ -234,9 +232,9 @@ export class PropertiesService {
     });
   }
 
-  async deleteUnit(unitId: string) {
-    const existing = await this.prisma.propertyUnit.findUnique({
-      where: { id: unitId },
+  async deleteUnit(unitId: string, companyId?: string) {
+    const existing = await this.prisma.propertyUnit.findFirst({
+      where: companyId ? { id: unitId, property: { companyId } } : { id: unitId },
     });
     if (!existing) {
       throw new NotFoundException(`Unit with ID ${unitId} not found`);
