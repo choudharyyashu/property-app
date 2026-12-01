@@ -1,16 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+// import Constants from 'expo-constants';
+// import { Platform } from 'react-native';
 
-const DEFAULT_API_PORT = 3000;
+// Live Railway Backend URL
+const LIVE_API_BASE_URL = 'https://property-app-backend-yashwant-production.up.railway.app';
+
+// Local Backend (Commented Out)
+// const DEFAULT_API_PORT = 3000;
 const ACCESS_TOKEN_KEY = '@whatslandlord_access_token';
 
 /**
- * Resolves the backend API base URL dynamically across Web, Emulator, and Physical Devices:
+ * Resolves the backend API base URL:
  * 1. Explicit EXPO_PUBLIC_API_URL environment variable (if provided)
- * 2. Expo dev server host IP (Constants.expoConfig.hostUri) so physical phones on LAN
- *    connect to the developer's PC instead of phone-local 127.0.0.1
- * 3. Android emulator host loopback (10.0.2.2) or localhost fallback
+ * 2. Live Railway Backend URL fallback (for standalone builds / Expo Go)
  */
 export function getApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -18,23 +20,26 @@ export function getApiBaseUrl(): string {
     return envUrl.replace(/\/+$/, '');
   }
 
-  const hostUri =
-    Constants.expoConfig?.hostUri ??
-    (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
-      .manifest2?.extra?.expoGo?.debuggerHost;
+  // --- Local Dev Auto-Detection (Commented Out) ---
+  // const hostUri =
+  //   Constants.expoConfig?.hostUri ??
+  //   (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
+  //     .manifest2?.extra?.expoGo?.debuggerHost;
+  //
+  // if (hostUri) {
+  //   const host = hostUri.split(':')[0]?.trim();
+  //   if (host && host !== 'localhost' && host !== '127.0.0.1') {
+  //     return `http://${host}:${DEFAULT_API_PORT}`;
+  //   }
+  // }
+  //
+  // if (Platform.OS === 'android') {
+  //   return `http://10.0.2.2:${DEFAULT_API_PORT}`;
+  // }
+  //
+  // return `http://localhost:${DEFAULT_API_PORT}`;
 
-  if (hostUri) {
-    const host = hostUri.split(':')[0]?.trim();
-    if (host && host !== 'localhost' && host !== '127.0.0.1') {
-      return `http://${host}:${DEFAULT_API_PORT}`;
-    }
-  }
-
-  if (Platform.OS === 'android') {
-    return `http://10.0.2.2:${DEFAULT_API_PORT}`;
-  }
-
-  return `http://localhost:${DEFAULT_API_PORT}`;
+  return LIVE_API_BASE_URL;
 }
 
 export const API_BASE_URL = getApiBaseUrl();

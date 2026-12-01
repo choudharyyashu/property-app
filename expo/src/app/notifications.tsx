@@ -28,20 +28,7 @@ export interface NotificationAlertItem {
   route?: string;
 }
 
-const INITIAL_NOTIFICATIONS_FEED: NotificationAlertItem[] = [
-  {
-    id: 'notif-1',
-    title: 'Payment Received',
-    moduleTag: 'RENT & PAYMENTS',
-    moduleFilterValue: 'Rent & Payments',
-    description: 'Payment of $5,000 received from Divine Pal',
-    time: '16:09',
-    read: true,
-    iconName: 'card-outline',
-    iconColor: '#10B981',
-    route: '/(tabs)/rent',
-  },
-];
+const INITIAL_NOTIFICATIONS_FEED: NotificationAlertItem[] = [];
 
 const MODULE_DROPDOWN_OPTIONS = [
   'All Modules',
