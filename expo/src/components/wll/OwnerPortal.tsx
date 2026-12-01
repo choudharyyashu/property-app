@@ -18,7 +18,7 @@ import { router } from 'expo-router';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
-import { useProperties, useUnits, useRentInvoices, useRentLedger, PropertyRecord, UnitRecord } from '@/store/pmStore';
+import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import {
   downloadOwnerFinancialLedgerPdf,
   downloadOwnerStatementPdf,
@@ -141,124 +141,7 @@ interface ChatMessage {
 }
 
 // Initial Mock Datasets matching screenshot
-const INITIAL_PROPERTIES: OwnerProperty[] = [
-  {
-    id: 'prop-1',
-    name: 'Property 1',
-    type: 'COMMERCIAL',
-    address: 'Indore, Indore, Mp',
-    sqft: '10,000 sq ft',
-    yearBuilt: 'Built 2020',
-    share: '100% Share',
-    valuation: '$1,200,000',
-    managementCompany: 'Apex Property Management',
-    units: [
-      {
-        unit: 'Unit 101',
-        sqft: '5,000 sq ft',
-        typeBeds: 'Commercial Retail',
-        rent: 3500,
-        deposit: 7000,
-        status: 'Occupied',
-        resident: 'Divyansh Pal 2',
-        leaseStart: '2026-09-01',
-        leaseEnd: '2027-08-31',
-      },
-      {
-        unit: 'Unit 102',
-        sqft: '5,000 sq ft',
-        typeBeds: 'Corporate Office Suite',
-        rent: 3500,
-        deposit: 7000,
-        status: 'Occupied',
-        resident: 'Marcus Vance',
-        leaseStart: '2026-10-01',
-        leaseEnd: '2027-09-30',
-      },
-    ],
-  },
-  {
-    id: 'prop-2',
-    name: 'Sunset Gardens',
-    type: 'MULTI FAMILY',
-    address: '742 Evergreen Terrace, Springfield',
-    sqft: '14,200 sq ft',
-    yearBuilt: 'Built 2019',
-    share: '100% Share',
-    valuation: '$2,450,000',
-    managementCompany: 'Apex Property Management',
-    units: [
-      {
-        unit: 'Apt 101',
-        sqft: '1,100 sq ft',
-        typeBeds: '2 Bed • 2 Bath',
-        rent: 2100,
-        deposit: 2100,
-        status: 'Occupied',
-        resident: 'Sarah Jenkins',
-        leaseStart: '2026-01-15',
-        leaseEnd: '2027-01-14',
-      },
-      {
-        unit: 'Apt 102',
-        sqft: '1,150 sq ft',
-        typeBeds: '2 Bed • 2 Bath',
-        rent: 2200,
-        deposit: 2200,
-        status: 'Occupied',
-        resident: 'David Miller',
-        leaseStart: '2026-03-01',
-        leaseEnd: '2027-02-28',
-      },
-      {
-        unit: 'Apt 201',
-        sqft: '1,350 sq ft',
-        typeBeds: '3 Bed • 2 Bath',
-        rent: 2650,
-        deposit: 2650,
-        status: 'Vacant',
-        resident: '',
-        leaseStart: '2026-11-15',
-        leaseEnd: '2027-11-14',
-      },
-    ],
-  },
-  {
-    id: 'prop-3',
-    name: 'Bayview Luxury Lofts',
-    type: 'APARTMENT',
-    address: '880 Harbor View Dr, San Diego, CA',
-    sqft: '8,800 sq ft',
-    yearBuilt: 'Built 2022',
-    share: '80% Share',
-    valuation: '$3,100,000',
-    managementCompany: 'Apex Property Management',
-    units: [
-      {
-        unit: 'Loft 4A',
-        sqft: '1,450 sq ft',
-        typeBeds: 'Penthouse Loft',
-        rent: 3800,
-        deposit: 3800,
-        status: 'Occupied',
-        resident: 'Elena Rostova',
-        leaseStart: '2026-06-01',
-        leaseEnd: '2027-05-31',
-      },
-      {
-        unit: 'Loft 4B',
-        sqft: '1,200 sq ft',
-        typeBeds: '1 Bed • 1.5 Bath Loft',
-        rent: 3100,
-        deposit: 3100,
-        status: 'Occupied',
-        resident: 'Lucas Vance',
-        leaseStart: '2026-08-01',
-        leaseEnd: '2027-07-31',
-      },
-    ],
-  },
-];
+const INITIAL_PROPERTIES: OwnerProperty[] = [];
 
 const INITIAL_FINANCIALS: FinancialTransaction[] = [
   { id: 'f-1', date: '2026-10-25', property: 'Property 1 • Unit 101', tenant: 'Divyansh Pal 2', category: 'Rental Income', gross: 3500, net: 3220 },
@@ -859,11 +742,21 @@ export function OwnerPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const res = await apiFetch('/api/v1/billing/owner-summary');
-        if (res.ok) {
-          const data = await res.json();
+        const [summaryRes, propsRes] = await Promise.all([
+          apiFetch('/api/v1/billing/owner-summary'),
+          apiFetch('/api/v1/properties'),
+        ]);
+        if (summaryRes.ok) {
+          const data = await summaryRes.json();
           if (data && typeof data.grossCollected === 'number') {
             setOwnerSummary(data);
+          }
+        }
+        if (propsRes.ok) {
+          const propData = await propsRes.json();
+          if (Array.isArray(propData)) {
+            const active = propData.filter((p: any) => p.status !== 'Draft');
+            pmStore.setProperties(active);
           }
         }
       } catch {
@@ -1060,9 +953,7 @@ export function OwnerPortalContent({
   }, [filteredStoreProps, storeUnits]);
 
   useEffect(() => {
-    if (mappedProperties.length > 0) {
-      setPropertiesList(mappedProperties);
-    }
+    setPropertiesList(mappedProperties);
   }, [mappedProperties]);
   const [selectedProperty, setSelectedProperty] = useState<OwnerProperty | null>(null);
   const [propToDelete, setPropToDelete] = useState<OwnerProperty | null>(null);
@@ -2281,10 +2172,16 @@ export function OwnerPortalContent({
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.warningDeleteBtn}
-                  onPress={() => {
+                  onPress={async () => {
                     const toRemove = propToDelete;
                     setPropertiesList(propertiesList.filter((p) => p.id !== toRemove.id));
+                    pmStore.deleteProperty(toRemove.id);
                     setPropToDelete(null);
+                    try {
+                      await apiFetch(`/api/v1/properties/${toRemove.id}`, { method: 'DELETE' });
+                    } catch {
+                      // Ignore if offline or non-DB item
+                    }
                     Alert.alert(
                       language === 'ES' ? 'Propiedad Eliminada' : 'Property Deleted',
                       language === 'ES'

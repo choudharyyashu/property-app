@@ -165,7 +165,7 @@ export const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 // STORE STATE & LISTENER SYSTEM
 // ============================================================================
 
-const STORAGE_KEY = '@wll_pm_store_v1';
+const STORAGE_KEY = '@wll_pm_store_v2';
 
 let properties: PropertyRecord[] = [...INITIAL_PROPERTIES];
 let units: UnitRecord[] = [...INITIAL_UNITS];
