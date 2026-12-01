@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 // import Constants from 'expo-constants';
-// import { Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 // Live Railway Backend URL
 const LIVE_API_BASE_URL = 'https://property-app-backend-yashwant-production.up.railway.app';

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,22 +7,174 @@ import {
   Image,
   Alert,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandHeader } from '@/components/wll/BrandHeader';
 import { WLLColors } from '@/constants/theme';
-import { PROPERTIES_DATA } from '@/data/mockData';
+import { apiFetch } from '@/config/api';
+import { pmStore } from '@/store/pmStore';
+
+interface PropertyDetailView {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  type: string;
+  totalUnits: number;
+  occupiedUnits: number;
+  monthlyRevenue: number;
+  image: string;
+  rating: number;
+  yearBuilt: number;
+  manager: string;
+  amenities: string[];
+  description: string;
+  units: Array<{
+    id: string;
+    unitNumber: string;
+    bedrooms: number;
+    bathrooms: number;
+    sqft: number;
+    rent: number;
+    rentAmount: number;
+    status: string;
+    tenantName?: string;
+    leaseEnd?: string;
+  }>;
+}
 
 export default function PropertyDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const property =
-    PROPERTIES_DATA.find((p) => p.id === id) || PROPERTIES_DATA[0];
+  const [property, setProperty] = useState<PropertyDetailView | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const occPct = Math.round(
-    (property.occupiedUnits / property.totalUnits) * 100
-  );
+  useEffect(() => {
+    const localMatch = pmStore.getProperties().find((p) => p.id === id) || pmStore.getProperties()[0];
+    if (localMatch) {
+      const localUnits = pmStore.getUnits().filter((u) => u.property === localMatch.name);
+      const occupiedUnitsCount = localUnits.filter((u) => u.status === 'Occupied').length;
+      setProperty({
+        id: localMatch.id,
+        name: localMatch.name,
+        address: localMatch.address || '',
+        city: '',
+        state: '',
+        zip: '',
+        type: localMatch.type || 'Multi-Family',
+        totalUnits: localMatch.units || localUnits.length || 0,
+        occupiedUnits: occupiedUnitsCount,
+        monthlyRevenue: Number(String(localMatch.monthlyRevenue || localMatch.revenue || '0').replace(/[^0-9.]/g, '')) || 0,
+        image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800',
+        rating: 4.8,
+        yearBuilt: Number(localMatch.yearBuilt || 2022),
+        manager: localMatch.owner || 'Property Manager',
+        amenities: [],
+        description: localMatch.notes || 'Managed property record.',
+        units: localUnits.map((u) => ({
+          id: u.id,
+          unitNumber: u.unitNumber,
+          bedrooms: Number(u.beds || 1),
+          bathrooms: Number(u.baths || 1),
+          sqft: Number(u.sqft || 650),
+          rent: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
+          rentAmount: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
+          status: u.status || 'Vacant',
+          tenantName: u.tenant || undefined,
+          leaseEnd: u.leaseEnd || undefined,
+        })),
+      });
+    }
+
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/v1/properties/${id}`);
+        if (res.ok) {
+          const p = await res.json();
+          const units = Array.isArray(p.units) ? p.units : [];
+          const occupied = units.filter((u: any) => u.status === 'OCCUPIED').length;
+          setProperty({
+            id: p.id,
+            name: p.name,
+            address: p.address || '',
+            city: p.city || '',
+            state: p.state || '',
+            zip: p.zip || '',
+            type: p.type || 'Multi-Family',
+            totalUnits: p.totalUnits || units.length || 0,
+            occupiedUnits: p.occupiedUnits ?? occupied,
+            monthlyRevenue: Number(p.monthlyRevenue || 0),
+            image: p.image || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800',
+            rating: Number(p.rating || 4.8),
+            yearBuilt: p.yearBuilt || 2022,
+            manager: p.manager || 'Property Manager',
+            amenities: Array.isArray(p.amenities) ? p.amenities : [],
+            description: p.description || 'Managed property record.',
+            units: units.map((u: any) => {
+              const r = Number(u.rentAmount || u.rent || 0);
+              const activeLease = Array.isArray(u.leases) ? u.leases[0] : null;
+              return {
+                id: u.id,
+                unitNumber: u.unitNumber || '',
+                bedrooms: Number(u.bedrooms || 1),
+                bathrooms: Number(u.bathrooms || 1),
+                sqft: Number(u.sqft || 650),
+                rent: r,
+                rentAmount: r,
+                status: u.status || 'Vacant',
+                tenantName: activeLease?.tenant?.name || undefined,
+                leaseEnd: activeLease?.endDate ? String(activeLease.endDate).split('T')[0] : undefined,
+              };
+            }),
+          });
+        }
+      } catch {
+        // Keep local pmStore match if offline
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [id]);
+
+  if (loading && !property) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <BrandHeader showBack title="Property Details" subtitle="Loading..." />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color="#1765F5" />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!property) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <BrandHeader showBack title="Property Details" subtitle="Not Found" />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 8 }}>
+            Property details unavailable
+          </Text>
+          <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+            Select a property from the Properties tab to view live details.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const occPct = property.totalUnits > 0
+    ? Math.round((property.occupiedUnits / property.totalUnits) * 100)
+    : 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

@@ -9,7 +9,6 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { MaintenanceCategory, MaintenanceStatus, PriorityLevel } from '@prisma/client';
 import { MaintenanceService } from './maintenance.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';

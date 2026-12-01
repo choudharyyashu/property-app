@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsString, Min } from 'class-validator';
 import { LeaseStatus } from '@prisma/client';
 
 export class CreateLeaseDto {

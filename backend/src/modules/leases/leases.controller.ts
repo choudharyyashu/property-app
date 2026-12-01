@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { createReadStream } from 'fs';
 import type { Response } from 'express';
-import { LeaseStatus } from '@prisma/client';
 import { LeasesService } from './leases.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';

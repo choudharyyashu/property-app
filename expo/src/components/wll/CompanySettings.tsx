@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrandHeader } from './BrandHeader';
+import { apiFetch } from '@/config/api';
 import { SafeAreaView } from 'react-native';
 import {
   View,
@@ -138,6 +139,40 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const [feeAmt, setFeeAmt] = useState('50');
   const [feeType, setFeeType] = useState('Flat Fee ($)');
   const [autoStatus, setAutoStatus] = useState('Active (Auto-Apply)');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/settings');
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.companyName) setCoName(data.companyName);
+          if (data?.gracePeriodDays !== undefined) setGrace(String(data.gracePeriodDays));
+          if (data?.lateFeeAmount !== undefined) setFeeAmt(String(data.lateFeeAmount));
+          if (data?.lateFeeType) {
+            setFeeType(data.lateFeeType === 'FLAT' ? 'Flat Fee ($)' : 'Percentage (%)');
+          }
+        }
+      } catch {
+        // Keep local defaults if offline
+      }
+    })();
+  }, []);
+
+  const persistLateFeePolicy = async () => {
+    try {
+      await apiFetch('/api/v1/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          lateFeeType: feeType.startsWith('Flat') ? 'FLAT' : 'PERCENTAGE',
+          lateFeeAmount: Number(feeAmt) || 0,
+          gracePeriodDays: parseInt(grace, 10) || 5,
+        }),
+      });
+    } catch {
+      // Ignore if offline
+    }
+  };
 
   // ── 4. Users & Roles ──────────────────────────────────────────────────────
   const [users, setUsers] = useState<StaffUser[]>([
@@ -434,7 +469,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
-                  if (editPolicy) Alert.alert('Policy Saved', `Rule: Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days (billingAutomation.service.ts cron active).`);
+                  if (editPolicy) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Rule: Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days.`); }
                   setEditPolicy(!editPolicy);
                 }}
               >
@@ -482,7 +517,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
-                  if (editPolicy) Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`);
+                  if (editPolicy) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`); }
                   setEditPolicy(!editPolicy);
                 }}
               >
@@ -701,7 +736,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
-                  if (editPolicy6) Alert.alert('Policy Saved', `Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days.`);
+                  if (editPolicy6) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days.`); }
                   setEditPolicy6(!editPolicy6);
                 }}
               >
@@ -743,7 +778,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
-                  if (editPolicy6) Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`);
+                  if (editPolicy6) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`); }
                   setEditPolicy6(!editPolicy6);
                 }}
               >

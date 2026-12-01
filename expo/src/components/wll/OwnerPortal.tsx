@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import {
   downloadOwnerFinancialLedgerPdf,
@@ -848,6 +849,28 @@ export function OwnerPortalContent({
     initialMenu || roleStore.getOwnerMenu()
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [ownerSummary, setOwnerSummary] = useState<{
+    grossCollected: number;
+    actualExpenses: number;
+    mgmtFee: number;
+    netPayout: number;
+  } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/billing/owner-summary');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data.grossCollected === 'number') {
+            setOwnerSummary(data);
+          }
+        }
+      } catch {
+        // Fallback to local portfolio summary if offline
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     if (initialMenu) {
@@ -2691,9 +2714,16 @@ export function OwnerPortalContent({
           .reduce((uSum, u) => uSum + u.rent, 0),
       0
     );
-    const monthlyGrossRent = calculatedGrossRent > 0 ? calculatedGrossRent : (propertiesList.length > 0 ? 24500 : 0);
-    const monthlyOperatingExpenses = Math.round(monthlyGrossRent * 0.12);
-    const monthlyNetIncomeCalc = Math.max(0, monthlyGrossRent - monthlyOperatingExpenses);
+    const monthlyGrossRent =
+      ownerSummary !== null ? ownerSummary.grossCollected : calculatedGrossRent;
+    const monthlyOperatingExpenses =
+      ownerSummary !== null
+        ? ownerSummary.actualExpenses + ownerSummary.mgmtFee
+        : Math.round(monthlyGrossRent * 0.12);
+    const monthlyNetIncomeCalc =
+      ownerSummary !== null
+        ? ownerSummary.netPayout
+        : Math.max(0, monthlyGrossRent - monthlyOperatingExpenses);
     const activeMaintenanceOrders = 0;
 
     return (

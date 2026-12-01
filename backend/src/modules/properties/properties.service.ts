@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nest
 import { PrismaService } from '../../database/prisma.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
-import { Property, PropertyType, PropertyStatus, UnitStatus } from '@prisma/client';
+import { PropertyType, PropertyStatus, UnitStatus } from '@prisma/client';
 
 @Injectable()
 export class PropertiesService {
