@@ -99,12 +99,6 @@ export default function ProfileScreen() {
     });
   }, []);
 
-  const handleRoleSwitch = (targetRole: AppUserRole) => {
-    roleStore.setRole(targetRole);
-    setRole(targetRole);
-    setActiveTab('overview');
-  };
-
   const handleSaveProfile = async () => {
     const activeName =
       role === 'owner' ? ownerName : role === 'tenant' ? tenantName : pmName;
@@ -161,32 +155,6 @@ export default function ProfileScreen() {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <StatusBar style="dark" />
-        {/* Role Switcher Pill Bar */}
-        <View style={styles.roleBar}>
-          <Text style={styles.roleBarLabel}>ACTIVE ROLE:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rolePillsRow}>
-            {(['property_manager', 'owner', 'collection', 'tenant'] as AppUserRole[]).map((r) => {
-              const active = role === r;
-              return (
-                <TouchableOpacity
-                  key={r}
-                  style={[styles.roleSwitchPill, active && styles.roleSwitchPillActive]}
-                  onPress={() => handleRoleSwitch(r)}
-                >
-                  <Text style={[styles.roleSwitchText, active && styles.roleSwitchTextActive]}>
-                    {r === 'property_manager'
-                      ? 'Manager'
-                      : r === 'owner'
-                      ? 'Owner'
-                      : r === 'collection'
-                      ? 'Collection'
-                      : 'Tenant'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
         <CollectionProfileModule />
       </SafeAreaView>
     );
@@ -232,33 +200,6 @@ export default function ProfileScreen() {
         >
           <Ionicons name="close" size={22} color="#64748B" />
         </TouchableOpacity>
-      </View>
-
-      {/* Role Switcher Pill Bar (Allows testing role views seamlessly) */}
-      <View style={styles.roleBar}>
-        <Text style={styles.roleBarLabel}>ROLE VIEW:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rolePillsRow}>
-          {(['property_manager', 'owner', 'collection', 'tenant'] as AppUserRole[]).map((r) => {
-            const active = role === r;
-            return (
-              <TouchableOpacity
-                key={r}
-                style={[styles.roleSwitchPill, active && styles.roleSwitchPillActive]}
-                onPress={() => handleRoleSwitch(r)}
-              >
-                <Text style={[styles.roleSwitchText, active && styles.roleSwitchTextActive]}>
-                  {r === 'property_manager'
-                    ? 'Manager'
-                    : r === 'owner'
-                    ? 'Owner'
-                    : r === 'collection'
-                    ? 'Collection'
-                    : 'Tenant'}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
       </View>
 
       {/* Profile Sub-Tabs */}
