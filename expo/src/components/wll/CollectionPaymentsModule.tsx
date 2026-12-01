@@ -23,7 +23,7 @@ import {
   PaymentMethod,
   PaymentStatus,
 } from '@/data/paymentsStore';
-import { RESIDENTS_DIRECTORY } from '@/data/invoicesStore';
+import { invoicesStore, RESIDENTS_DIRECTORY } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
 
@@ -87,6 +87,8 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    void paymentsStore.syncFromBackend();
+    void invoicesStore.syncFromBackend();
     return paymentsStore.subscribe((updated) => {
       setPayments(updated);
       if (selectedPayment) {
@@ -162,7 +164,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
   };
 
   // Save new payment
-  const handleSaveNewPayment = () => {
+  const handleSaveNewPayment = async () => {
     const val = parseFloat(formAmount);
     if (isNaN(val) || val <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount greater than $0.');
@@ -170,7 +172,13 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
     }
 
     const resident = RESIDENTS_DIRECTORY.find((r) => r.id === formTenantId) || RESIDENTS_DIRECTORY[0];
-    const res = paymentsStore.recordPayment({
+    if (!resident) {
+      Alert.alert('Select Resident', 'No resident found. Please add a tenant/lease first.');
+      return;
+    }
+
+    const res = await paymentsStore.recordPaymentRemote({
+      tenantId: resident.id,
       tenantName: resident.name,
       property: resident.propertyName,
       unit: resident.unit,

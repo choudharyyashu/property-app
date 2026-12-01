@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -83,33 +83,65 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
   // Lists State
   const [paymentsList, setPaymentsList] = useState<RecordedPaymentItem[]>([]);
-  const [invoicesList] = useRentInvoices();
+  const [backendInvoices, setBackendInvoices] = useState<CreatedInvoiceItem[] | null>(null);
+  const [backendLedger, setBackendLedger] = useState<LedgerEntryItem[] | null>(null);
+  const leasesMapRef = useRef<Record<string, { leaseId: string; tenantId: string; unitLocation: string }>>({});
+  const [storeInvoicesList] = useRentInvoices();
+  const invoicesList = backendInvoices !== null ? backendInvoices : storeInvoicesList;
   const setInvoicesList = (
     updater: CreatedInvoiceItem[] | ((prev: CreatedInvoiceItem[]) => CreatedInvoiceItem[])
   ) => {
     if (typeof updater === 'function') {
-      const updated = updater(pmStore.getInvoices());
-      if (Array.isArray(updated) && updated[0]) {
+      const updated = updater(invoicesList);
+      if (backendInvoices !== null) {
+        setBackendInvoices(updated);
+      } else if (Array.isArray(updated) && updated[0]) {
         pmStore.createInvoice(updated[0]);
       }
     }
   };
-  const [ledgerList] = useRentLedger();
+  const [storeLedgerList] = useRentLedger();
+  const ledgerList = backendLedger !== null ? backendLedger : storeLedgerList;
   const setLedgerList = (
     updater: LedgerEntryItem[] | ((prev: LedgerEntryItem[]) => LedgerEntryItem[])
   ) => {
-    // pmStore handles double-entry ledger automatically
+    if (typeof updater === 'function' && backendLedger !== null) {
+      setBackendLedger(updater(backendLedger));
+    }
   };
   const residentOptions = useResidentOptions();
   const [lateFeeInvoicesCount, setLateFeeInvoicesCount] = useState<number>(0);
 
-  // Hydrate payments from backend API when authenticated
+  // Hydrate payments, invoices, leases & audit ledger from backend API when authenticated
   useEffect(() => {
     (async () => {
       try {
-        const res = await apiFetch('/api/v1/payments');
-        if (res.ok) {
-          const data = await res.json();
+        const [payRes, invRes, leaseRes, ledgerRes] = await Promise.all([
+          apiFetch('/api/v1/payments'),
+          apiFetch('/api/v1/invoices'),
+          apiFetch('/api/v1/leases'),
+          apiFetch('/api/v1/billing/audit-ledger'),
+        ]);
+
+        if (leaseRes.ok) {
+          const leasesData = await leaseRes.json();
+          if (Array.isArray(leasesData)) {
+            const map: Record<string, { leaseId: string; tenantId: string; unitLocation: string }> = {};
+            leasesData.forEach((l: any) => {
+              if (l.tenantName) {
+                map[l.tenantName.toLowerCase()] = {
+                  leaseId: l.id,
+                  tenantId: l.tenantId,
+                  unitLocation: `${l.propertyName || 'Property'} • ${l.unitNumber || 'Unit'}`,
+                };
+              }
+            });
+            leasesMapRef.current = map;
+          }
+        }
+
+        if (payRes.ok) {
+          const data = await payRes.json();
           if (Array.isArray(data) && data.length > 0) {
             setPaymentsList(
               data.map((p: any, idx: number) => ({
@@ -130,6 +162,56 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 status: p.status === 'PENDING' ? 'Processing' : 'Cleared',
                 fifoSummary: 'Backend payment record',
                 whatsappMsg: `"Hello ${p.tenantName || 'Resident'}, your payment of $${Number(p.amount || 0).toLocaleString()} has been confirmed. Thank you!"`,
+              })),
+            );
+          }
+        }
+
+        if (invRes.ok) {
+          const invData = await invRes.json();
+          if (Array.isArray(invData)) {
+            setBackendInvoices(
+              invData.map((inv: any, idx: number) => ({
+                id: inv.id,
+                invoiceNo: inv.invoiceNo || `INV-${1000 + idx}`,
+                tenant: inv.tenantName || 'Resident',
+                unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
+                dueDate: inv.dueDate || '',
+                sortOrder: idx,
+                lineItemsCount: 1,
+                lineItemsSummary: 'Rent / Charges',
+                totalAmount: Number(inv.amount || 0),
+                paidAmount: Number(inv.paidAmount || 0),
+                balanceAmount: Number(inv.balanceDue ?? inv.amount ?? 0),
+                notes: '',
+                agingBucket: '0-30 Days',
+                status:
+                  inv.status === 'PAID'
+                    ? 'Paid'
+                    : inv.status === 'PARTIALLY_PAID'
+                      ? 'Partially Paid'
+                      : inv.status === 'OVERDUE'
+                        ? 'Overdue'
+                        : 'Sent',
+              })),
+            );
+          }
+        }
+
+        if (ledgerRes.ok) {
+          const ledData = await ledgerRes.json();
+          if (Array.isArray(ledData)) {
+            setBackendLedger(
+              ledData.map((entry: any) => ({
+                id: entry.id,
+                date: entry.date || '',
+                resident: entry.tenantName || 'Resident',
+                unit: `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`,
+                description: entry.description || entry.referenceNo || 'Ledger Entry',
+                entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
+                charge: entry.type === 'DEBIT' ? Number(entry.amount || 0) : 0,
+                payment: entry.type === 'CREDIT' ? Number(entry.amount || 0) : 0,
+                balance: Number(entry.balance ?? 0),
               })),
             );
           }
@@ -583,6 +665,29 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     setPaymentsList((prev) => [newPayment, ...prev]);
     setLedgerList((prev) => [newLedgerRow, ...prev]);
     setActiveReceiptModal(newPayment);
+
+    const matchedLease = leasesMapRef.current[params.tenantName.toLowerCase()];
+    if (matchedLease?.tenantId) {
+      const ch = params.channel.toLowerCase();
+      const backendMethod = ch.includes('card')
+        ? 'CREDIT_CARD'
+        : ch.includes('cash')
+          ? 'CASH'
+          : ch.includes('check')
+            ? 'CHECK'
+            : ch.includes('wire')
+              ? 'WIRE_TRANSFER'
+              : 'ACH_BANK_TRANSFER';
+      apiFetch('/api/v1/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId: matchedLease.tenantId,
+          amount: params.paymentAmount,
+          method: backendMethod,
+          referenceNo: cleanRef,
+        }),
+      }).catch(() => {});
+    }
     return true;
   };
 
@@ -763,6 +868,27 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     pmStore.createInvoice(newInvoice);
     setInvoicesList((prev) => [newInvoice, ...prev]);
     setLedgerList((prev) => [newLedgerRow, ...prev]);
+
+    const matchedLease = leasesMapRef.current[chosenTenant.toLowerCase()];
+    if (matchedLease?.leaseId) {
+      let isoDate = new Date().toISOString().split('T')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(newInvoice.dueDate)) {
+        isoDate = newInvoice.dueDate;
+      } else if (/^\d{2}-\d{2}-\d{4}$/.test(newInvoice.dueDate)) {
+        const [dd, mm, yyyy] = newInvoice.dueDate.split('-');
+        isoDate = `${yyyy}-${mm}-${dd}`;
+      }
+      apiFetch('/api/v1/invoices', {
+        method: 'POST',
+        body: JSON.stringify({
+          leaseId: matchedLease.leaseId,
+          invoiceNo: newInvoice.invoiceNo,
+          amount: total,
+          dueDate: isoDate,
+        }),
+      }).catch(() => {});
+    }
+
     resetCreateInvoiceForm();
     setActiveFormView('none');
     setActiveSubMenu('Invoices');

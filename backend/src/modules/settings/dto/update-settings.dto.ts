@@ -1,6 +1,10 @@
-import { IsIn, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class UpdateSettingsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  companyName?: string;
   @IsOptional()
   @IsIn(['PERCENTAGE', 'FIXED'])
   lateFeeType?: 'PERCENTAGE' | 'FIXED';
