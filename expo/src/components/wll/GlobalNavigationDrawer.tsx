@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { drawerStore, useGlobalDrawer, useActiveDrawerMenu } from '@/store/drawerStore';
 import { roleStore, useAppRole } from '@/store/roleStore';
+import { usePermissions, RbacModule } from '@/store/permissionsStore';
 
 interface SubMenuItemConfig {
   id: string;
@@ -38,6 +39,29 @@ export function GlobalNavigationDrawer() {
   const [activeMenu, setActiveMenu] = useActiveDrawerMenu();
   const [role] = useAppRole();
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const { hasPermission } = usePermissions();
+
+  const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
+    Overview: 'Dashboard',
+    'AI Assistant': 'AI Assistant',
+    Properties: 'Properties',
+    Tenants: 'Tenants',
+    Owners: 'Owners (Owner Payouts)',
+    Leasing: 'Leasing',
+    Maintenance: 'Maintenance',
+    Accounting: 'Accounting (Vendor Bills & Ledgers)',
+    'Rent & Payments': 'Rent & Payments (Tenant Payments)',
+    Communications: 'Communication',
+    Documents: 'Documents',
+    Reports: 'Reports',
+    Notifications: 'Notifications',
+  };
+
+  const canViewDrawerItem = (id: string) => {
+    const mod = DRAWER_TO_RBAC_MODULE[id];
+    if (!mod) return true;
+    return hasPermission(role, mod, 'VIEW');
+  };
 
   const toggleSubmenu = (id: string) => {
     setExpandedMenu((prev) => (prev === id ? null : id));
@@ -523,7 +547,7 @@ export function GlobalNavigationDrawer() {
             contentContainerStyle={styles.menuScrollContent}
           >
             {/* Main Features */}
-            {menuItems.map((item) => {
+            {menuItems.filter((item) => canViewDrawerItem(item.id)).map((item) => {
               const hasSubmenu = Boolean(item.subItems && item.subItems.length > 0);
               const isExpanded = expandedMenu === item.id;
               const isSelected = activeMenu === item.id || (hasSubmenu && item.subItems?.some((s) => s.id === activeMenu));
@@ -614,7 +638,7 @@ export function GlobalNavigationDrawer() {
             <View style={styles.divider} />
 
             {/* Bottom Utilities */}
-            {bottomMenuItems.map((item) => {
+            {bottomMenuItems.filter((item) => canViewDrawerItem(item.id)).map((item) => {
               const isSelected = activeMenu === item.id;
               return (
                 <TouchableOpacity

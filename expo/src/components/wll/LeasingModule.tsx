@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { pmStore } from '@/store/pmStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 export const LEASING_TABS = [
   'Leads',
@@ -146,6 +147,7 @@ const KANBAN_STAGES = [
 ] as const;
 
 export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }) {
+  useCurrency();
   const [tab, setTab] = useState<LeasingTab>(initialTab || 'Leads');
 
   useEffect(() => {
@@ -983,7 +985,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           <Text style={s.leadAddress}>{item.property}</Text>
 
                           <View style={s.leadMetaRow}>
-                            <Text style={s.leadPrice}>${item.monthlyRent.toLocaleString()}/mo</Text>
+                            <Text style={s.leadPrice}>{formatCurrency(item.monthlyRent)}/mo</Text>
                             <View style={s.leadDateRow}>
                               <Ionicons name="calendar-outline" size={12} color="#94A3B8" />
                               <Text style={s.leadDateText}>{item.targetDate}</Text>
@@ -1454,7 +1456,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     <Text style={[s.td, { width: 110 }]}>{l.startDate}</Text>
                     <Text style={[s.td, { width: 110 }]}>{l.endDate}</Text>
                     <Text style={[s.td, { width: 120, color: '#059669', fontWeight: '800' }]}>
-                      ${l.monthlyRent.toLocaleString()}
+                      {formatCurrency(l.monthlyRent)}
                     </Text>
                     <View style={{ width: 130 }}>
                       <View
@@ -1607,9 +1609,9 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     <Text style={[s.bold, { width: 140, color: '#3B82F6' }]}>{r.resident}</Text>
                     <Text style={[s.td, { width: 160, color: '#1E293B' }]}>{r.propertyLocation}</Text>
                     <Text style={[s.td, { width: 100 }]}>{r.unit}</Text>
-                    <Text style={[s.td, { width: 110 }]}>${r.currentRent.toLocaleString()}</Text>
+                    <Text style={[s.td, { width: 110 }]}>{formatCurrency(r.currentRent)}</Text>
                     <Text style={[s.td, { width: 120, color: '#10B981', fontWeight: '800' }]}>
-                      ${r.proposedRent.toLocaleString()}
+                      {formatCurrency(r.proposedRent)}
                     </Text>
                     <Text style={[s.td, { width: 120 }]}>{r.termDuration}</Text>
                     <Text style={[s.td, { width: 130 }]}>{r.leaseExpiration}</Text>
@@ -1856,10 +1858,10 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         <Text style={[s.td, { width: 140, color: '#1E293B' }]}>{mo.property}</Text>
                         <Text style={[s.td, { width: 90 }]}>{mo.unit}</Text>
                         <Text style={[s.td, { width: 110 }]}>{mo.scheduledDate}</Text>
-                        <Text style={[s.td, { width: 140 }]}>${mo.originalDeposit.toLocaleString()}</Text>
+                        <Text style={[s.td, { width: 140 }]}>{formatCurrency(mo.originalDeposit)}</Text>
                         <Text style={[s.td, { width: 120, color: '#F87171' }]}>-${mo.damageDeductions}</Text>
                         <Text style={[s.td, { width: 140, color: '#10B981', fontWeight: '800' }]}>
-                          ${finalRefund.toLocaleString()}
+                          {formatCurrency(finalRefund)}
                         </Text>
                         <View style={{ width: 140 }}>
                           <View style={[s.statusPill, s.statusApproved]}>
@@ -2175,7 +2177,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={s.helpText}>Monthly Budget:</Text>
-                    <Text style={[s.bold, { color: '#10B981' }]}>${selectedLead.monthlyRent.toLocaleString()}/mo</Text>
+                    <Text style={[s.bold, { color: '#10B981' }]}>{formatCurrency(selectedLead.monthlyRent)}/mo</Text>
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={s.helpText}>Target Move-In:</Text>

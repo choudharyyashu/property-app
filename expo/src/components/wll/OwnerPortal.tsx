@@ -19,6 +19,7 @@ import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import {
   downloadOwnerFinancialLedgerPdf,
   downloadOwnerStatementPdf,
@@ -724,6 +725,7 @@ export function OwnerPortalContent({
   ownerNames?: string[];
   initialMenu?: OwnerPortalMenu;
 }) {
+  useCurrency();
   const { width: windowWidth } = useWindowDimensions();
   const isTabletOrDesktop = windowWidth >= 768;
 
@@ -2103,7 +2105,7 @@ export function OwnerPortalContent({
                           <Text style={styles.unitFieldLabel}>
                             {language === 'ES' ? 'RENTA MENSUAL' : 'MONTHLY RENT'}
                           </Text>
-                          <Text style={styles.unitRentVal}>${u.rent.toLocaleString()}/mo</Text>
+                          <Text style={styles.unitRentVal}>{formatCurrency(u.rent)}/mo</Text>
                         </View>
                       </View>
 
@@ -3000,7 +3002,7 @@ export function OwnerPortalContent({
                 <View style={styles.auditMetricBox}>
                   <Text style={styles.auditMetricLabel}>REVENUE</Text>
                   <Text style={styles.auditMetricValueGreen}>
-                    ${selectedChartBar.inc.toLocaleString()}
+                    {formatCurrency(selectedChartBar.inc)}
                   </Text>
                   <Text style={styles.auditMetricSub}>100% Collected</Text>
                 </View>
@@ -3165,7 +3167,7 @@ export function OwnerPortalContent({
           <View style={styles.portfolioSummaryDivider} />
           <View style={styles.portfolioSummaryCol}>
             <Text style={styles.portfolioSummaryLabel}>{language === 'ES' ? 'RENTA EST.' : 'EST. RENT'}</Text>
-            <Text style={[styles.portfolioSummaryVal, { color: '#1765F5' }]}>${portfolioRent.toLocaleString()}</Text>
+            <Text style={[styles.portfolioSummaryVal, { color: '#1765F5' }]}>{formatCurrency(portfolioRent)}</Text>
             <Text style={styles.portfolioSummarySub}>{language === 'ES' ? 'Por Mes' : 'Per Month'}</Text>
           </View>
         </View>
@@ -4043,7 +4045,7 @@ export function OwnerPortalContent({
 
     // Format currency without unwanted decimals matching screenshot ($0, $200, $20, $180)
     const fmtCurrency = (val: number) => {
-      return `$${val.toLocaleString()}`;
+      return `${formatCurrency(val)}`;
     };
 
     return (
@@ -4869,7 +4871,7 @@ export function OwnerPortalContent({
         <View style={styles.distKpiRow}>
           <View style={[styles.distKpiCard, !isDarkMode && styles.lightCardShadow]}>
             <Text style={styles.distKpiLabel}>TOTAL PAID OUT</Text>
-            <Text style={styles.distKpiValGreen}>${totalPaidAmount.toLocaleString()}</Text>
+            <Text style={styles.distKpiValGreen}>{formatCurrency(totalPaidAmount)}</Text>
             <Text style={styles.distKpiSub}>Net Profit Transferred</Text>
           </View>
 
@@ -4881,7 +4883,7 @@ export function OwnerPortalContent({
 
           <View style={[styles.distKpiCard, !isDarkMode && styles.lightCardShadow]}>
             <Text style={styles.distKpiLabel}>PENDING CLEARANCE</Text>
-            <Text style={styles.distKpiValAmber}>${pendingAmount.toLocaleString()}</Text>
+            <Text style={styles.distKpiValAmber}>{formatCurrency(pendingAmount)}</Text>
             <Text style={styles.distKpiSub}>In-Transit to Bank</Text>
           </View>
         </View>
@@ -5062,7 +5064,7 @@ export function OwnerPortalContent({
                     onPress={() => {
                       Alert.alert(
                         'ACH Payout Voucher 🖨️',
-                        `Official Remittance Slip #${d.distNo}\nAmount: $${d.amount.toLocaleString()}\nMethod: ${d.method}\nDestination: ${d.bank}\nFederal Trace ID: ${d.traceId || 'ACH-TRC-9918230'}\nReady for print and tax filing.`
+                        `Official Remittance Slip #${d.distNo}\nAmount: ${formatCurrency(d.amount)}\nMethod: ${d.method}\nDestination: ${d.bank}\nFederal Trace ID: ${d.traceId || 'ACH-TRC-9918230'}\nReady for print and tax filing.`
                       );
                     }}
                     activeOpacity={0.8}

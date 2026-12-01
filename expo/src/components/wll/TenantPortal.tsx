@@ -22,6 +22,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { FontFamilies } from '@/constants/theme';
 import { i18nStore, t as i18nT, TranslationKey, TenantLangCode } from '@/utils/i18n';
 import { useTenants, useRentInvoices, useRentLedger, useUnits } from '@/store/pmStore';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import {
   downloadLeaseAgreementPdf,
   downloadPaymentReceiptPdf,
@@ -571,6 +572,7 @@ export function TenantPortalContent({
 }: {
   initialMenu?: TenantPortalMenu;
 }) {
+  useCurrency();
   const { width: windowWidth } = useWindowDimensions();
   const isTabletOrDesktop = windowWidth >= 768;
 
@@ -870,7 +872,7 @@ export function TenantPortalContent({
       unit: activeTenant ? `Unit ${activeTenant.unitNumber}` : 'Unit 1',
       monthlyRent: currentRentAmount,
       securityDeposit: activeTenant?.securityDeposit
-        ? `$${activeTenant.securityDeposit.toLocaleString()}`
+        ? `${formatCurrency(activeTenant.securityDeposit)}`
         : currentRentAmount,
       leaseStart: activeTenant?.leaseStart || 'November 1, 2026',
       leaseEnd: activeTenant?.leaseEnd || 'October 31, 2027',
@@ -909,13 +911,13 @@ export function TenantPortalContent({
 
       const bal = activeTenant.balanceDue || 0;
       const rent = activeTenant.monthlyRent || 1500;
-      setCurrentRentAmount(`$${rent.toLocaleString()}`);
-      setOutstandingBalance(`$${bal.toLocaleString()}`);
+      setCurrentRentAmount(`${formatCurrency(rent)}`);
+      setOutstandingBalance(`${formatCurrency(bal)}`);
       setIsRentPaid(bal <= 0);
       setPayAmountInput(String(bal > 0 ? bal : rent));
       setDueDateText(
         bal > 0
-          ? `Outstanding Balance: $${bal.toLocaleString()}`
+          ? `Outstanding Balance: ${formatCurrency(bal)}`
           : `Due on Day ${activeTenant.rentDueDay || 1} of month`
       );
 
@@ -4277,7 +4279,7 @@ export function TenantPortalContent({
             </View>
             <Text style={styles.leaseMetricLabel}>Security Deposit</Text>
             <Text style={styles.leaseMetricValue}>
-              {activeTenant?.securityDeposit ? `$${activeTenant.securityDeposit.toLocaleString()}` : currentRentAmount}
+              {activeTenant?.securityDeposit ? `${formatCurrency(activeTenant.securityDeposit)}` : currentRentAmount}
             </Text>
           </View>
 

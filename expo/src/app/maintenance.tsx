@@ -20,6 +20,7 @@ import { apiFetch } from '@/config/api';
 import { useActiveDrawerMenu, drawerStore } from '@/store/drawerStore';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { StatusBar } from 'expo-status-bar';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 // ============================================================================
 // TYPES & DEFINITIONS
@@ -854,7 +855,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           >
             <Text style={s.metricCardLabel}>TOTAL MAINTENANCE COST</Text>
             <Text style={[s.metricCardValue, { color: '#DC2626' }]}>
-              ${totalMaintenanceCost.toLocaleString()}
+              {formatCurrency(totalMaintenanceCost)}
             </Text>
             <Text style={s.metricCardSubText}>Work orders and materials</Text>
           </TouchableOpacity>
@@ -2121,6 +2122,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 }
 
 export default function MaintenanceScreen() {
+  useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
 

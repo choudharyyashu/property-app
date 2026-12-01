@@ -25,6 +25,7 @@ import {
 } from '@/data/ledgerStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface RentLedgerModuleProps {
   onNavigateTab?: (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => void;
@@ -32,6 +33,7 @@ interface RentLedgerModuleProps {
 }
 
 export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModuleProps) {
+  useCurrency();
   const router = useRouter();
   const [language] = useAppLanguage();
   const isES = language === 'ES';
@@ -231,9 +233,9 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
           <td><strong>${entry.tenantName}</strong><br><small style="color:#64748B;">${entry.property} (${entry.unit})</small></td>
           <td><span class="badge ${entry.type === 'Payment' ? 'badge-pay' : entry.type === 'Late Fee' ? 'badge-fee' : 'badge-rent'}">${entry.type}</span></td>
           <td>${entry.description}</td>
-          <td class="text-right ${entry.debit > 0 ? 'text-danger font-bold' : ''}">${entry.debit > 0 ? `$${entry.debit.toLocaleString()}` : '-'}</td>
-          <td class="text-right ${entry.credit > 0 ? 'text-success font-bold' : ''}">${entry.credit > 0 ? `$${entry.credit.toLocaleString()}` : '-'}</td>
-          <td class="text-right ${entry.runningBalance === 0 ? 'text-success font-bold' : 'text-danger font-bold'}">$${entry.runningBalance.toLocaleString()}</td>
+          <td class="text-right ${entry.debit > 0 ? 'text-danger font-bold' : ''}">${entry.debit > 0 ? `${formatCurrency(entry.debit)}` : '-'}</td>
+          <td class="text-right ${entry.credit > 0 ? 'text-success font-bold' : ''}">${entry.credit > 0 ? `${formatCurrency(entry.credit)}` : '-'}</td>
+          <td class="text-right ${entry.runningBalance === 0 ? 'text-success font-bold' : 'text-danger font-bold'}">${formatCurrency(entry.runningBalance)}</td>
         </tr>
       `
         )
@@ -283,19 +285,19 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
           <div class="kpis">
             <div class="kpi-card">
               <div class="kpi-label">Total Invoiced</div>
-              <div class="kpi-val">$${summary.totalInvoiced.toLocaleString()}</div>
+              <div class="kpi-val">${formatCurrency(summary.totalInvoiced)}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Total Paid</div>
-              <div class="kpi-val text-success">$${summary.totalPaid.toLocaleString()}</div>
+              <div class="kpi-val text-success">${formatCurrency(summary.totalPaid)}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Outstanding</div>
-              <div class="kpi-val text-danger">$${summary.outstanding.toLocaleString()}</div>
+              <div class="kpi-val text-danger">${formatCurrency(summary.outstanding)}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Late Fees</div>
-              <div class="kpi-val">$${summary.lateFees.toLocaleString()}</div>
+              <div class="kpi-val">${formatCurrency(summary.lateFees)}</div>
             </div>
           </div>
 
@@ -353,9 +355,9 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
         <tr>
           <td>${e.date}</td>
           <td><strong>${e.title}</strong><br><small style="color:#64748B;">${e.description}</small></td>
-          <td class="text-right ${e.debit > 0 ? 'text-danger font-bold' : ''}">${e.debit > 0 ? `$${e.debit.toLocaleString()}` : '-'}</td>
-          <td class="text-right ${e.credit > 0 ? 'text-success font-bold' : ''}">${e.credit > 0 ? `$${e.credit.toLocaleString()}` : '-'}</td>
-          <td class="text-right font-bold">$${e.runningBalance.toLocaleString()}</td>
+          <td class="text-right ${e.debit > 0 ? 'text-danger font-bold' : ''}">${e.debit > 0 ? `${formatCurrency(e.debit)}` : '-'}</td>
+          <td class="text-right ${e.credit > 0 ? 'text-success font-bold' : ''}">${e.credit > 0 ? `${formatCurrency(e.credit)}` : '-'}</td>
+          <td class="text-right font-bold">${formatCurrency(e.runningBalance)}</td>
         </tr>
       `
         )
@@ -413,15 +415,15 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
           <div class="kpis">
             <div class="kpi">
               <div class="kpi-lbl">Total Charges</div>
-              <div class="kpi-val">$${statementData.totalCharged.toLocaleString()}</div>
+              <div class="kpi-val">${formatCurrency(statementData.totalCharged)}</div>
             </div>
             <div class="kpi">
               <div class="kpi-lbl">Total Paid</div>
-              <div class="kpi-val text-success">$${statementData.totalPaid.toLocaleString()}</div>
+              <div class="kpi-val text-success">${formatCurrency(statementData.totalPaid)}</div>
             </div>
             <div class="kpi">
               <div class="kpi-lbl">Current Balance Due</div>
-              <div class="kpi-val ${statementData.balanceDue > 0 ? 'text-danger' : 'text-success'}">$${statementData.balanceDue.toLocaleString()}</div>
+              <div class="kpi-val ${statementData.balanceDue > 0 ? 'text-danger' : 'text-success'}">${formatCurrency(statementData.balanceDue)}</div>
             </div>
           </div>
 
@@ -616,7 +618,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
               <Ionicons name="document-text" size={18} color="#0284C7" />
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Total Facturado' : 'Total Invoiced'}</Text>
-            <Text style={styles.kpiAmount}>${summary.totalInvoiced.toLocaleString()}</Text>
+            <Text style={styles.kpiAmount}>{formatCurrency(summary.totalInvoiced)}</Text>
           </View>
 
           {/* Card 2: Total Paid ($6,750) */}
@@ -626,7 +628,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Total Pagado' : 'Total Paid'}</Text>
             <Text style={[styles.kpiAmount, { color: '#16A34A' }]}>
-              ${summary.totalPaid.toLocaleString()}
+              {formatCurrency(summary.totalPaid)}
             </Text>
           </View>
 
@@ -637,7 +639,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Pendiente' : 'Outstanding'}</Text>
             <Text style={[styles.kpiAmount, { color: '#EF4444' }]}>
-              ${summary.outstanding.toLocaleString()}
+              {formatCurrency(summary.outstanding)}
             </Text>
           </View>
 
@@ -647,7 +649,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
               <Ionicons name="pricetag" size={16} color="#7C3AED" />
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Cargos Mora' : 'Late Fees'}</Text>
-            <Text style={styles.kpiAmount}>${summary.lateFees.toLocaleString()}</Text>
+            <Text style={styles.kpiAmount}>{formatCurrency(summary.lateFees)}</Text>
           </View>
         </View>
 
@@ -900,7 +902,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                           item.debit > 0 ? styles.amountValDebit : styles.amountValDash,
                         ]}
                       >
-                        {item.debit > 0 ? `$${item.debit.toLocaleString()}` : '-'}
+                        {item.debit > 0 ? `${formatCurrency(item.debit)}` : '-'}
                       </Text>
 
                       <Text
@@ -909,7 +911,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                           item.credit > 0 ? styles.amountValCredit : styles.amountValDash,
                         ]}
                       >
-                        {item.credit > 0 ? `$${item.credit.toLocaleString()}` : '-'}
+                        {item.credit > 0 ? `${formatCurrency(item.credit)}` : '-'}
                       </Text>
                     </View>
 
@@ -928,7 +930,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                             : styles.balancePillTextDue,
                         ]}
                       >
-                        Balance: ${item.runningBalance.toLocaleString()}
+                        Balance: {formatCurrency(item.runningBalance)}
                       </Text>
                     </View>
                   </View>
@@ -1075,12 +1077,12 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                 <View style={styles.statementKpiRow}>
                   <View style={styles.statementKpiBox}>
                     <Text style={styles.statementKpiLabel}>Total Charged</Text>
-                    <Text style={styles.statementKpiVal}>${statementData.totalCharged.toLocaleString()}</Text>
+                    <Text style={styles.statementKpiVal}>{formatCurrency(statementData.totalCharged)}</Text>
                   </View>
                   <View style={styles.statementKpiBox}>
                     <Text style={styles.statementKpiLabel}>Total Paid</Text>
                     <Text style={[styles.statementKpiVal, { color: '#16A34A' }]}>
-                      ${statementData.totalPaid.toLocaleString()}
+                      {formatCurrency(statementData.totalPaid)}
                     </Text>
                   </View>
                   <View style={styles.statementKpiBox}>
@@ -1091,7 +1093,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                         { color: statementData.balanceDue > 0 ? '#EF4444' : '#16A34A' },
                       ]}
                     >
-                      ${statementData.balanceDue.toLocaleString()}
+                      {formatCurrency(statementData.balanceDue)}
                     </Text>
                   </View>
                 </View>
@@ -1112,10 +1114,10 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
                           item.credit > 0 ? { color: '#16A34A' } : { color: '#EF4444' },
                         ]}
                       >
-                        {item.credit > 0 ? `+$${item.credit.toLocaleString()}` : `-$${item.debit.toLocaleString()}`}
+                        {item.credit > 0 ? `+${formatCurrency(item.credit)}` : `-${formatCurrency(item.debit)}`}
                       </Text>
                       <Text style={styles.statementRunningBal}>
-                        Bal: ${item.runningBalance.toLocaleString()}
+                        Bal: {formatCurrency(item.runningBalance)}
                       </Text>
                     </View>
                   </View>

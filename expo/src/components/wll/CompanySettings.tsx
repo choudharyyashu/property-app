@@ -3,6 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BrandHeader } from './BrandHeader';
 import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
+import {
+  usePermissions,
+  RBAC_ROLES,
+  RBAC_MODULES as MODULES,
+  RBAC_ACTIONS as ACTIONS,
+} from '@/store/permissionsStore';
 import { SafeAreaView } from 'react-native';
 
 const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
@@ -26,8 +32,6 @@ export const SETTINGS_TABS = [
   'Roles & Permissions',
   'Payment Settings',
   'Subscription & Billing',
-  'Integrations Marketplace',
-  'Connected Apps (QuickBooks)',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -39,30 +43,6 @@ const STAFF_ROLES = [
   'Inspection Agent',
   'Staff',
 ];
-const RBAC_ROLES = [
-  'Super Admin',
-  'Property Manager',
-  'Collection Manager',
-  'Maintenance Staff',
-  'Owner',
-  'Tenant',
-];
-const MODULES = [
-  'Dashboard',
-  'Properties',
-  'Leasing',
-  'Tenants',
-  'Documents',
-  'Owners (Owner Payouts)',
-  'Rent & Payments (Tenant Payments)',
-  'Accounting (Vendor Bills & Ledgers)',
-  'Maintenance',
-  'Reports',
-  'Communication',
-  'Notifications',
-  'AI Assistant',
-];
-const ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'APPROVE', 'EXPORT'];
 const TIMEZONES = [
   'EST (Eastern Standard Time)',
   'PST (Pacific Standard Time)',
@@ -163,7 +143,10 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       }
 
       try {
-        const res = await apiFetch('/api/v1/settings');
+        const [res, usersRes] = await Promise.all([
+          apiFetch('/api/v1/settings'),
+          apiFetch('/api/v1/users'),
+        ]);
         if (res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
@@ -171,6 +154,12 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           if (data?.lateFeeAmount !== undefined) setFeeAmt(String(data.lateFeeAmount));
           if (data?.lateFeeType) {
             setFeeType(data.lateFeeType === 'FLAT' ? 'Flat Fee ($)' : 'Percentage (%)');
+          }
+        }
+        if (usersRes.ok) {
+          const usersData = await usersRes.json();
+          if (Array.isArray(usersData)) {
+            setUsers(usersData);
           }
         }
       } catch {
@@ -230,10 +219,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   };
 
   // ── 4. Users & Roles ──────────────────────────────────────────────────────
-  const [users, setUsers] = useState<StaffUser[]>([
-    { id: 'u1', name: 'divine', email: 'divine@gmail.com', phone: '+1-555-0100', role: 'Property Manager', status: 'Active' },
-    { id: 'u2', name: 'john_maintenance', email: 'john@divine.com', phone: '+1-555-0101', role: 'Maintenance Staff', status: 'Active' },
-  ]);
+  const [users, setUsers] = useState<StaffUser[]>([]);
   const [uSearch, setUSearch] = useState('');
   const [uRoleFilter, setURoleFilter] = useState('All Roles');
   const [showAddUser, setShowAddUser] = useState(false);
@@ -247,19 +233,15 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 
   // ── 5. Roles & Permissions ────────────────────────────────────────────────
   const [selRbacRole, setSelRbacRole] = useState('Property Manager');
-  const [matrix, setMatrix] = useState<Record<string, Record<string, Record<string, boolean>>>>(
-    Object.fromEntries(
-      RBAC_ROLES.map((r) => [
-        r,
-        Object.fromEntries(
-          MODULES.map((m) => [
-            m,
-            Object.fromEntries(ACTIONS.map((a) => [a, r === 'Super Admin' || a === 'VIEW'])),
-          ])
-        ),
-      ])
-    )
-  );
+  const { matrix: storedMatrix, setMatrix: saveStoredMatrix } = usePermissions();
+  const [draftMatrix, setDraftMatrix] = useState(storedMatrix);
+
+  useEffect(() => {
+    setDraftMatrix(storedMatrix);
+  }, [storedMatrix]);
+
+  const matrix = draftMatrix;
+  const setMatrix = setDraftMatrix;
 
   // ── 6. Payment Settings ───────────────────────────────────────────────────
   const [editPolicy6, setEditPolicy6] = useState(false);
@@ -636,15 +618,37 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               </View>
               <TouchableOpacity
                 style={s.btn}
-                onPress={() => {
-                  const name = pName.trim() || 'New Staff';
-                  setUsers((prev) => [
-                    ...prev,
-                    { id: `u${Date.now()}`, name, email: pEmail.trim() || 'staff@company.com', phone: pPhone.trim(), role: pRole, status: 'Active' },
-                  ]);
-                  setPName(''); setPEmail(''); setPPhone('');
-                  setShowAddUser(false);
-                  Alert.alert('User Provisioned', `${name} added as ${pRole}. Login credentials activated (POST /superadmin/company-users).`);
+                onPress={async () => {
+                  const name = pName.trim();
+                  const email = pEmail.trim().toLowerCase();
+                  if (!name || !email) {
+                    Alert.alert('Required Fields', 'Please enter full name and email address.');
+                    return;
+                  }
+                  try {
+                    const res = await apiFetch('/api/v1/users', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        fullName: name,
+                        email,
+                        phone: pPhone.trim() || undefined,
+                        role: pRole,
+                        password: pPass.trim() || undefined,
+                      }),
+                    });
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}));
+                      Alert.alert('Create Failed', err?.message || 'Could not create user.');
+                      return;
+                    }
+                    const created: StaffUser = await res.json();
+                    setUsers((prev) => [created, ...prev]);
+                    setPName(''); setPEmail(''); setPPhone('');
+                    setShowAddUser(false);
+                    Alert.alert('User Provisioned', `${created.name} added as ${created.role}.`);
+                  } catch {
+                    Alert.alert('Network Error', 'Could not reach server to create user.');
+                  }
                 }}
               >
                 <Ionicons name="checkmark-circle-outline" size={14} color="#FFFFFF" />
@@ -675,7 +679,30 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 <Text style={[s.td, { flex: 1, color: u.status === 'Active' ? '#10B981' : u.status === 'Suspended' ? '#F59E0B' : '#EF4444', fontWeight: '800' }]}>
                   {u.status}
                 </Text>
-                <Text style={[s.link, { flex: 1 }]}>Audit ›</Text>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Text style={s.link}>Audit ›</Text>
+                  <TouchableOpacity
+                    onPress={async (e: any) => {
+                      e?.stopPropagation?.();
+                      try {
+                        const res = await apiFetch(`/api/v1/users/${u.id}`, { method: 'DELETE' });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          Alert.alert('Delete Failed', err?.message || 'Could not delete user.');
+                          return;
+                        }
+                        setUsers((prev) => prev.filter((x) => x.id !== u.id));
+                        if (selUser === u.id) setSelUser(null);
+                        Alert.alert('Deleted', `${u.name} removed permanently.`);
+                      } catch {
+                        Alert.alert('Network Error', 'Could not reach server to delete user.');
+                      }
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
               </TouchableOpacity>
             ))}
           </View>
@@ -694,20 +721,59 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.outlineBtn}
-                  onPress={() => setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: x.status === 'Active' ? 'Suspended' : 'Active' } : x))}
+                  onPress={async () => {
+                    const nextStatus = selectedUser.status === 'Active' ? 'Suspended' : 'Active';
+                    try {
+                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}/status`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: nextStatus }),
+                      });
+                      if (res.ok) {
+                        setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: nextStatus } : x));
+                      }
+                    } catch {
+                      // Ignore
+                    }
+                  }}
                 >
                   <Ionicons name={selectedUser.status === 'Active' ? 'pause-circle-outline' : 'play-circle-outline'} size={14} color="#60A5FA" />
                   <Text style={s.outlineTxt}>{selectedUser.status === 'Active' ? 'Suspend Account' : 'Activate Account'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.dangerBtn}
-                  onPress={() => setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: 'Revoked' } : x))}
+                  onPress={async () => {
+                    try {
+                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}/status`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: 'Revoked' }),
+                      });
+                      if (res.ok) {
+                        setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: 'Revoked' } : x));
+                      }
+                    } catch {
+                      // Ignore
+                    }
+                  }}
                 >
                   <Ionicons name="ban-outline" size={14} color="#FCA5A5" />
                   <Text style={s.dangerBtnTxt}>Revoke Account Access</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  onPress={() => { setUsers((prev) => prev.filter((x) => x.id !== selectedUser.id)); setSelUser(null); Alert.alert('Deleted', `${selectedUser.name} removed.`); }}
+                  onPress={async () => {
+                    try {
+                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}`, { method: 'DELETE' });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        Alert.alert('Delete Failed', err?.message || 'Could not delete user.');
+                        return;
+                      }
+                      setUsers((prev) => prev.filter((x) => x.id !== selectedUser.id));
+                      setSelUser(null);
+                      Alert.alert('Deleted', `${selectedUser.name} removed permanently.`);
+                    } catch {
+                      Alert.alert('Network Error', 'Could not reach server to delete user.');
+                    }
+                  }}
                 >
                   <Text style={[s.link, { color: '#EF4444', textAlign: 'center' }]}>Delete User Permanently</Text>
                 </TouchableOpacity>
@@ -753,7 +819,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 </View>
                 {MODULES.map((m) => (
                   <View key={m} style={s.tr}>
-                    <Text style={[s.td, { width: 200, color: '#FFFFFF', fontWeight: '700' }]}>{m}</Text>
+                    <Text style={[s.td, { width: 200, color: '#0F172A', fontWeight: '700' }]}>{m}</Text>
                     {ACTIONS.map((a) => (
                       <TouchableOpacity
                         key={a}
@@ -779,7 +845,13 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 ))}
               </View>
             </ScrollView>
-            <TouchableOpacity style={s.btn} onPress={() => Alert.alert('Permissions Saved', `${selRbacRole} permission scope matrix updated. Role-based dashboard restrictions applied.`)}>
+            <TouchableOpacity
+              style={s.btn}
+              onPress={async () => {
+                await saveStoredMatrix(matrix);
+                Alert.alert('Permissions Saved', `${selRbacRole} permission scope matrix updated and applied app-wide.`);
+              }}
+            >
               <Ionicons name="shield-checkmark-outline" size={14} color="#FFFFFF" />
               <Text style={s.btnTxt}>Save Permissions</Text>
             </TouchableOpacity>
@@ -1031,204 +1103,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 <Ionicons name="download-outline" size={14} color="#60A5FA" />
               </TouchableOpacity>
             ))}
-          </View>
-        </View>
-      )}
-
-      {/* ═══════════════ 8. INTEGRATIONS MARKETPLACE ═══════════════ */}
-      {tab === 'Integrations Marketplace' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Integrations Marketplace" sub="Connect third party applications to automate workflows, messaging, and payment collection." />
-
-          {/* Filter pills */}
-          <View style={s.row}>
-            {['All', 'Communications', 'Payments'].map((f) => (
-              <TouchableOpacity key={f} style={[s.filterPill, intFilter === f && s.filterPillOn]} onPress={() => setIntFilter(f)}>
-                <Text style={[s.filterTxt, intFilter === f && { color: '#FFFFFF' }]}>{f}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* App cards */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {APPS.filter((a) => intFilter === 'All' || a.cat === intFilter).map((app) => {
-              const isConn = connectedApps[app.id];
-              return (
-                <View key={app.id} style={[s.card, { flex: 1, minWidth: 140 }]}>
-                  <View style={[s.appIcon, { backgroundColor: app.color + '22' }]}>
-                    <Ionicons name={app.icon} size={22} color={app.color} />
-                  </View>
-                  <Text style={[s.bold, { fontSize: 12 }]}>{app.name}</Text>
-                  <Text style={[s.help, { color: app.color, fontWeight: '800', fontSize: 9.5 }]}>{app.cat.toUpperCase()}</Text>
-                  <View style={[s.statusBadge, isConn ? s.statusOn : s.statusOff]}>
-                    <Text style={[s.statusTxt, { color: isConn ? '#10B981' : '#64748B' }]}>{isConn ? 'CONNECTED' : 'INACTIVE'}</Text>
-                  </View>
-                  <Text style={s.help}>{app.desc}</Text>
-                  {isConn ? (
-                    <TouchableOpacity
-                      style={s.disBtn}
-                      onPress={() => {
-                        setConnectedApps((prev) => ({ ...prev, [app.id]: false }));
-                        Alert.alert('Disconnected', `${app.name} has been disconnected.`);
-                      }}
-                    >
-                      <Text style={s.disTxt}>Disconnect</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity style={s.connBtn} onPress={() => { setConnectApp(app.id); setApiKeyIn(''); }}>
-                      <Text style={s.connTxt}>Connect API</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-
-          {/* Manual credentials section */}
-          <View style={s.card}>
-            <Text style={s.h}>MANUAL CREDENTIALS (Advanced)</Text>
-            <Text style={s.help}>Manually configure API tokens for Twilio, WhatsApp, and SendGrid integrations.</Text>
-            <View style={s.div} />
-            <Text style={[s.h, { color: '#F59E0B', fontSize: 11 }]}>TWILIO SMS GATEWAY</Text>
-            <Field label="ACCOUNT SID" v={twilioSid} set={setTwilioSid} placeholder="ACxxxxxxxxxxxx" />
-            <Field label="AUTH TOKEN" v={twilioToken} set={setTwilioToken} secure placeholder="••••••••••••" />
-            <View style={s.div} />
-            <Text style={[s.h, { color: '#10B981', fontSize: 11 }]}>META WHATSAPP CLOUD API</Text>
-            <Field label="PHONE NUMBER ID" v={waPid} set={setWaPid} placeholder="123456789012" />
-            <Field label="PERMANENT ACCESS TOKEN" v={waToken} set={setWaToken} secure placeholder="EAA••••••" />
-            <View style={s.div} />
-            <Text style={[s.h, { color: '#6366F1', fontSize: 11 }]}>SENDGRID / SMTP EMAIL</Text>
-            <Field label="API KEY" v={sgKey} set={setSgKey} secure placeholder="SG.••••••••" />
-            <View style={[s.row, { gap: 10 }]}>
-              <TouchableOpacity
-                style={[s.btn, { flex: 1 }]}
-                onPress={() => Alert.alert('Integrations Saved', `Twilio ${twilioSid ? 'configured' : 'empty'} • WhatsApp ${waPid ? 'configured' : 'empty'} • Email ${sgKey ? 'configured' : 'empty'}`)}
-              >
-                <Ionicons name="save-outline" size={14} color="#FFFFFF" />
-                <Text style={s.btnTxt}>Save Integrations</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[s.outlineBtn, { flex: 1 }]}
-                onPress={() => Alert.alert('Test Ping', 'Test ping sent to all configured integrations. Check your phone/email for test messages.')}
-              >
-                <Ionicons name="pulse-outline" size={14} color="#60A5FA" />
-                <Text style={s.outlineTxt}>Test Connection</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Connect API modal */}
-          <Modal visible={connectApp !== null} transparent animationType="fade" onRequestClose={() => setConnectApp(null)}>
-            <View style={s.backdrop}>
-              <View style={s.modal}>
-                <Text style={s.h}>Connect {APPS.find((a) => a.id === connectApp)?.name}</Text>
-                <Text style={s.help}>Enter your API key or credentials to activate this integration.</Text>
-                <View style={s.div} />
-                <Text style={s.lbl}>API KEY / ACCESS TOKEN</Text>
-                <TextInput value={apiKeyIn} onChangeText={setApiKeyIn} placeholder="Paste API key here..." placeholderTextColor="#64748B" style={s.input} autoCapitalize="none" />
-                <TouchableOpacity
-                  style={[s.btn, !apiKeyIn.trim() && { opacity: 0.45 }]}
-                  disabled={!apiKeyIn.trim()}
-                  onPress={() => {
-                    if (connectApp) {
-                      setConnectedApps((prev) => ({ ...prev, [connectApp]: true }));
-                      Alert.alert('Connected!', `${APPS.find((a) => a.id === connectApp)?.name} is now active.`);
-                    }
-                    setConnectApp(null);
-                  }}
-                >
-                  <Text style={s.btnTxt}>Activate Integration</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setConnectApp(null)}>
-                  <Text style={[s.link, { textAlign: 'center' }]}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
-        </View>
-      )}
-
-      {/* ═══════════════ 9. CONNECTED APPS (QuickBooks) ═══════════════ */}
-      {tab === 'Connected Apps (QuickBooks)' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Connected Apps" sub="Sync accounting data with external platforms like QuickBooks Online." />
-
-          {/* Status card */}
-          <View style={[s.card, { borderColor: qb ? '#10B981' : '#15203B' }]}>
-            <View style={s.between}>
-              <View style={s.row}>
-                <Ionicons name="logo-linkedin" size={22} color="#2CA01C" />
-                <View>
-                  <Text style={s.bold}>QuickBooks Online</Text>
-                  <Text style={s.help}>Intuit — Accounting & Payroll Platform</Text>
-                </View>
-              </View>
-              <View style={[s.statusBadge, qb ? s.statusOn : s.statusOff]}>
-                <Text style={[s.statusTxt, { color: qb ? '#10B981' : '#64748B' }]}>{qb ? 'CONNECTED' : 'INACTIVE'}</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Sync scope */}
-          <View style={s.card}>
-            <Text style={s.h}>SYNC SCOPE</Text>
-            <Text style={s.help}>The following data categories will be exported to QuickBooks in real-time:</Text>
-            <View style={s.div} />
-            {[
-              { icon: 'card-outline' as const, label: 'Bank Deposits', desc: 'ACH & wire transfer deposit records' },
-              { icon: 'receipt-outline' as const, label: 'Tenant Rent Receipts & Invoices', desc: 'All rent collected, invoices, and late fees' },
-              { icon: 'construct-outline' as const, label: 'Vendor Repair Bills', desc: 'Maintenance contractor invoices & expenses' },
-              { icon: 'list-outline' as const, label: 'Chart of Accounts (CoA)', desc: '38 standard property management accounts' },
-            ].map((item) => (
-              <View key={item.label} style={[s.row, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#111B33', alignItems: 'flex-start' }]}>
-                <View style={[s.appIcon, { width: 34, height: 34, backgroundColor: 'rgba(59,130,246,0.12)' }]}>
-                  <Ionicons name={item.icon} size={16} color="#60A5FA" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.bold}>{item.label}</Text>
-                  <Text style={s.help}>{item.desc}</Text>
-                </View>
-                <Ionicons name="checkmark-circle" size={16} color={qb ? '#10B981' : '#334155'} />
-              </View>
-            ))}
-          </View>
-
-          {/* Actions */}
-          <View style={s.card}>
-            <TouchableOpacity
-              style={s.btn}
-              onPress={() => {
-                setQb(!qb);
-                setQbSyncMsg(null);
-                Alert.alert(qb ? 'Disconnected' : 'Connected!', qb ? 'QuickBooks secure handshake revoked.' : 'QuickBooks Online connected. OAuth handshake complete.');
-              }}
-            >
-              <Ionicons name={qb ? 'unlink-outline' : 'link-outline'} size={14} color="#FFFFFF" />
-              <Text style={s.btnTxt}>{qb ? 'Disconnect QuickBooks' : 'Connect QuickBooks'}</Text>
-            </TouchableOpacity>
-
-            {qb && (
-              <TouchableOpacity
-                style={s.outlineBtn}
-                onPress={() => {
-                  setQbSyncing(true);
-                  setTimeout(() => {
-                    setQbSyncing(false);
-                    setQbSyncMsg('Synced: 2 bank accounts, 6 invoices, 4 payments, 38 CoA entries • just now');
-                  }, 1500);
-                }}
-              >
-                <Ionicons name="sync-outline" size={14} color="#60A5FA" />
-                <Text style={s.outlineTxt}>{qbSyncing ? 'Syncing...' : 'Sync Transactions Now'}</Text>
-              </TouchableOpacity>
-            )}
-
-            {qbSyncMsg && (
-              <View style={[s.row, { backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 8, padding: 10 }]}>
-                <Ionicons name="checkmark-circle-outline" size={14} color="#10B981" />
-                <Text style={[s.help, { color: '#10B981', flex: 1 }]}>{qbSyncMsg}</Text>
-              </View>
-            )}
           </View>
         </View>
       )}

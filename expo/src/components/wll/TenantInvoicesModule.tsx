@@ -27,6 +27,7 @@ import {
 } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface TenantInvoicesModuleProps {
   onNavigateTab?: (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => void;
@@ -34,6 +35,7 @@ interface TenantInvoicesModuleProps {
 }
 
 export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoicesModuleProps) {
+  useCurrency();
   const [language] = useAppLanguage();
   const isES = language === 'ES';
   const { width } = useWindowDimensions();
@@ -138,7 +140,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
     setLineItems([
       { id: '1', description: 'Rent Charge', amount: String(res.monthlyRent) },
     ]);
-    showToast(`Loaded ${res.name} • ${res.propertyAndUnit} ($${res.monthlyRent.toLocaleString()}/mo)`);
+    showToast(`Loaded ${res.name} • ${res.propertyAndUnit} (${formatCurrency(res.monthlyRent)}/mo)`);
   };
 
   // Handler: Add line item
@@ -225,11 +227,11 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
     setTimeout(() => {
       if (tone === 'friendly') {
         setAiNoticeText(
-          `Dear ${inv.tenantName},\n\nWe hope you are having a wonderful week. This is a gentle reminder that your rent payment of $${inv.outstandingBalance.toLocaleString()} for ${inv.unit} - ${inv.propertyName} was due on ${inv.dueDate}.\n\nWe understand that life gets busy! Please take a quick moment to complete your payment through your tenant portal to keep your account current.\n\nSecure Online Payment: https://whatslandlord.com/pay/${inv.invoiceNumber}\n\nIf you have already sent this payment, kindly disregard this notice. Thank you for being a valued resident!`
+          `Dear ${inv.tenantName},\n\nWe hope you are having a wonderful week. This is a gentle reminder that your rent payment of ${formatCurrency(inv.outstandingBalance)} for ${inv.unit} - ${inv.propertyName} was due on ${inv.dueDate}.\n\nWe understand that life gets busy! Please take a quick moment to complete your payment through your tenant portal to keep your account current.\n\nSecure Online Payment: https://whatslandlord.com/pay/${inv.invoiceNumber}\n\nIf you have already sent this payment, kindly disregard this notice. Thank you for being a valued resident!`
         );
       } else {
         setAiNoticeText(
-          `OFFICIAL OVERDUE NOTICE: DEMAND FOR RENT\n\nTo: ${inv.tenantName}\nPremises: ${inv.unit} - ${inv.propertyName}\nInvoice: ${inv.invoiceNumber}\nOutstanding Balance: $${inv.outstandingBalance.toLocaleString()}\nDelinquency Period: ${inv.daysOverdue > 0 ? `${inv.daysOverdue} Days Past Due` : 'Overdue'}\n\nBe advised that your rent payment due on ${inv.dueDate} has not been received. Pursuant to your lease agreement, failure to remit the full balance within 48 hours may result in applicable late penalties, formal legal proceedings, or loss of portal privileges.\n\nRemit Immediate Payment: https://whatslandlord.com/pay/${inv.invoiceNumber}\n\nContact the management office immediately if you have any questions.`
+          `OFFICIAL OVERDUE NOTICE: DEMAND FOR RENT\n\nTo: ${inv.tenantName}\nPremises: ${inv.unit} - ${inv.propertyName}\nInvoice: ${inv.invoiceNumber}\nOutstanding Balance: ${formatCurrency(inv.outstandingBalance)}\nDelinquency Period: ${inv.daysOverdue > 0 ? `${inv.daysOverdue} Days Past Due` : 'Overdue'}\n\nBe advised that your rent payment due on ${inv.dueDate} has not been received. Pursuant to your lease agreement, failure to remit the full balance within 48 hours may result in applicable late penalties, formal legal proceedings, or loss of portal privileges.\n\nRemit Immediate Payment: https://whatslandlord.com/pay/${inv.invoiceNumber}\n\nContact the management office immediately if you have any questions.`
         );
       }
       setIsGeneratingAi(false);
@@ -327,7 +329,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                   (li) => `
                 <tr>
                   <td><b>${li.description}</b></td>
-                  <td class="text-right"><b>$${li.amount.toLocaleString()}</b></td>
+                  <td class="text-right"><b>${formatCurrency(li.amount)}</b></td>
                 </tr>
               `
                 )
@@ -338,15 +340,15 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
           <div class="total-box">
             <div class="total-row">
               <span>Subtotal:</span>
-              <span>$${inv.amountDue.toLocaleString()}</span>
+              <span>${formatCurrency(inv.amountDue)}</span>
             </div>
             <div class="total-row-main">
               <span>Total Amount:</span>
-              <span>$${inv.amountDue.toLocaleString()}</span>
+              <span>${formatCurrency(inv.amountDue)}</span>
             </div>
             <div class="balance-row">
               <span>Outstanding:</span>
-              <span>$${inv.outstandingBalance.toLocaleString()}</span>
+              <span>${formatCurrency(inv.outstandingBalance)}</span>
             </div>
           </div>
 
@@ -391,7 +393,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
 
   // Handler: Send SMS Reminder
   const handleSendSms = (inv: TenantInvoice) => {
-    const text = `Hi ${inv.tenantName}, gentle reminder that your WhatsLandlord invoice ${inv.invoiceNumber} for $${inv.outstandingBalance.toLocaleString()} is due on ${inv.dueDate}. Pay securely: https://whatslandlord.com/pay/${inv.invoiceNumber}`;
+    const text = `Hi ${inv.tenantName}, gentle reminder that your WhatsLandlord invoice ${inv.invoiceNumber} for ${formatCurrency(inv.outstandingBalance)} is due on ${inv.dueDate}. Pay securely: https://whatslandlord.com/pay/${inv.invoiceNumber}`;
     if (Platform.OS === 'web') {
       showToast(`SMS preview: "${text}"`);
     } else {
@@ -401,7 +403,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
 
   // Handler: Send WhatsApp Reminder
   const handleSendWhatsApp = (inv: TenantInvoice) => {
-    const text = `*WhatsLandlord Invoice Reminder*\n\nHello ${inv.tenantName},\nThis is a formal reminder regarding invoice *${inv.invoiceNumber}* for *${inv.unit}*.\nAmount Due: *$${inv.outstandingBalance.toLocaleString()}*\nDue Date: *${inv.dueDate}*\n\nPlease submit payment securely via your resident portal:\nhttps://whatslandlord.com/pay/${inv.invoiceNumber}`;
+    const text = `*WhatsLandlord Invoice Reminder*\n\nHello ${inv.tenantName},\nThis is a formal reminder regarding invoice *${inv.invoiceNumber}* for *${inv.unit}*.\nAmount Due: *${formatCurrency(inv.outstandingBalance)}*\nDue Date: *${inv.dueDate}*\n\nPlease submit payment securely via your resident portal:\nhttps://whatslandlord.com/pay/${inv.invoiceNumber}`;
     if (Platform.OS === 'web') {
       showToast(`WhatsApp notice ready to dispatch to ${inv.tenantPhone}`);
     } else {
@@ -716,7 +718,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                     {/* Right: Amount & Outstanding */}
                     <View style={styles.amountCol}>
                       <Text style={styles.amountDueText}>
-                        ${inv.amountDue.toLocaleString()}
+                        {formatCurrency(inv.amountDue)}
                       </Text>
                       <Text
                         style={[
@@ -726,7 +728,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                             : styles.outstandingGreen,
                         ]}
                       >
-                        Outstanding: ${inv.outstandingBalance.toLocaleString()}
+                        Outstanding: {formatCurrency(inv.outstandingBalance)}
                       </Text>
                     </View>
                   </View>
@@ -933,11 +935,11 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
           <View style={[styles.totalsBox, styles.cardShadow]}>
             <View style={styles.totalRowLine}>
               <Text style={styles.subtotalLabel}>Subtotal</Text>
-              <Text style={styles.subtotalVal}>${subtotal.toLocaleString()}</Text>
+              <Text style={styles.subtotalVal}>{formatCurrency(subtotal)}</Text>
             </View>
             <View style={styles.totalRowLineMain}>
               <Text style={styles.totalLabel}>Total Amount</Text>
-              <Text style={styles.totalVal}>${totalAmount.toLocaleString()}</Text>
+              <Text style={styles.totalVal}>{formatCurrency(totalAmount)}</Text>
             </View>
           </View>
 
@@ -1059,7 +1061,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
             {selectedInvoice.lineItems.map((li) => (
               <View key={li.id} style={styles.chargeItemRow}>
                 <Text style={styles.chargeDescText}>{li.description}</Text>
-                <Text style={styles.chargeAmountText}>${li.amount.toLocaleString()}</Text>
+                <Text style={styles.chargeAmountText}>{formatCurrency(li.amount)}</Text>
               </View>
             ))}
 
@@ -1069,7 +1071,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
             <View style={styles.chargeItemRow}>
               <Text style={styles.subtotalText}>Subtotal</Text>
               <Text style={styles.subtotalValText}>
-                ${selectedInvoice.amountDue.toLocaleString()}
+                {formatCurrency(selectedInvoice.amountDue)}
               </Text>
             </View>
 
@@ -1077,7 +1079,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
             <View style={styles.totalHighlightRow}>
               <Text style={styles.totalHighlightLabel}>Total Amount</Text>
               <Text style={styles.totalHighlightVal}>
-                ${selectedInvoice.amountDue.toLocaleString()}
+                {formatCurrency(selectedInvoice.amountDue)}
               </Text>
             </View>
 
@@ -1097,7 +1099,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                 <Text style={styles.metaOutstandingLabel}>Outstanding Balance</Text>
               </View>
               <Text style={styles.metaOutstandingVal}>
-                ${selectedInvoice.outstandingBalance.toLocaleString()}
+                {formatCurrency(selectedInvoice.outstandingBalance)}
               </Text>
             </View>
           </View>
@@ -1235,7 +1237,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={styles.aiResBalance}>
-                    ${aiInvoice.outstandingBalance.toLocaleString()}
+                    {formatCurrency(aiInvoice.outstandingBalance)}
                   </Text>
                   <Text style={styles.aiResDaysOverdue}>
                     {aiInvoice.daysOverdue > 0
@@ -1432,7 +1434,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
                       <Text style={styles.residentMetaText}>{res.propertyAndUnit}</Text>
                     </View>
                     <Text style={styles.residentRentText}>
-                      ${res.monthlyRent.toLocaleString()}/mo
+                      {formatCurrency(res.monthlyRent)}/mo
                     </Text>
                   </TouchableOpacity>
                 ))}

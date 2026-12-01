@@ -25,6 +25,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { paymentsStore } from '@/data/paymentsStore';
 import { invoicesStore } from '@/data/invoicesStore';
 import { apiFetch } from '@/config/api';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 export interface OverdueAccount {
   id: string;
@@ -242,6 +243,7 @@ const CHART_MONTHS = [
 ];
 
 export function CollectionPortalContent() {
+  useCurrency();
   const [language, setLanguage] = useAppLanguage();
   const isES = language === 'ES';
   const { width } = useWindowDimensions();
@@ -401,8 +403,8 @@ export function CollectionPortalContent() {
 
     const alertTitle = isES ? 'Aviso de Cobranza Despachado' : 'Rent Notice Dispatched';
     const alertMsg = isES
-      ? `Aviso oficial de alquiler vencido y recordatorio de WhatsApp enviados a ${acc.tenantName} (${acc.unit}) por $${acc.amount.toLocaleString()}.`
-      : `Official overdue rent notice & WhatsApp alert dispatched to ${acc.tenantName} (${acc.unit}) for $${acc.amount.toLocaleString()}.`;
+      ? `Aviso oficial de alquiler vencido y recordatorio de WhatsApp enviados a ${acc.tenantName} (${acc.unit}) por ${formatCurrency(acc.amount)}.`
+      : `Official overdue rent notice & WhatsApp alert dispatched to ${acc.tenantName} (${acc.unit}) for ${formatCurrency(acc.amount)}.`;
 
     if (Platform.OS === 'web') {
       showToast(alertMsg);
@@ -446,8 +448,8 @@ export function CollectionPortalContent() {
 
     setShowPaymentModal(false);
     const successMsg = isES
-      ? `Pago de $${paidVal.toLocaleString()} registrado para ${selectedAccount.tenantName}.`
-      : `Recorded $${paidVal.toLocaleString()} collection payment for ${selectedAccount.tenantName}.`;
+      ? `Pago de ${formatCurrency(paidVal)} registrado para ${selectedAccount.tenantName}.`
+      : `Recorded ${formatCurrency(paidVal)} collection payment for ${selectedAccount.tenantName}.`;
 
     if (Platform.OS === 'web') {
       showToast(successMsg);
@@ -607,7 +609,7 @@ export function CollectionPortalContent() {
                       </View>
                     </View>
                     <Text style={styles.kpiLabel}>TENANT COLLECTIONS</Text>
-                    <Text style={styles.kpiValue}>${totalCollections.toLocaleString()}</Text>
+                    <Text style={styles.kpiValue}>{formatCurrency(totalCollections)}</Text>
                     <View style={styles.kpiFooterRow}>
                       <View style={styles.kpiTrendGreenPill}>
                         <Ionicons name="arrow-up" size={11} color="#16A34A" />
@@ -663,7 +665,7 @@ export function CollectionPortalContent() {
                       </View>
                     </View>
                     <Text style={styles.kpiLabel}>OWNER PAYOUTS</Text>
-                    <Text style={styles.kpiValue}>${totalOwnerPayouts.toLocaleString()}</Text>
+                    <Text style={styles.kpiValue}>{formatCurrency(totalOwnerPayouts)}</Text>
                     <Text style={styles.kpiBottomNote}>Tap to audit payouts ledger</Text>
                   </TouchableOpacity>
 
@@ -685,7 +687,7 @@ export function CollectionPortalContent() {
                       </View>
                     </View>
                     <Text style={styles.kpiLabel}>MAINTENANCE EXPENSES</Text>
-                    <Text style={styles.kpiValue}>${totalMaintenanceExpenses.toLocaleString()}</Text>
+                    <Text style={styles.kpiValue}>{formatCurrency(totalMaintenanceExpenses)}</Text>
                     <Text style={styles.kpiBottomNote}>Tap to view vendor work orders</Text>
                   </TouchableOpacity>
                 </View>
@@ -848,8 +850,8 @@ export function CollectionPortalContent() {
                     <View style={styles.chartInspectPill}>
                       <Text style={styles.inspectPillText}>
                         <Text style={{ fontWeight: '800', color: '#1E293B' }}>{selectedChartPoint.m}:</Text>{' '}
-                        Inflow: <Text style={{ color: '#0284C7', fontWeight: '800' }}>${selectedChartPoint.inflow.toLocaleString()}</Text>{' '}
-                        • Outflow: <Text style={{ color: '#1E3A8A', fontWeight: '800' }}>${selectedChartPoint.outflow.toLocaleString()}</Text>
+                        Inflow: <Text style={{ color: '#0284C7', fontWeight: '800' }}>{formatCurrency(selectedChartPoint.inflow)}</Text>{' '}
+                        • Outflow: <Text style={{ color: '#1E3A8A', fontWeight: '800' }}>{formatCurrency(selectedChartPoint.outflow)}</Text>
                       </Text>
                     </View>
                   )}
@@ -890,7 +892,7 @@ export function CollectionPortalContent() {
 
                         {/* Right Amount & Send Alert Button */}
                         <View style={styles.tenantActionCol}>
-                          <Text style={styles.overdueAmountRed}>${tenant.amount.toLocaleString()}</Text>
+                          <Text style={styles.overdueAmountRed}>{formatCurrency(tenant.amount)}</Text>
                           <TouchableOpacity
                             style={[
                               styles.sendAlertBtn,

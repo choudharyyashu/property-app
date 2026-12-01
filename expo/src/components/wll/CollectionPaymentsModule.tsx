@@ -26,6 +26,7 @@ import {
 import { invoicesStore, RESIDENTS_DIRECTORY } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface CollectionPaymentsModuleProps {
   onNavigateTab?: (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => void;
@@ -33,6 +34,7 @@ interface CollectionPaymentsModuleProps {
 }
 
 export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: CollectionPaymentsModuleProps) {
+  useCurrency();
   const router = useRouter();
   const [language] = useAppLanguage();
   const isES = language === 'ES';
@@ -272,7 +274,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
 
           <div class="total-box">
             <div class="total-lbl">Total Amount Received</div>
-            <div class="total-amt">$${selectedPayment.amount.toLocaleString()}</div>
+            <div class="total-amt">${formatCurrency(selectedPayment.amount)}</div>
           </div>
 
           <div class="footer">
@@ -410,7 +412,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Total Recaudado' : 'Total Collected'}</Text>
             <Text style={[styles.kpiAmount, { color: '#16A34A' }]}>
-              ${summary.totalCollected.toLocaleString()}
+              {formatCurrency(summary.totalCollected)}
             </Text>
           </View>
 
@@ -421,7 +423,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Pendientes' : 'Pending Approvals'}</Text>
             <Text style={[styles.kpiAmount, { color: '#D97706' }]}>
-              ${summary.pendingApprovals.toLocaleString()}
+              {formatCurrency(summary.pendingApprovals)}
             </Text>
           </View>
 
@@ -431,7 +433,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
               <Ionicons name="card-outline" size={18} color="#0284C7" />
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Liquidado ACH' : 'ACH Settled'}</Text>
-            <Text style={styles.kpiAmount}>${summary.achSettled.toLocaleString()}</Text>
+            <Text style={styles.kpiAmount}>{formatCurrency(summary.achSettled)}</Text>
           </View>
 
           {/* Card 4: Cash / Wire */}
@@ -440,7 +442,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
               <Ionicons name="cash-outline" size={18} color="#7C3AED" />
             </View>
             <Text style={styles.kpiLabel}>{isES ? 'Efectivo / Wire' : 'Cash & Wire'}</Text>
-            <Text style={styles.kpiAmount}>${summary.cashWire.toLocaleString()}</Text>
+            <Text style={styles.kpiAmount}>{formatCurrency(summary.cashWire)}</Text>
           </View>
         </View>
 
@@ -627,7 +629,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
                 </View>
 
                 <View style={{ flex: 1.2 }}>
-                  <Text style={styles.desktopAmountText}>${item.amount.toLocaleString()}</Text>
+                  <Text style={styles.desktopAmountText}>{formatCurrency(item.amount)}</Text>
                 </View>
 
                 <View style={{ flex: 1.1 }}>
@@ -720,7 +722,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
                   </View>
 
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.cardAmountText}>${item.amount.toLocaleString()}</Text>
+                    <Text style={styles.cardAmountText}>{formatCurrency(item.amount)}</Text>
                     <View style={styles.methodTagPill}>
                       <Ionicons name="card-outline" size={11} color="#1677F9" style={{ marginRight: 3 }} />
                       <Text style={styles.methodTagText}>{item.method}</Text>
@@ -956,7 +958,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
 
               <View style={styles.receiptAmountBox}>
                 <Text style={styles.receiptAmountLabel}>Amount Received</Text>
-                <Text style={styles.receiptAmountVal}>${selectedPayment.amount.toLocaleString()}</Text>
+                <Text style={styles.receiptAmountVal}>{formatCurrency(selectedPayment.amount)}</Text>
                 <View style={styles.receiptStatusPill}>
                   <Ionicons name="checkmark-circle" size={12} color="#16A34A" style={{ marginRight: 4 }} />
                   <Text style={styles.receiptStatusText}>PAYMENT COMPLETED</Text>

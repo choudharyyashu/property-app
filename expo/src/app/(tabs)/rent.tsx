@@ -20,6 +20,7 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { apiFetch } from '@/config/api';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
@@ -407,7 +408,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         dueDate: '01-10-2026',
         sortOrder: 2 + idx,
         lineItemsCount: 1,
-        lineItemsSummary: `Rent Charge ($${res.monthlyRent.toLocaleString()})`,
+        lineItemsSummary: `Rent Charge (${formatCurrency(res.monthlyRent)})`,
         totalAmount: res.monthlyRent,
         paidAmount: 0,
         balanceAmount: res.monthlyRent,
@@ -576,7 +577,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         };
         updatedInvoicesMap.set(inv.id, settledInv);
         fifoSteps.push(
-          `${inv.invoiceNo}: Paid ($${currentBalance.toLocaleString()} cleared ➔ Balance $0)`
+          `${inv.invoiceNo}: Paid (${formatCurrency(currentBalance)} cleared ➔ Balance $0)`
         );
       } else {
         // Partial settlement of this invoice
@@ -591,7 +592,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         };
         updatedInvoicesMap.set(inv.id, partialInv);
         fifoSteps.push(
-          `${inv.invoiceNo}: Partially Paid ($${applied.toLocaleString()} applied ➔ Balance $${newBal.toLocaleString()} left)`
+          `${inv.invoiceNo}: Partially Paid (${formatCurrency(applied)} applied ➔ Balance ${formatCurrency(newBal)} left)`
         );
       }
     });
@@ -609,7 +610,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     // 3. Meta WhatsApp Cloud Message Generation
     const firstName = params.tenantName.split(' ')[0] || params.tenantName;
-    const whatsappMessage = `"Hello ${firstName}, your payment of $${params.paymentAmount.toLocaleString()} has been received. Reference ID: ${cleanRef}. Thank you!"`;
+    const whatsappMessage = `"Hello ${firstName}, your payment of ${formatCurrency(params.paymentAmount)} has been received. Reference ID: ${cleanRef}. Thank you!"`;
 
     // 4. Create RentPayment Record
     const newPayment: RecordedPaymentItem = {
@@ -894,7 +895,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     setActiveSubMenu('Invoices');
     Alert.alert(
       'Invoice Sent (Debit Recorded)',
-      `Invoice ${newInvoice.invoiceNo} ($${total.toLocaleString()}) sent to ${chosenTenant} with Status: Sent.`
+      `Invoice ${newInvoice.invoiceNo} (${formatCurrency(total)}) sent to ${chosenTenant} with Status: Sent.`
     );
   };
 
@@ -1094,7 +1095,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                           >
                             {res.label}
                             {res.label !== 'Select Resident...'
-                              ? ` (Pending: $${pendingForRes.toLocaleString()})`
+                              ? ` (Pending: ${formatCurrency(pendingForRes)})`
                               : ''}
                           </Text>
                         </TouchableOpacity>
@@ -1560,7 +1561,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   <View style={styles.invoiceSummaryRow}>
                     <Text style={styles.invoiceSubtotalLabel}>Subtotal</Text>
                     <Text style={styles.invoiceSubtotalVal}>
-                      ${invoiceSubtotal.toLocaleString()}
+                      {formatCurrency(invoiceSubtotal)}
                     </Text>
                   </View>
 
@@ -1569,7 +1570,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   <View style={styles.invoiceSummaryRow}>
                     <Text style={styles.invoiceTotalLabel}>Total Amount</Text>
                     <Text style={styles.invoiceTotalVal}>
-                      ${invoiceSubtotal.toLocaleString()}
+                      {formatCurrency(invoiceSubtotal)}
                     </Text>
                   </View>
                 </View>
@@ -1774,7 +1775,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   >
                     <Text style={styles.kpiLabel}>COLLECTED TODAY</Text>
                     <Text style={[styles.kpiValue, { color: '#10B981' }]}>
-                      ${collectedTodayTotal.toLocaleString()}
+                      {formatCurrency(collectedTodayTotal)}
                     </Text>
                     <Text style={styles.kpiSubMuted}>Daily clearing ↗</Text>
                   </TouchableOpacity>
@@ -1787,7 +1788,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   >
                     <Text style={styles.kpiLabel}>MONTHLY COLLECTED</Text>
                     <Text style={[styles.kpiValue, { color: '#10B981' }]}>
-                      ${monthlyCollectedTotal.toLocaleString()}
+                      {formatCurrency(monthlyCollectedTotal)}
                     </Text>
                     <Text style={styles.kpiSubGreen}>
                       ↗ View Payments Details
@@ -1802,7 +1803,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   >
                     <Text style={styles.kpiLabel}>OUTSTANDING BALANCE</Text>
                     <Text style={[styles.kpiValue, { color: '#EF4444' }]}>
-                      ${outstandingBalanceTotal.toLocaleString()}
+                      {formatCurrency(outstandingBalanceTotal)}
                     </Text>
                     <View style={styles.overdueRowInline}>
                       <Ionicons
@@ -1925,21 +1926,21 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                     <View style={styles.agingBucketBox}>
                       <Text style={styles.agingBucketLabel}>0–30 DAYS</Text>
                       <Text style={[styles.agingBucketValue, { color: '#38BDF8' }]}>
-                        ${aging0to30.toLocaleString()}
+                        {formatCurrency(aging0to30)}
                       </Text>
                       <Text style={styles.agingBucketSub}>Current cycle</Text>
                     </View>
                     <View style={styles.agingBucketBox}>
                       <Text style={styles.agingBucketLabel}>31–60 DAYS</Text>
                       <Text style={[styles.agingBucketValue, { color: '#F59E0B' }]}>
-                        ${aging31to60.toLocaleString()}
+                        {formatCurrency(aging31to60)}
                       </Text>
                       <Text style={styles.agingBucketSub}>Grace expired</Text>
                     </View>
                     <View style={styles.agingBucketBox}>
                       <Text style={styles.agingBucketLabel}>60+ DAYS</Text>
                       <Text style={[styles.agingBucketValue, { color: '#EF4444' }]}>
-                        ${aging60Plus.toLocaleString()}
+                        {formatCurrency(aging60Plus)}
                       </Text>
                       <Text style={styles.agingBucketSub}>Delinquent</Text>
                     </View>
@@ -2116,7 +2117,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                             </View>
                             <View style={[styles.tdCell, { width: 95 }]}>
                               <Text style={styles.tdGreenText}>
-                                ${p.amount.toLocaleString()}
+                                {formatCurrency(p.amount)}
                               </Text>
                             </View>
                             <View style={[styles.tdCell, { width: 130 }]}>
@@ -2367,12 +2368,12 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                             </View>
                             <View style={[styles.tdCell, { width: 95 }]}>
                               <Text style={styles.tdBoldWhite}>
-                                ${inv.totalAmount.toLocaleString()}
+                                {formatCurrency(inv.totalAmount)}
                               </Text>
                             </View>
                             <View style={[styles.tdCell, { width: 95 }]}>
                               <Text style={styles.tdGreenText}>
-                                ${inv.paidAmount.toLocaleString()}
+                                {formatCurrency(inv.paidAmount)}
                               </Text>
                             </View>
                             <View style={[styles.tdCell, { width: 95 }]}>
@@ -2382,7 +2383,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                                   inv.balanceAmount > 0 && { color: '#F87171' },
                                 ]}
                               >
-                                ${inv.balanceAmount.toLocaleString()}
+                                {formatCurrency(inv.balanceAmount)}
                               </Text>
                             </View>
                             <View style={[styles.tdCell, { width: 115 }]}>
@@ -2583,17 +2584,17 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                           </View>
                           <View style={[styles.tdCell, { width: 105 }]}>
                             <Text style={styles.tdBoldWhite}>
-                              ${row.charge.toLocaleString()}
+                              {formatCurrency(row.charge)}
                             </Text>
                           </View>
                           <View style={[styles.tdCell, { width: 110 }]}>
                             <Text style={styles.tdGreenText}>
-                              ${row.payment.toLocaleString()}
+                              {formatCurrency(row.payment)}
                             </Text>
                           </View>
                           <View style={[styles.tdCell, { width: 120 }]}>
                             <Text style={styles.tdBoldWhite}>
-                              ${row.balance.toLocaleString()}
+                              {formatCurrency(row.balance)}
                             </Text>
                           </View>
                         </View>
@@ -2684,7 +2685,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                     OUTSTANDING BALANCE (CURRENT + LATE FEES)
                   </Text>
                   <Text style={styles.outstandingBannerAmount}>
-                    ${portalResidentPending.toLocaleString()}
+                    {formatCurrency(portalResidentPending)}
                   </Text>
                 </View>
                 <View style={styles.fifoBadgePill}>
@@ -2965,7 +2966,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   <View style={styles.receiptRow}>
                     <Text style={styles.receiptLabel}>Amount Paid</Text>
                     <Text style={[styles.receiptVal, { color: '#10B981' }]}>
-                      ${activeReceiptModal.amount.toLocaleString()}
+                      {formatCurrency(activeReceiptModal.amount)}
                     </Text>
                   </View>
                   <View style={styles.receiptRow}>
@@ -3040,6 +3041,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 }
 
 export default function RentAndPaymentsScreen() {
+  useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
 

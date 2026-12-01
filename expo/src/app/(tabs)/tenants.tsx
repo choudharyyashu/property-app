@@ -21,6 +21,7 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { API_BASE_URL, apiFetch, downloadBackendFile } from '@/config/api';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 type TenantSubMenu =
   | 'Tenant Directory'
@@ -598,7 +599,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       reply =
         'Pet Policy: Up to 2 registered pets (dogs/cats under 40 lbs) are allowed with a $300 refundable pet deposit. Your pet profile is verified on file.';
     } else if (lower.includes('deposit') || lower.includes('refund')) {
-      reply = `Security Deposit Policy: Your $${selectedResident.securityDeposit.toLocaleString()} security deposit is held in escrow and refunded within 14 days of move-out inspection assuming no unit damage beyond normal wear and tear.`;
+      reply = `Security Deposit Policy: Your ${formatCurrency(selectedResident.securityDeposit)} security deposit is held in escrow and refunded within 14 days of move-out inspection assuming no unit damage beyond normal wear and tear.`;
     } else if (lower.includes('trash') || lower.includes('garbage')) {
       reply =
         'Trash & Recycling Schedule: Valet trash pickup occurs Tue, Thu, and Sun at 8:00 PM. Blue recycling bins are located on Basement Level B1.';
@@ -2285,7 +2286,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           CURRENT MONTHLY RENT
                         </Text>
                         <Text style={styles.portalStatValue}>
-                          ${selectedResident.monthlyRent.toLocaleString()}
+                          {formatCurrency(selectedResident.monthlyRent)}
                         </Text>
                         <Text style={styles.portalStatSub}>
                           Next Due: 1st Nov (4 Days left)
@@ -2307,7 +2308,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                             },
                           ]}
                         >
-                          ${selectedResident.balanceDue.toLocaleString()}
+                          {formatCurrency(selectedResident.balanceDue)}
                         </Text>
                         <TouchableOpacity
                           onPress={() => setPortalTab('Pay Rent')}
@@ -2533,7 +2534,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                         }));
                         Alert.alert(
                           'Payment Confirmed & WhatsApp Sent',
-                          `"Hello ${selectedResident.firstName}, your payment of $${paid.toLocaleString()} via ${portalPayMethod} has been received. Remaining Balance: $${newBal.toLocaleString()}."`
+                          `"Hello ${selectedResident.firstName}, your payment of ${formatCurrency(paid)} via ${portalPayMethod} has been received. Remaining Balance: ${formatCurrency(newBal)}."`
                         );
                       }}
                     >
@@ -2561,13 +2562,13 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                       <Text style={styles.tdRegularText}>
                         • Monthly Rent:{' '}
                         <Text style={styles.tdBoldWhite}>
-                          ${selectedResident.monthlyRent.toLocaleString()}/mo
+                          {formatCurrency(selectedResident.monthlyRent)}/mo
                         </Text>
                       </Text>
                       <Text style={styles.tdRegularText}>
                         • Security Deposit Held:{' '}
                         <Text style={styles.tdBoldWhite}>
-                          ${selectedResident.securityDeposit.toLocaleString()}
+                          {formatCurrency(selectedResident.securityDeposit)}
                         </Text>
                       </Text>
                       <Text style={styles.tdRegularText}>
@@ -3073,6 +3074,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 }
 
 export default function TenantsScreen() {
+  useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
 

@@ -21,6 +21,7 @@ import {
 } from '@/components/wll/dashboards/AllDashboards';
 import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, roleStore } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
+import { useCurrency } from '@/store/currencyStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
@@ -316,6 +317,7 @@ function PropertyManagerDashboardView({
     activeDashboard === 'super_admin' ? 'superadmin' : 'manager';
 
   // Part 2 (Property Manager) States
+  const { formatCurrency } = useCurrency();
   const [propertiesList] = useProperties();
   const [unitsList] = useUnits();
   const [selectedMonth, setSelectedMonth] = useState('Jun');
@@ -416,8 +418,8 @@ function PropertyManagerDashboardView({
     const revNum = parseFloat(String(p.revenue || p.monthlyRevenue || 0).replace(/[^0-9.]/g, '')) || 0;
     return acc + revNum;
   }, 0);
-  const formattedRevenue = totalMonthlyRevenue > 0 ? `$${totalMonthlyRevenue.toLocaleString()}` : '$0';
-  const estimatedExpenses = totalMonthlyRevenue > 0 ? `$${Math.round(totalMonthlyRevenue * 0.25).toLocaleString()}` : '$0';
+  const formattedRevenue = formatCurrency(totalMonthlyRevenue);
+  const estimatedExpenses = formatCurrency(Math.round(totalMonthlyRevenue * 0.25));
 
   const heroMetrics = [
     {
@@ -1149,13 +1151,13 @@ function PropertyManagerDashboardView({
                       <View style={styles.selectedStatBadge}>
                         <View style={[styles.microDot, { backgroundColor: '#10B981' }]} />
                         <Text style={styles.selectedIncomeText}>
-                          Income: ${d.income.toLocaleString()}
+                          Income: {formatCurrency(d.income)}
                         </Text>
                       </View>
                       <View style={styles.selectedStatBadge}>
                         <View style={[styles.microDot, { backgroundColor: '#EF4444' }]} />
                         <Text style={styles.selectedExpenseText}>
-                          Expenses: ${d.expense.toLocaleString()}
+                          Expenses: {formatCurrency(d.expense)}
                         </Text>
                       </View>
                     </View>

@@ -17,6 +17,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { pmStore } from '@/store/pmStore';
 import { MAINTENANCE_DATA, RENT_PAYMENTS_DATA } from '@/data/mockData';
 import { apiFetch } from '@/config/api';
+import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 export interface ReportDefinition {
   id: string;
@@ -205,6 +206,7 @@ const TENANT_FILTER_OPTIONS = [
 ];
 
 export function ReportsModuleContent() {
+  useCurrency();
   const [selectedReport, setSelectedReport] =
     useState<ReportDefinition | null>(null);
   const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
@@ -1090,7 +1092,7 @@ export function ReportsModuleContent() {
                       <View style={{ alignItems: 'flex-end' }}>
                         <Text style={{ fontSize: 11, color: '#64748B' }}>AMOUNT RECEIVED</Text>
                         <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#10B981' }}>
-                          ${p.amount.toLocaleString()}
+                          {formatCurrency(p.amount)}
                         </Text>
                       </View>
                     </View>
