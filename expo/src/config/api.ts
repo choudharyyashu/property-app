@@ -61,7 +61,7 @@ export async function apiFetch(
   pathOrUrl: string,
   options: RequestInit & { timeoutMs?: number } = {},
 ): Promise<Response> {
-  const { timeoutMs = 8000, headers, signal, ...rest } = options;
+  const { timeoutMs = 30000, headers, signal, ...rest } = options;
   const authHeaders = await getAuthHeaders(headers as Record<string, string> | undefined);
 
   const controller = new AbortController();
