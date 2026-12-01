@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiFetch } from '@/config/api';
 
 export type PaymentMethod = 'ACH' | 'Credit Card' | 'Debit Card' | 'Cash' | 'Check' | 'Wire';
 export type PaymentStatus = 'Completed' | 'Pending' | 'Failed' | 'Refunded';
@@ -178,6 +179,111 @@ class PaymentsStore {
       success: true,
       message: `Payment ${current.receiptNumber} updated successfully.`,
     };
+  }
+
+  private mapBackendMethod(method?: string): PaymentMethod {
+    const m = (method || '').toUpperCase();
+    if (m.includes('CREDIT')) return 'Credit Card';
+    if (m.includes('DEBIT')) return 'Debit Card';
+    if (m.includes('CASH')) return 'Cash';
+    if (m.includes('CHECK')) return 'Check';
+    if (m.includes('WIRE')) return 'Wire';
+    return 'ACH';
+  }
+
+  private mapFrontendMethod(method: PaymentMethod): string {
+    switch (method) {
+      case 'Credit Card':
+        return 'CREDIT_CARD';
+      case 'Debit Card':
+        return 'DEBIT_CARD';
+      case 'Cash':
+        return 'CASH';
+      case 'Check':
+        return 'CHECK';
+      case 'Wire':
+        return 'WIRE_TRANSFER';
+      default:
+        return 'ACH_BANK_TRANSFER';
+    }
+  }
+
+  private mapBackendStatus(status?: string): PaymentStatus {
+    const s = (status || '').toUpperCase();
+    if (s === 'PENDING') return 'Pending';
+    if (s === 'FAILED') return 'Failed';
+    if (s === 'REFUNDED') return 'Refunded';
+    return 'Completed';
+  }
+
+  async syncFromBackend(): Promise<void> {
+    try {
+      const res = await apiFetch('/api/v1/payments');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data)) return;
+      this.records = data.map((p: any, idx: number) => ({
+        id: p.id,
+        receiptNumber: p.referenceNo || `RCP-${3000 + idx}`,
+        tenantId: p.tenantId || '',
+        tenantName: p.tenantName || 'Resident',
+        property: p.propertyName || 'Portfolio',
+        unit: p.unitNumber || 'Unit',
+        amount: Number(p.amount || 0),
+        date: p.paidDate || '',
+        formattedDate: p.paidDate || '',
+        method: this.mapBackendMethod(p.method),
+        status: this.mapBackendStatus(p.status),
+        invoiceId: p.invoiceId || undefined,
+        invoiceNumber: p.invoiceNo || 'Direct Payment',
+        notes: 'Synced from backend',
+        isManual: false,
+      }));
+      this.persist();
+      this.notify();
+    } catch {
+      // Keep local cache if offline
+    }
+  }
+
+  async recordPaymentRemote(data: {
+    tenantId?: string;
+    tenantName: string;
+    property: string;
+    unit: string;
+    amount: number;
+    date: string;
+    method: PaymentMethod;
+    invoiceId?: string;
+    invoiceNumber?: string;
+    notes?: string;
+  }): Promise<{ success: boolean; message: string; record?: PaymentRecord }> {
+    if (!data.tenantId) {
+      return this.recordPayment(data);
+    }
+    try {
+      const res = await apiFetch('/api/v1/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId: data.tenantId,
+          invoiceId: data.invoiceId,
+          amount: data.amount,
+          method: this.mapFrontendMethod(data.method),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return { success: false, message: err?.message || 'Could not record payment.' };
+      }
+      await this.syncFromBackend();
+      return {
+        success: true,
+        message: `Payment of $${data.amount.toLocaleString()} recorded for ${data.tenantName}.`,
+        record: this.records[0],
+      };
+    } catch {
+      return { success: false, message: 'Network error while recording payment.' };
+    }
   }
 
   private async persist() {

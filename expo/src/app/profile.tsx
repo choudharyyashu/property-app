@@ -104,6 +104,14 @@ export default function ProfileScreen() {
       role === 'owner' ? ownerName : role === 'tenant' ? tenantName : pmName;
     const activePhone =
       role === 'owner' ? ownerPhone : role === 'tenant' ? tenantPhone : pmPhone;
+    const activeEmail =
+      role === 'owner' ? ownerEmail : role === 'tenant' ? tenantEmail : pmEmail;
+    const trimmedEmail = activeEmail.trim().toLowerCase();
+
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      Alert.alert('Invalid Email', 'Please enter a valid primary email address.');
+      return;
+    }
 
     try {
       const cachedRaw = await AsyncStorage.getItem('@whatslandlord_user');
@@ -112,6 +120,7 @@ export default function ProfileScreen() {
         ...cachedObj,
         fullName: activeName.trim(),
         phone: activePhone.trim(),
+        email: trimmedEmail,
       };
       await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(nextUser));
 
@@ -120,12 +129,16 @@ export default function ProfileScreen() {
         body: JSON.stringify({
           fullName: activeName.trim(),
           phone: activePhone.trim(),
+          email: trimmedEmail,
         }),
       });
-      if (res.ok) {
-        const updated = await res.json();
-        await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Update Failed', err?.message || 'Could not update your profile on server.');
+        return;
       }
+      const updated = await res.json();
+      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
     } catch {
       // Cached AsyncStorage update still persists locally
     }

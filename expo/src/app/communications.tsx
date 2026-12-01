@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 interface BroadcastRecord {
   id: string;
@@ -236,6 +237,34 @@ export default function CommunicationsScreen() {
 
   const totalUnreadChats = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/communications');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!active) return;
+        if (Array.isArray(data?.conversations) && data.conversations.length > 0) {
+          setConversations(data.conversations);
+          setSelectedConvId((prev) =>
+            data.conversations.some((c: ChatConversation) => c.id === prev)
+              ? prev
+              : data.conversations[0].id
+          );
+        }
+        if (Array.isArray(data?.broadcasts)) {
+          setHistory(data.broadcasts);
+        }
+      } catch {
+        // Keep fallback state if offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const selectedConversation = conversations.find((c) => c.id === selectedConvId) || conversations[0];
 
   const filteredConversations = conversations.filter(
@@ -248,61 +277,109 @@ export default function CommunicationsScreen() {
   const handleSelectConversation = (id: string) => {
     setSelectedConvId(id);
     setMobileChatOpen(true);
-    // Mark as read in local presentation state
-    setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c))
-    );
+    const target = conversations.find((c) => c.id === id);
+    if (target && target.unreadCount > 0) {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c))
+      );
+      apiFetch(`/api/v1/communications/conversations/${id}/read`, {
+        method: 'PATCH',
+      }).catch(() => {});
+    }
   };
 
-  const handleSendMessage = () => {
-    if (!messageText.trim()) return;
+  const handleSendMessage = async () => {
+    const trimmed = messageText.trim();
+    if (!trimmed || !selectedConversation) return;
 
-    const newMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
+    const targetConvId = selectedConversation.id;
+    const tempId = `msg-${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: tempId,
       sender: 'user',
-      text: messageText.trim(),
+      text: trimmed,
       timestamp: 'Just Now',
       status: 'sent',
     };
 
     setConversations((prev) =>
-      prev.map((c) => {
-        if (c.id === selectedConvId) {
-          return {
-            ...c,
-            lastMessage: newMsg.text,
-            lastTime: 'Just Now',
-            messages: [...c.messages, newMsg],
-          };
-        }
-        return c;
-      })
+      prev.map((c) =>
+        c.id === targetConvId
+          ? {
+              ...c,
+              lastMessage: trimmed,
+              lastTime: 'Just Now',
+              messages: [...c.messages, optimisticMsg],
+            }
+          : c
+      )
     );
-
     setMessageText('');
+
+    try {
+      const res = await apiFetch(`/api/v1/communications/conversations/${targetConvId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ text: trimmed }),
+      });
+      if (res.ok) {
+        const savedMsg: ChatMessage = await res.json();
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === targetConvId
+              ? {
+                  ...c,
+                  lastMessage: savedMsg.text,
+                  lastTime: savedMsg.timestamp,
+                  messages: c.messages.map((m) => (m.id === tempId ? savedMsg : m)),
+                }
+              : c
+          )
+        );
+      } else {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Message Not Saved', err?.message || 'Could not save message to server.');
+      }
+    } catch {
+      Alert.alert('Network Error', 'Could not reach the server to save this message.');
+    }
   };
 
-  const handleSendBroadcast = () => {
+  const handleSendBroadcast = async () => {
     if (!broadcastTitle.trim() || !broadcastMessage.trim()) {
       Alert.alert('Required Fields', 'Please enter both a title and message body for the broadcast.');
       return;
     }
-    const newBc: BroadcastRecord = {
-      id: `bc-${Date.now()}`,
+
+    const channel = sendSms && sendEmail ? 'SMS + Email' : sendSms ? 'SMS Only' : 'Email Only';
+    const payload = {
       title: broadcastTitle.trim(),
       message: broadcastMessage.trim(),
-      channel: sendSms && sendEmail ? 'SMS + Email' : sendSms ? 'SMS Only' : 'Email Only',
-      sentAt: 'Just Now',
+      channel,
       recipients: targetGroup,
     };
-    setHistory((prev) => [newBc, ...prev]);
-    setBroadcastTitle('');
-    setBroadcastMessage('');
-    setActiveTab('history');
-    Alert.alert(
-      'Broadcast Dispatched',
-      `Message successfully queued and sent to ${targetGroup} via ${newBc.channel}.`
-    );
+
+    try {
+      const res = await apiFetch('/api/v1/communications/broadcasts', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Broadcast Failed', err?.message || 'Could not dispatch broadcast.');
+        return;
+      }
+      const savedBc: BroadcastRecord = await res.json();
+      setHistory((prev) => [savedBc, ...prev]);
+      setBroadcastTitle('');
+      setBroadcastMessage('');
+      setActiveTab('history');
+      Alert.alert(
+        'Broadcast Dispatched',
+        `Message successfully queued and sent to ${targetGroup} via ${savedBc.channel}.`
+      );
+    } catch {
+      Alert.alert('Network Error', 'Could not reach the server to dispatch broadcast.');
+    }
   };
 
   return (

@@ -88,6 +88,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    void invoicesStore.syncFromBackend();
     return invoicesStore.subscribe((updated) => {
       setInvoices(updated);
       if (selectedInvoice) {
@@ -186,24 +187,28 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      const newInv = invoicesStore.createInvoice({
+    invoicesStore
+      .createInvoiceRemote({
         tenant: selectedResident,
-        dueDate: 'Nov 30, 2026',
+        dueDate: formDueDate,
         formattedDueDate: formDueDate,
         lineItems: validItems.map((li) => ({
           description: li.description.trim(),
           amount: parseFloat(li.amount) || 0,
         })),
         notes: invoiceNotes.trim(),
+      })
+      .then((res) => {
+        setIsSubmitting(false);
+        if (!res.success || !res.invoice) {
+          Alert.alert('Error', res.message || 'Could not create invoice.');
+          return;
+        }
+        showToast(`Invoice ${res.invoice.invoiceNumber} created and sent to ${selectedResident.name}!`);
+        setCurrentView('list');
+        setSelectedResident(null);
+        setInvoiceNotes('');
       });
-
-      setIsSubmitting(false);
-      showToast(`Invoice ${newInv.invoiceNumber} created and sent to ${selectedResident.name}!`);
-      setCurrentView('list');
-      setSelectedResident(null);
-      setInvoiceNotes('');
-    }, 450);
   };
 
   // Handler: Open AI Notice Modal
@@ -240,9 +245,9 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
   };
 
   // Handler: Delete Invoice
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const res = invoicesStore.deleteInvoice(deleteTarget.id);
+    const res = await invoicesStore.deleteInvoiceRemote(deleteTarget.id);
     setShowDeleteModal(false);
     if (!res.success) {
       Alert.alert('Accounting Restriction', res.message);
@@ -411,7 +416,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
     setShowRecordPaymentModal(true);
   };
 
-  const handleConfirmRecordPayment = () => {
+  const handleConfirmRecordPayment = async () => {
     if (!selectedInvoice) return;
     const val = parseFloat(payAmount) || selectedInvoice.outstandingBalance;
     if (val <= 0) {
@@ -419,9 +424,13 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
       return;
     }
 
-    const res = invoicesStore.recordPayment(selectedInvoice.id, val);
+    const res = await invoicesStore.recordPaymentRemote(selectedInvoice, val, payMethod);
     setShowRecordPaymentModal(false);
-    showToast(res.message);
+    if (!res.success) {
+      Alert.alert('Payment Error', res.message);
+    } else {
+      showToast(res.message);
+    }
   };
 
   // Bottom navigation tab click

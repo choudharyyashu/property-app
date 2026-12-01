@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BrandHeader } from './BrandHeader';
 import { apiFetch } from '@/config/api';
+import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { SafeAreaView } from 'react-native';
+
+const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 import {
   View,
   Text,
@@ -143,6 +147,22 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   useEffect(() => {
     (async () => {
       try {
+        const storedProfile = await AsyncStorage.getItem(COMPANY_PROFILE_STORAGE_KEY);
+        if (storedProfile) {
+          const parsed = JSON.parse(storedProfile);
+          if (parsed.coName) setCoName(parsed.coName);
+          if (parsed.coLegal) setCoLegal(parsed.coLegal);
+          if (parsed.hq) setHq(parsed.hq);
+          if (parsed.suppEmail) setSuppEmail(parsed.suppEmail);
+          if (parsed.helpPhone) setHelpPhone(parsed.helpPhone);
+          if (parsed.tz) setTz(parsed.tz);
+          if (parsed.cur) setCur(parsed.cur);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      try {
         const res = await apiFetch('/api/v1/settings');
         if (res.ok) {
           const data = await res.json();
@@ -158,6 +178,41 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       }
     })();
   }, []);
+
+  const { code: activeCurrencyCode, rate: activeCurrencyRate } = useCurrency();
+
+  const persistCompanyProfile = async () => {
+    const profilePayload = {
+      coName: coName.trim(),
+      coLegal: coLegal.trim(),
+      hq: hq.trim(),
+      suppEmail: suppEmail.trim(),
+      helpPhone: helpPhone.trim(),
+      tz,
+      cur,
+    };
+
+    try {
+      await AsyncStorage.setItem(COMPANY_PROFILE_STORAGE_KEY, JSON.stringify(profilePayload));
+      await currencyStore.setCurrency(cur);
+      const res = await apiFetch('/api/v1/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          companyName: profilePayload.coName || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Save Warning', err?.message || 'Saved locally, but server sync failed.');
+      } else {
+        Alert.alert('Profile Saved', 'Company profile updated and persisted.');
+      }
+      setEditProfile(false);
+    } catch {
+      Alert.alert('Save Warning', 'Saved locally, but could not reach the server.');
+      setEditProfile(false);
+    }
+  };
 
   const persistLateFeePolicy = async () => {
     try {
@@ -348,8 +403,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
-                  if (editProfile) Alert.alert('Profile Saved', 'Company profile updated (PUT /company/settings). Changes applied app-wide.');
-                  setEditProfile(!editProfile);
+                  if (editProfile) {
+                    void persistCompanyProfile();
+                  } else {
+                    setEditProfile(true);
+                  }
                 }}
               >
                 <Ionicons name={editProfile ? 'checkmark' : 'create-outline'} size={14} color="#1765F5" />
@@ -365,14 +423,25 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Field label="Helpline Phone" v={helpPhone} set={setHelpPhone} off={!editProfile} placeholder="+1 (800) 555-0199" />
             <Select label="System Timezone" v={tz} opts={TIMEZONES} set={setTz} off={!editProfile} />
             <Text style={s.help}>Midnight invoicing & cron jobs run in this timezone.</Text>
-            <Select label="Base Currency" v={cur} opts={CURRENCIES} set={setCur} off={!editProfile} />
+            <Select
+              label="Base Currency"
+              v={cur}
+              opts={CURRENCIES}
+              set={(nextCur: string) => {
+                setCur(nextCur);
+                void currencyStore.setCurrency(nextCur);
+              }}
+              off={!editProfile}
+            />
+            <Text style={s.help}>
+              Live FX rate ({activeCurrencyCode}): 1 USD = {activeCurrencyRate.toFixed(4)} {parseCurrencyCode(cur)}
+            </Text>
 
             {editProfile && (
               <TouchableOpacity
                 style={s.btn}
                 onPress={() => {
-                  Alert.alert('Profile Saved', 'Company profile updated (PUT /company/settings). Changes applied app-wide.');
-                  setEditProfile(false);
+                  void persistCompanyProfile();
                 }}
               >
                 <Ionicons name="checkmark-circle-outline" size={14} color="#FFFFFF" />

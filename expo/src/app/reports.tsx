@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { pmStore } from '@/store/pmStore';
 import { MAINTENANCE_DATA, RENT_PAYMENTS_DATA } from '@/data/mockData';
+import { apiFetch } from '@/config/api';
 
 export interface ReportDefinition {
   id: string;
@@ -206,6 +207,101 @@ const TENANT_FILTER_OPTIONS = [
 export function ReportsModuleContent() {
   const [selectedReport, setSelectedReport] =
     useState<ReportDefinition | null>(null);
+  const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
+  const [liveTenants, setLiveTenants] = useState<any[] | null>(null);
+  const [livePayments, setLivePayments] = useState<any[] | null>(null);
+  const [liveMaintenance, setLiveMaintenance] = useState<any[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [propRes, tenRes, payRes, maintRes] = await Promise.all([
+          apiFetch('/api/v1/properties'),
+          apiFetch('/api/v1/tenants'),
+          apiFetch('/api/v1/payments'),
+          apiFetch('/api/v1/maintenance/requests'),
+        ]);
+        if (!active) return;
+
+        if (propRes.ok) {
+          const props = await propRes.json();
+          if (Array.isArray(props)) {
+            const units: any[] = [];
+            props.forEach((p: any) => {
+              (p.units || []).forEach((u: any) => {
+                units.push({
+                  id: u.id,
+                  unitNumber: u.unitNumber || 'Unit',
+                  property: p.name || 'Property',
+                  tenant: u.leases?.[0]?.tenant?.name || '',
+                  status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
+                  rent: Number(u.monthlyRent || 0),
+                });
+              });
+            });
+            setLiveUnits(units);
+          }
+        }
+
+        if (tenRes.ok) {
+          const tens = await tenRes.json();
+          if (Array.isArray(tens)) {
+            setLiveTenants(
+              tens.map((t: any) => ({
+                id: t.id,
+                name: t.fullName || t.name || 'Tenant',
+                property: t.property || 'Property',
+                unit: t.unit || 'Unit',
+                balanceDue: Number(t.balanceDue ?? t.balance ?? 0),
+              })),
+            );
+          }
+        }
+
+        if (payRes.ok) {
+          const pays = await payRes.json();
+          if (Array.isArray(pays)) {
+            setLivePayments(
+              pays.map((p: any) => ({
+                id: p.id,
+                tenantName: p.tenantName || 'Resident',
+                propertyName: p.propertyName || 'Portfolio',
+                unitNumber: p.unitNumber || 'Unit',
+                amount: Number(p.amount || 0),
+                method: p.method || 'ACH',
+                date: p.paidDate || '',
+                status: p.status || 'PAID',
+              })),
+            );
+          }
+        }
+
+        if (maintRes.ok) {
+          const maints = await maintRes.json();
+          if (Array.isArray(maints)) {
+            setLiveMaintenance(
+              maints.map((m: any) => ({
+                id: m.id,
+                title: m.title || 'Maintenance Request',
+                propertyName: m.propertyName || m.property?.name || 'Property',
+                unitNumber: m.unitNumber || m.unit?.unitNumber || 'Unit',
+                category: m.category || 'General',
+                priority: m.priority || 'MEDIUM',
+                status: m.status || 'OPEN',
+                estimatedCost: Number(m.estimatedCost || 0),
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep local fallback if offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Filter states for Generated Report View (Matches Images 3 & 4)
   const [filterProperty, setFilterProperty] = useState('All Properties');
@@ -254,8 +350,8 @@ export function ReportsModuleContent() {
     // ========================================================================
     // GENERATED REPORT DETAIL VIEW (EXACT MATCH TO IMAGES 3 & 4)
     // ========================================================================
-    const allUnits = pmStore.getUnits();
-    const allTenants = pmStore.getTenants();
+    const allUnits = liveUnits !== null ? liveUnits : pmStore.getUnits();
+    const allTenants = liveTenants !== null ? liveTenants : pmStore.getTenants();
 
     const filteredUnits = allUnits.filter((u) => {
       const matchProp = filterProperty === 'All Properties' || u.property === filterProperty;
@@ -281,7 +377,7 @@ export function ReportsModuleContent() {
       (t) => t.balanceDue && t.balanceDue > 0
     );
 
-    const filteredMaintenance = MAINTENANCE_DATA.filter((m) => {
+    const filteredMaintenance = (liveMaintenance !== null ? liveMaintenance : MAINTENANCE_DATA).filter((m) => {
       const matchSearch =
         !searchQuery.trim() ||
         m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -291,7 +387,7 @@ export function ReportsModuleContent() {
       return matchSearch;
     });
 
-    const filteredPayments = RENT_PAYMENTS_DATA.filter((p) => {
+    const filteredPayments = (livePayments !== null ? livePayments : RENT_PAYMENTS_DATA).filter((p) => {
       const matchSearch =
         !searchQuery.trim() ||
         p.tenantName.toLowerCase().includes(searchQuery.toLowerCase()) ||

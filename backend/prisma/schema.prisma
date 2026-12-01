@@ -544,6 +544,60 @@ model TenantScreening {
   @@map("tenant_screenings")
 }
 
+// =============================================================================
+// 9. COMMUNICATIONS HUB (DIRECT CHAT & BROADCASTS)
+// =============================================================================
+
+model ChatConversation {
+  id             String        @id @default(uuid()) @db.VarChar(36)
+  companyId      String        @map("company_id") @db.VarChar(36)
+  name           String        @db.VarChar(150)
+  role           String        @db.VarChar(80)
+  propertyUnit   String        @map("property_unit") @db.VarChar(200)
+  avatarInitials String        @map("avatar_initials") @db.VarChar(8)
+  avatarColor    String        @default("#3B82F6") @map("avatar_color") @db.VarChar(20)
+  onlineStatus   String        @default("online") @map("online_status") @db.VarChar(20)
+  unreadCount    Int           @default(0) @map("unread_count")
+  lastMessage    String?       @map("last_message") @db.Text
+  lastTime       String?       @map("last_time") @db.VarChar(60)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  messages ChatMessage[]
+
+  @@index([companyId, updatedAt])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id             String           @id @default(uuid()) @db.VarChar(36)
+  conversationId String           @map("conversation_id") @db.VarChar(36)
+  sender         String           @db.VarChar(20)
+  text           String           @db.Text
+  timestampLabel String           @map("timestamp_label") @db.VarChar(60)
+  status         String?          @default("sent") @db.VarChar(20)
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model BroadcastRecord {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  companyId   String   @map("company_id") @db.VarChar(36)
+  title       String   @db.VarChar(200)
+  message     String   @db.Text
+  channel     String   @db.VarChar(60)
+  recipients  String   @db.VarChar(150)
+  sentAtLabel String   @map("sent_at_label") @db.VarChar(60)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("broadcast_records")
+}
+
 // Retain foundation health check
 model HealthCheck {
   id        Int      @id @default(autoincrement())

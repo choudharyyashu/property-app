@@ -23,6 +23,8 @@ import { CollectionPaymentsModule } from '@/components/wll/CollectionPaymentsMod
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
 import { drawerStore } from '@/store/drawerStore';
 import { paymentsStore } from '@/data/paymentsStore';
+import { invoicesStore } from '@/data/invoicesStore';
+import { apiFetch } from '@/config/api';
 
 export interface OverdueAccount {
   id: string;
@@ -260,6 +262,78 @@ export function CollectionPortalContent() {
   // Data states
   const [accounts, setAccounts] = useState<OverdueAccount[]>(INITIAL_OVERDUE_ACCOUNTS);
   const [transactions, setTransactions] = useState<CashflowTransaction[]>(INITIAL_TRANSACTIONS);
+  const [backendTotalCollected, setBackendTotalCollected] = useState<number | null>(null);
+
+  const hydrateCollectionPortal = async () => {
+    await Promise.all([
+      invoicesStore.syncFromBackend(),
+      paymentsStore.syncFromBackend(),
+    ]);
+
+    const invs = invoicesStore.getInvoices();
+    const overdueList: OverdueAccount[] = invs
+      .filter((inv) => inv.outstandingBalance > 0 && inv.status !== 'Paid')
+      .map((inv) => {
+        const parts = inv.tenantName.split(/\s+/).filter(Boolean);
+        const initials =
+          parts.length >= 2
+            ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+            : inv.tenantName.slice(0, 2).toUpperCase();
+        const bracket: '1-30' | '31-60' | '60+' =
+          inv.daysOverdue > 60 ? '60+' : inv.daysOverdue > 30 ? '31-60' : '1-30';
+        return {
+          id: inv.id,
+          tenantName: inv.tenantName,
+          initials: initials || 'TN',
+          unit: inv.unit,
+          property: inv.propertyName,
+          amount: inv.outstandingBalance,
+          daysPastDue: inv.daysOverdue,
+          agingBracket: bracket,
+          phone: inv.tenantPhone || '',
+          lastContact: `Due ${inv.dueDate}`,
+          status: inv.daysOverdue > 30 ? 'Demand Notice' : inv.daysOverdue > 0 ? 'Reminder Sent' : 'Grace Period',
+          statusColor: inv.daysOverdue > 30 ? '#EA580C' : inv.daysOverdue > 0 ? '#D97706' : '#2563EB',
+          statusBg: inv.daysOverdue > 30 ? '#FFEDD5' : inv.daysOverdue > 0 ? '#FEF3C7' : '#EFF6FF',
+          alertSent: false,
+        };
+      });
+    if (overdueList.length > 0 || invs.length > 0) {
+      setAccounts(overdueList);
+    }
+
+    const pays = paymentsStore.getPayments();
+    if (pays.length > 0) {
+      setTransactions(
+        pays.map((p) => ({
+          id: p.id,
+          date: p.date,
+          type: 'Rent Payment',
+          party: p.tenantName,
+          unitOrDesc: `${p.unit} • ${p.method}`,
+          amount: p.amount,
+          direction: 'inflow',
+          status: p.status === 'Pending' ? 'Pending' : 'Completed',
+        }))
+      );
+    }
+
+    try {
+      const dashRes = await apiFetch('/api/v1/billing/dashboard');
+      if (dashRes.ok) {
+        const dash = await dashRes.json();
+        if (typeof dash?.collected === 'number') {
+          setBackendTotalCollected(dash.collected);
+        }
+      }
+    } catch {
+      // Keep local summary
+    }
+  };
+
+  useEffect(() => {
+    void hydrateCollectionPortal();
+  }, []);
   const [filterAging, setFilterAging] = useState<'all' | '1-30' | '31-60' | '60+'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAccount, setSelectedAccount] = useState<OverdueAccount | null>(null);
@@ -288,7 +362,10 @@ export function CollectionPortalContent() {
   const totalOverdue = accounts.reduce((sum, a) => sum + a.amount, 0);
 
   // Dynamic KPI calculations from authoritative records
-  const totalCollections = paymentsStore.getPayments().reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalCollections =
+    backendTotalCollected !== null
+      ? backendTotalCollected
+      : paymentsStore.getPayments().reduce((sum, p) => sum + (p.amount || 0), 0);
   const totalOwnerPayouts = transactions
     .filter((t) => t.type === 'Owner Payout')
     .reduce((sum, t) => sum + t.amount, 0);
@@ -303,7 +380,7 @@ export function CollectionPortalContent() {
     }, 2800);
   };
 
-  const handleRefreshLedger = () => {
+  const handleRefreshLedger = async () => {
     setIsRefreshing(true);
     spinValue.setValue(0);
     Animated.timing(spinValue, {
@@ -312,10 +389,9 @@ export function CollectionPortalContent() {
       useNativeDriver: true,
     }).start();
 
-    setTimeout(() => {
-      setIsRefreshing(false);
-      showToast(isES ? 'Métricas de flujo y cobros actualizadas.' : 'Cashflow & ledger metrics updated.');
-    }, 600);
+    await hydrateCollectionPortal();
+    setIsRefreshing(false);
+    showToast(isES ? 'Métricas de flujo y cobros actualizadas.' : 'Cashflow & ledger metrics updated.');
   };
 
   const handleSendReminder = (acc: OverdueAccount) => {
@@ -341,24 +417,32 @@ export function CollectionPortalContent() {
     setShowPaymentModal(true);
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
     if (!selectedAccount) return;
     const paidVal = parseFloat(recordAmount) || selectedAccount.amount;
 
-    setAccounts((prev) => prev.filter((a) => a.id !== selectedAccount.id));
-
-    // Append completed transaction
-    const newTx: CashflowTransaction = {
-      id: `tx-${Date.now()}`,
-      date: 'Just Now',
-      type: 'Rent Payment',
-      party: selectedAccount.tenantName,
-      unitOrDesc: `${selectedAccount.unit} • ${paymentMethod}`,
-      amount: paidVal,
-      direction: 'inflow',
-      status: 'Completed',
-    };
-    setTransactions((prev) => [newTx, ...prev]);
+    const matchingInv = invoicesStore.getInvoiceById(selectedAccount.id);
+    if (matchingInv) {
+      const res = await invoicesStore.recordPaymentRemote(matchingInv, paidVal, paymentMethod);
+      if (!res.success) {
+        Alert.alert('Payment Failed', res.message);
+        return;
+      }
+      await hydrateCollectionPortal();
+    } else {
+      setAccounts((prev) => prev.filter((a) => a.id !== selectedAccount.id));
+      const newTx: CashflowTransaction = {
+        id: `tx-${Date.now()}`,
+        date: 'Just Now',
+        type: 'Rent Payment',
+        party: selectedAccount.tenantName,
+        unitOrDesc: `${selectedAccount.unit} • ${paymentMethod}`,
+        amount: paidVal,
+        direction: 'inflow',
+        status: 'Completed',
+      };
+      setTransactions((prev) => [newTx, ...prev]);
+    }
 
     setShowPaymentModal(false);
     const successMsg = isES
