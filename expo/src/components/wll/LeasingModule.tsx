@@ -7,11 +7,12 @@ import {
   TextInput,
   Alert,
   Modal,
+  Platform,
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pmStore } from '@/store/pmStore';
-import { apiFetch } from '@/config/api';
+import { apiFetch, downloadBackendFile } from '@/config/api';
 
 export const LEASING_TABS = [
   'Leads',
@@ -1478,7 +1479,15 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     </View>
                     <View style={{ width: 110, flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
                       <TouchableOpacity
-                        onPress={() => Alert.alert('Lease PDF', `Digital certified agreement loaded for ${l.resident}. Verified on DocuSign.`)}
+                        onPress={() => {
+                          downloadBackendFile(
+                            `/api/v1/leases/${l.id}/pdf`,
+                            `Lease_${l.resident.replace(/\s+/g, '_')}.pdf`,
+                            true,
+                          ).catch((err: unknown) =>
+                            Alert.alert('Lease PDF', (err as Error)?.message || 'Unable to load lease PDF.'),
+                          );
+                        }}
                       >
                         <Ionicons name="eye-outline" size={16} color="#94A3B8" />
                       </TouchableOpacity>
@@ -1488,15 +1497,28 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         <Ionicons name="warning-outline" size={16} color="#F59E0B" />
                       </TouchableOpacity>
                       <TouchableOpacity
-                        onPress={() => {
-                          Alert.alert('Delete Lease', `Terminate lease #${l.leaseNum} and archive ledger?`, [
-                            { text: 'Cancel', style: 'cancel' },
-                            {
-                              text: 'Delete',
-                              style: 'destructive',
-                              onPress: () => setLeases((prev) => prev.filter((x) => x.id !== l.id)),
-                            },
-                          ]);
+                        onPress={async () => {
+                          const performDelete = async () => {
+                            try {
+                              const res = await apiFetch(`/api/v1/leases/${l.id}`, { method: 'DELETE' });
+                              if (!res.ok && res.status !== 404) {
+                                throw new Error(`Delete failed (${res.status})`);
+                              }
+                              setLeases((prev) => prev.filter((x) => x.id !== l.id));
+                            } catch (err: unknown) {
+                              Alert.alert('Delete Lease', (err as Error)?.message || 'Unable to delete lease.');
+                            }
+                          };
+                          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                            if (window.confirm(`Terminate lease #${l.leaseNum} (${l.resident})?`)) {
+                              await performDelete();
+                            }
+                          } else {
+                            Alert.alert('Delete Lease', `Terminate lease #${l.leaseNum} and archive ledger?`, [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Delete', style: 'destructive', onPress: performDelete },
+                            ]);
+                          }
                         }}
                       >
                         <Ionicons name="trash-outline" size={16} color="#F87171" />
