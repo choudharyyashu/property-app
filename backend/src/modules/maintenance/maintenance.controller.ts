@@ -65,6 +65,15 @@ export class MaintenanceController {
     return this.maintenanceService.listStaff(this.resolveCompanyId(user, companyId));
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Post('staff')
+  createStaff(
+    @Body() body: { fullName: string; email: string; phone?: string },
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.createStaff(body, this.resolveCompanyId(user));
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('work-orders')
   listWorkOrders(
