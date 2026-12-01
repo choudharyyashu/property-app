@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { PropertiesModule } from './modules/properties/properties.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
@@ -27,11 +28,12 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
     // ── Health Check ──
     HealthModule,
 
-    // ── Phase 2, 3 & 4 Modules ──
+    // ── Phase 2, 3, 4 & 5 Modules ──
     UsersModule,
     AuthModule,
     PropertiesModule,
     TenantsModule,
+    BillingModule,
 
     // ── Future Phase Modules ──
     // RolesModule,         // Phase 2
