@@ -459,7 +459,11 @@ export class CommunicationsService {
     };
   }
 
-  async createConversation(companyId: string | null | undefined, dto: CreateConversationDto) {
+  async createConversation(
+    companyId: string | null | undefined,
+    dto: CreateConversationDto,
+    currentUserId?: string,
+  ) {
     const resolvedCompanyId = this.requireCompanyId(companyId);
     const trimmedName = dto.name.trim();
     const parts = trimmedName.split(/\s+/).filter(Boolean);
@@ -471,6 +475,7 @@ export class CommunicationsService {
     const created = await this.prisma.chatConversation.create({
       data: {
         companyId: resolvedCompanyId,
+        participantAId: currentUserId || null,
         name: trimmedName,
         role: dto.role?.trim() || 'Tenant',
         propertyUnit: dto.propertyUnit?.trim() || 'General Inquiry',
@@ -512,11 +517,7 @@ export class CommunicationsService {
         companyId: resolvedCompanyId,
         ...(currentUserId
           ? {
-              OR: [
-                { participantAId: currentUserId },
-                { participantBId: currentUserId },
-                { participantAId: null },
-              ],
+              OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
             }
           : {}),
       },
@@ -557,10 +558,22 @@ export class CommunicationsService {
     };
   }
 
-  async markConversationRead(companyId: string | null | undefined, conversationId: string) {
+  async markConversationRead(
+    companyId: string | null | undefined,
+    conversationId: string,
+    currentUserId?: string,
+  ) {
     const resolvedCompanyId = this.requireCompanyId(companyId);
     const conv = await this.prisma.chatConversation.findFirst({
-      where: { id: conversationId, companyId: resolvedCompanyId },
+      where: {
+        id: conversationId,
+        companyId: resolvedCompanyId,
+        ...(currentUserId
+          ? {
+              OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
+            }
+          : {}),
+      },
     });
 
     if (!conv) {
@@ -575,7 +588,17 @@ export class CommunicationsService {
     return { id: conv.id, unreadCount: 0 };
   }
 
-  async createBroadcast(companyId: string | null | undefined, dto: CreateBroadcastDto) {
+  async createBroadcast(
+    companyId: string | null | undefined,
+    dto: CreateBroadcastDto,
+    actorRole?: string,
+  ) {
+    if (actorRole) {
+      const normalized = actorRole.toUpperCase().replace(/\s+/g, '_');
+      if (!['SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER'].includes(normalized)) {
+        throw new ForbiddenException('You do not have permission to send broadcasts');
+      }
+    }
     const resolvedCompanyId = this.requireCompanyId(companyId);
     const sentAtLabel = this.formatBroadcastTimestamp();
 

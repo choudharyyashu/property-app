@@ -97,15 +97,29 @@ export class UsersService {
   }
 
   private mapRoleInput(role?: string): UserRole {
-    const r = (role || '').toUpperCase();
+    const r = (role || '').toUpperCase().replace(/\s+/g, '_');
+    if (r.includes('SUPER')) return UserRole.SUPER_ADMIN;
     if (r.includes('COLLECTION')) return UserRole.COLLECTION;
-    if (r.includes('ADMIN') && !r.includes('SUPER')) return UserRole.ADMIN;
+    if (r.includes('ADMIN')) return UserRole.ADMIN;
     if (r.includes('OWNER')) return UserRole.OWNER;
     if (r.includes('TENANT')) return UserRole.TENANT;
     if (r.includes('MAINTENANCE') || r.includes('INSPECTION') || r.includes('STAFF')) {
       return UserRole.STAFF;
     }
     return UserRole.PROPERTY_MANAGER;
+  }
+
+  private assertCanManageTargetRole(actorRole: string | undefined, targetRole: UserRole) {
+    const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (actor === 'SUPER_ADMIN') {
+      return;
+    }
+    if (targetRole === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only SUPER_ADMIN can manage SUPER_ADMIN accounts');
+    }
+    if (targetRole === UserRole.ADMIN && actor !== 'ADMIN') {
+      throw new ForbiddenException('Only ADMIN or SUPER_ADMIN can manage ADMIN accounts');
+    }
   }
 
   private formatRoleLabel(role: UserRole): string {
@@ -158,10 +172,14 @@ export class UsersService {
   async createForCompany(
     companyId: string | null | undefined,
     dto: { fullName: string; email: string; phone?: string; role?: string; password?: string },
+    actorRole?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
+    const targetRole = this.mapRoleInput(dto.role);
+    this.assertCanManageTargetRole(actorRole, targetRole);
+
     const normalizedEmail = dto.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       throw new BadRequestException('Please enter a valid email address');
@@ -178,7 +196,7 @@ export class UsersService {
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         phone: dto.phone?.trim() || null,
-        role: this.mapRoleInput(dto.role),
+        role: targetRole,
         passwordHash,
         isVerified: true,
       },
@@ -198,6 +216,8 @@ export class UsersService {
     companyId: string | null | undefined,
     id: string,
     dto: { fullName?: string; email?: string; phone?: string; role?: string },
+    actorId?: string,
+    actorRole?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
@@ -205,6 +225,20 @@ export class UsersService {
     const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
     if (!existing) {
       throw new NotFoundException('User not found');
+    }
+
+    this.assertCanManageTargetRole(actorRole, existing.role);
+
+    if (actorId && id === actorId && dto.role !== undefined) {
+      const requestedRole = this.mapRoleInput(dto.role);
+      if (requestedRole !== existing.role) {
+        throw new ForbiddenException('You cannot modify your own role');
+      }
+    }
+
+    const nextRole = dto.role !== undefined ? this.mapRoleInput(dto.role) : undefined;
+    if (nextRole !== undefined) {
+      this.assertCanManageTargetRole(actorRole, nextRole);
     }
 
     let normalizedEmail: string | undefined;
@@ -225,7 +259,7 @@ export class UsersService {
         ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
         ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
-        ...(dto.role !== undefined ? { role: this.mapRoleInput(dto.role) } : {}),
+        ...(nextRole !== undefined ? { role: nextRole } : {}),
       },
     });
 
@@ -243,14 +277,20 @@ export class UsersService {
     companyId: string | null | undefined,
     id: string,
     status: 'Active' | 'Suspended' | 'Revoked',
+    actorId?: string,
+    actorRole?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
+    }
+    if (actorId && id === actorId && status !== 'Active') {
+      throw new BadRequestException('You cannot suspend or revoke your own account');
     }
     const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
     if (!existing) {
       throw new NotFoundException('User not found');
     }
+    this.assertCanManageTargetRole(actorRole, existing.role);
     const isVerified = status === 'Active';
     await this.prisma.user.update({
       where: { id },
@@ -263,6 +303,7 @@ export class UsersService {
     companyId: string | null | undefined,
     id: string,
     currentUserId?: string,
+    actorRole?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
@@ -274,6 +315,7 @@ export class UsersService {
     if (!existing) {
       throw new NotFoundException('User not found');
     }
+    this.assertCanManageTargetRole(actorRole, existing.role);
     await this.prisma.user.delete({ where: { id } });
     return { id, deleted: true };
   }

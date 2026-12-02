@@ -51,9 +51,13 @@ export class UsersController {
       password?: string;
     },
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.usersService.createForCompany(this.resolveCompanyId(user, companyId), body);
+    return this.usersService.createForCompany(
+      this.resolveCompanyId(user, companyId),
+      body,
+      user?.role,
+    );
   }
 
   @Patch(':id')
@@ -67,12 +71,14 @@ export class UsersController {
       role?: string;
     },
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.usersService.updateForCompany(
       this.resolveCompanyId(user, companyId),
       id,
       body,
+      user?.id,
+      user?.role,
     );
   }
 
@@ -81,12 +87,14 @@ export class UsersController {
     @Param('id') id: string,
     @Body() body: { status: 'Active' | 'Suspended' | 'Revoked' },
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.usersService.updateStatusForCompany(
       this.resolveCompanyId(user, companyId),
       id,
       body.status,
+      user?.id,
+      user?.role,
     );
   }
 
@@ -100,6 +108,7 @@ export class UsersController {
       this.resolveCompanyId(user, companyId),
       id,
       user?.id,
+      user?.role,
     );
   }
 }

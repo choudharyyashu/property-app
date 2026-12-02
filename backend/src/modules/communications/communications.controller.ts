@@ -2,14 +2,16 @@ import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@ne
 import { CommunicationsService } from './communications.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import {
   CreateBroadcastDto,
   CreateConversationDto,
   SendMessageDto,
 } from './dto/communications.dto';
 
-@UseGuards(JwtAuthGuard, CompanyScopeGuard)
+@UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
 @Controller('communications')
 export class CommunicationsController {
   constructor(private readonly communicationsService: CommunicationsService) {}
@@ -24,6 +26,7 @@ export class CommunicationsController {
     return user?.companyId || undefined;
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF', 'COLLECTION')
   @Get()
   getHubData(
     @Query('companyId') companyId?: string,
@@ -36,18 +39,21 @@ export class CommunicationsController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Post('conversations')
   createConversation(
     @Body() body: CreateConversationDto,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.communicationsService.createConversation(
       this.resolveCompanyId(user, companyId),
       body,
+      user?.id,
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Post('conversations/:id/messages')
   sendMessage(
     @Param('id') id: string,
@@ -63,18 +69,21 @@ export class CommunicationsController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Patch('conversations/:id/read')
   markAsRead(
     @Param('id') id: string,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.communicationsService.markConversationRead(
       this.resolveCompanyId(user, companyId),
       id,
+      user?.id,
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post('broadcasts')
   createBroadcast(
     @Body() body: CreateBroadcastDto,
@@ -84,6 +93,7 @@ export class CommunicationsController {
     return this.communicationsService.createBroadcast(
       this.resolveCompanyId(user, companyId),
       body,
+      user?.role,
     );
   }
 }
