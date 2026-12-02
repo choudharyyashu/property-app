@@ -15,9 +15,9 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { pmStore } from '@/store/pmStore';
-import { MAINTENANCE_DATA, RENT_PAYMENTS_DATA } from '@/data/mockData';
 import { apiFetch } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { exportCsvFile, exportExcelFile, exportTablePdfFile } from '@/utils/exportFile';
 
 export interface ReportDefinition {
   id: string;
@@ -168,29 +168,7 @@ interface ExportLogItem {
   size: string;
 }
 
-const INITIAL_EXPORT_LOGS: ExportLogItem[] = [
-  {
-    id: 'exp-1',
-    reportName: 'Profit & Loss Statement',
-    format: 'PDF',
-    timestamp: '2026-10-28 16:40',
-    size: '420 KB',
-  },
-  {
-    id: 'exp-2',
-    reportName: 'Rent Roll Report',
-    format: 'Excel',
-    timestamp: '2026-10-27 11:15',
-    size: '285 KB',
-  },
-  {
-    id: 'exp-3',
-    reportName: 'Delinquency Report',
-    format: 'CSV',
-    timestamp: '2026-10-25 09:30',
-    size: '112 KB',
-  },
-];
+const INITIAL_EXPORT_LOGS: ExportLogItem[] = [];
 
 const PROPERTY_FILTER_OPTIONS = [
   'All Properties',
@@ -332,20 +310,76 @@ export function ReportsModuleContent() {
     setOpenDropdown(null);
   };
 
-  const handleExportReport = (format: 'CSV' | 'Excel' | 'PDF') => {
-    const rTitle = selectedReport?.title || 'Profit & Loss Statement';
-    const newLog: ExportLogItem = {
-      id: `exp-${Date.now()}`,
-      reportName: rTitle,
-      format,
-      timestamp: '2026-10-28 16:55',
-      size: format === 'PDF' ? '440 KB' : format === 'Excel' ? '310 KB' : '125 KB',
-    };
-    setExportLogs((prev) => [newLog, ...prev]);
-    Alert.alert(
-      `Exported ${format}`,
-      `"${rTitle}" (${filterProperty} • ${filterUnit}) has been exported as ${format} and logged in the Reporting Export & Audit Center.`
-    );
+  const handleExportReport = async (format: 'CSV' | 'Excel' | 'PDF') => {
+    const rTitle = selectedReport?.title || 'Financial Report';
+    const slug = rTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+
+    let headers: string[] = ['Category', 'Amount'];
+    let rows: Array<Array<unknown>> = [];
+
+    if (selectedReport?.id === 'rent_payments') {
+      headers = ['Tenant', 'Property', 'Unit', 'Amount', 'Method', 'Date', 'Status'];
+      rows = (livePayments || []).map((p: any) => [
+        p.tenantName,
+        p.propertyName,
+        p.unitNumber,
+        formatCurrency(p.amount),
+        p.method,
+        p.date,
+        p.status,
+      ]);
+    } else if (selectedReport?.id === 'maintenance') {
+      headers = ['Title', 'Property', 'Unit', 'Category', 'Priority', 'Status', 'Estimated Cost'];
+      rows = (liveMaintenance || []).map((m: any) => [
+        m.title,
+        m.propertyName,
+        m.unitNumber,
+        m.category,
+        m.priority,
+        m.status,
+        formatCurrency(m.estimatedCost),
+      ]);
+    } else if (selectedReport?.id === 'delinquency') {
+      headers = ['Tenant', 'Property', 'Unit', 'Balance Due'];
+      rows = (liveTenants || [])
+        .filter((t: any) => Number(t.balanceDue || 0) > 0)
+        .map((t: any) => [t.name, t.property, t.unit, formatCurrency(t.balanceDue)]);
+    } else if (selectedReport?.id === 'occupancy' || selectedReport?.id === 'rent_roll') {
+      headers = ['Property', 'Unit', 'Tenant', 'Status', 'Monthly Rent'];
+      rows = (liveUnits || []).map((u: any) => [
+        u.property,
+        u.unitNumber,
+        u.tenant || 'Vacant',
+        u.status,
+        formatCurrency(u.rent),
+      ]);
+    } else if (selectedReport) {
+      headers = ['Type', 'Item', 'Amount'];
+      rows = [
+        ...selectedReport.revenues.map((r) => ['Revenue', r.label, r.amount]),
+        ...selectedReport.expenses.map((e) => ['Expense', e.label, e.amount]),
+      ];
+    }
+
+    let ok = false;
+    if (format === 'CSV') {
+      ok = await exportCsvFile(`${slug}.csv`, headers, rows);
+    } else if (format === 'Excel') {
+      ok = await exportExcelFile(slug, rTitle, headers, rows);
+    } else {
+      ok = await exportTablePdfFile(`${slug}.pdf`, rTitle, `${filterProperty} • ${filterUnit}`, headers, rows);
+    }
+
+    if (ok) {
+      const newLog: ExportLogItem = {
+        id: `exp-${Date.now()}`,
+        reportName: rTitle,
+        format,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        size: `${Math.max(1, rows.length)} rows`,
+      };
+      setExportLogs((prev) => [newLog, ...prev]);
+    }
   };
 
   if (selectedReport) {
@@ -379,7 +413,7 @@ export function ReportsModuleContent() {
       (t) => t.balanceDue && t.balanceDue > 0
     );
 
-    const filteredMaintenance = (liveMaintenance !== null ? liveMaintenance : MAINTENANCE_DATA).filter((m) => {
+    const filteredMaintenance = (liveMaintenance || []).filter((m) => {
       const matchSearch =
         !searchQuery.trim() ||
         m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -389,7 +423,7 @@ export function ReportsModuleContent() {
       return matchSearch;
     });
 
-    const filteredPayments = (livePayments !== null ? livePayments : RENT_PAYMENTS_DATA).filter((p) => {
+    const filteredPayments = (livePayments || []).filter((p) => {
       const matchSearch =
         !searchQuery.trim() ||
         p.tenantName.toLowerCase().includes(searchQuery.toLowerCase()) ||

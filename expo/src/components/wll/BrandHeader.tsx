@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { WLLColors, FontFamilies } from '@/constants/theme';
-import { NOTIFICATIONS_DATA } from '@/data/mockData';
+import { apiFetch } from '@/config/api';
 import { drawerStore } from '@/store/drawerStore';
 
 interface BrandHeaderProps {
@@ -23,7 +23,26 @@ export function BrandHeader({
   onRightAction,
   lightMode = true,
 }: BrandHeaderProps) {
-  const unreadCount = NOTIFICATIONS_DATA.filter((n) => !n.read).length;
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/notifications');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (Array.isArray(data) && active) {
+          setUnreadCount(data.filter((n: any) => !n.read).length);
+        }
+      } catch {
+        // Keep 0 if offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <View style={[styles.container, !lightMode && styles.containerDark]}>

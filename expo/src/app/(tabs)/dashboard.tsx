@@ -139,12 +139,12 @@ const HERO_METRICS = [
 ];
 
 const INCOME_EXPENSE_DATA = [
-  { month: 'May', income: 95000, expense: 38000 },
-  { month: 'Jun', income: 80000, expense: 32000 },
-  { month: 'Jul', income: 95000, expense: 38000 },
-  { month: 'Aug', income: 80000, expense: 32000 },
-  { month: 'Sep', income: 95000, expense: 38000 },
-  { month: 'Oct', income: 80000, expense: 2000 },
+  { month: 'May', income: 0, expense: 0 },
+  { month: 'Jun', income: 0, expense: 0 },
+  { month: 'Jul', income: 0, expense: 0 },
+  { month: 'Aug', income: 0, expense: 0 },
+  { month: 'Sep', income: 0, expense: 0 },
+  { month: 'Oct', income: 0, expense: 0 },
 ];
 
 const REVENUE_GROWTH_DATA = [
