@@ -22,6 +22,7 @@ import {
 import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, roleStore } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { useCurrency } from '@/store/currencyStore';
+import { apiFetch } from '@/config/api';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
@@ -318,8 +319,67 @@ function PropertyManagerDashboardView({
 
   // Part 2 (Property Manager) States
   const { formatCurrency } = useCurrency();
-  const [propertiesList] = useProperties();
-  const [unitsList] = useUnits();
+  const [storePropertiesList] = useProperties();
+  const [storeUnitsList] = useUnits();
+  const [liveProperties, setLiveProperties] = useState<any[] | null>(null);
+  const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
+  const [superAdminStats, setSuperAdminStats] = useState<{
+    activeCompanies: number;
+    totalCompanies: number;
+    activeUsers: number;
+    mrr: number;
+    arr: number;
+    planDistribution?: { proPct: number; enterprisePct: number; starterPct: number };
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/properties');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!Array.isArray(data) || !active) return;
+        const mappedProps = data.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          address: p.address || '',
+          revenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
+          monthlyRevenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
+        }));
+        const mappedUnits: any[] = [];
+        data.forEach((p: any) => {
+          (p.units || []).forEach((u: any) => {
+            mappedUnits.push({
+              id: u.id,
+              unitNumber: u.unitNumber,
+              property: p.name,
+              status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
+              rent: Number(u.monthlyRent || 0),
+            });
+          });
+        });
+        setLiveProperties(mappedProps);
+        setLiveUnits(mappedUnits);
+
+        const saRes = await apiFetch('/api/v1/billing/superadmin-summary');
+        if (saRes.ok && active) {
+          const saData = await saRes.json();
+          if (saData && typeof saData.activeUsers === 'number') {
+            setSuperAdminStats(saData);
+          }
+        }
+      } catch {
+        // Keep pmStore fallback if offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const propertiesList = liveProperties !== null ? liveProperties : storePropertiesList;
+  const unitsList = liveUnits !== null ? liveUnits : storeUnitsList;
   const [selectedMonth, setSelectedMonth] = useState('Jun');
   const [activeTrendTab, setActiveTrendTab] = useState<'revenue' | 'occupancy'>(
     'revenue'
@@ -424,9 +484,9 @@ function PropertyManagerDashboardView({
   const heroMetrics = [
     {
       id: 'rev',
-      label: 'MONTHLY REVENUE',
+      label: 'MONTHLY RENT',
       value: formattedRevenue,
-      badge: 'Active Lease Rent',
+      badge: 'From active leases',
       badgeColor: '#10B981',
       icon: 'cash-outline',
       iconColor: '#10B981',
@@ -434,9 +494,9 @@ function PropertyManagerDashboardView({
     },
     {
       id: 'exp',
-      label: 'EXPENSES',
+      label: 'MONTHLY EXPENSES',
       value: estimatedExpenses,
-      badge: 'Estimated operating',
+      badge: 'Maintenance & bills',
       badgeColor: '#64748B',
       icon: 'receipt-outline',
       iconColor: '#EF4444',
@@ -444,9 +504,9 @@ function PropertyManagerDashboardView({
     },
     {
       id: 'props',
-      label: 'TOTAL PROPERTIES',
+      label: 'PROPERTIES',
       value: String(activePropertiesCount),
-      badge: `${activePropertiesCount} Active Assets`,
+      badge: `${activePropertiesCount} Active`,
       badgeColor: '#3B82F6',
       icon: 'business-outline',
       iconColor: '#3B82F6',
@@ -454,9 +514,9 @@ function PropertyManagerDashboardView({
     },
     {
       id: 'units',
-      label: 'TOTAL UNITS',
+      label: 'UNITS',
       value: String(totalUnitsCount),
-      badge: `${totalUnitsCount} Registered`,
+      badge: `${occupiedUnitsCount} Rented • ${vacantUnitsCount} Empty`,
       badgeColor: '#64748B',
       icon: 'home-outline',
       iconColor: '#38BDF8',
@@ -589,10 +649,10 @@ function PropertyManagerDashboardView({
                   </View>
                 </View>
                 <Text style={styles.metricValue}>
-                  {companiesList.filter((c) => c.status === 'Active').length}
+                  {superAdminStats ? superAdminStats.activeCompanies : companiesList.filter((c) => c.status === 'Active').length}
                 </Text>
                 <Text style={[styles.metricBadge, { color: '#10B981' }]}>
-                  {companiesList.length} Total Orgs
+                  {superAdminStats ? superAdminStats.totalCompanies : companiesList.length} Total Orgs
                 </Text>
               </View>
 
@@ -603,7 +663,7 @@ function PropertyManagerDashboardView({
                     <Ionicons name="people-outline" size={15} color="#38BDF8" />
                   </View>
                 </View>
-                <Text style={styles.metricValue}>148</Text>
+                <Text style={styles.metricValue}>{superAdminStats ? superAdminStats.activeUsers : 0}</Text>
                 <Text style={[styles.metricBadge, { color: '#94A3B8' }]}>
                   Managers, Owners & Tenants
                 </Text>
@@ -611,7 +671,7 @@ function PropertyManagerDashboardView({
 
               <View style={styles.metricCard}>
                 <View style={styles.metricTop}>
-                  <Text style={styles.metricLabel}>MRR (SAAS REVENUE)</Text>
+                  <Text style={styles.metricLabel}>MONTHLY RENT TOTAL</Text>
                   <View style={styles.metricIconBox}>
                     <Ionicons
                       name="trending-up-outline"
@@ -620,290 +680,13 @@ function PropertyManagerDashboardView({
                     />
                   </View>
                 </View>
-                <Text style={styles.metricValue}>$14,850</Text>
+                <Text style={styles.metricValue}>{formatCurrency(superAdminStats ? superAdminStats.mrr : 0)}</Text>
                 <Text style={[styles.metricBadge, { color: '#10B981' }]}>
-                  ↗ 98.5% Paid Retention
+                  Active leases total
                 </Text>
               </View>
 
-              <View style={styles.metricCard}>
-                <View style={styles.metricTop}>
-                  <Text style={styles.metricLabel}>STORAGE USED</Text>
-                  <View style={styles.metricIconBox}>
-                    <Ionicons name="cloud-outline" size={15} color="#A78BFA" />
-                  </View>
-                </View>
-                <Text style={styles.metricValue}>48.5 GB</Text>
-                <Text style={[styles.metricBadge, { color: '#94A3B8' }]}>
-                  DB & Cloudinary Vault
-                </Text>
-              </View>
-            </View>
-
-            {/* 2. Analytics: MRR Growth & Subscription Plan Distribution */}
-            <View style={styles.premiumCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.cardTitle}>
-                    MRR Growth & Plan Distribution
-                  </Text>
-                  <Text style={styles.cardSub}>
-                    Previous billing cycle vs Current month ARR breakdown
-                  </Text>
-                </View>
-                <View style={styles.greenPill}>
-                  <Text style={styles.greenPillText}>ARR $178.2K</Text>
-                </View>
-              </View>
-
-              {/* MRR Comparison Bars */}
-              <View style={{ gap: 10, marginTop: 14, marginBottom: 16 }}>
-                <View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      marginBottom: 5,
-                    }}
-                  >
-                    <Text style={{ color: '#94A3B8', fontSize: 11.5 }}>
-                      Previous Billing Cycle MRR
-                    </Text>
-                    <Text
-                      style={{
-                        color: '#CBD5E1',
-                        fontSize: 12,
-                        fontWeight: '700',
-                      }}
-                    >
-                      $12,400
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      height: 8,
-                      backgroundColor: '#DCE6F5',
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: '76%',
-                        height: '100%',
-                        backgroundColor: '#64748B',
-                        borderRadius: 4,
-                      }}
-                    />
-                  </View>
-                </View>
-
-                <View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      marginBottom: 5,
-                    }}
-                  >
-                    <Text style={{ color: '#1E293B', fontSize: 11.5 }}>
-                      Current Month Active MRR
-                    </Text>
-                    <Text
-                      style={{
-                        color: '#10B981',
-                        fontSize: 12,
-                        fontWeight: '800',
-                      }}
-                    >
-                      $14,850 (+19.7%)
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      height: 8,
-                      backgroundColor: '#DCE6F5',
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: '92%',
-                        height: '100%',
-                        backgroundColor: '#10B981',
-                        borderRadius: 4,
-                      }}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* Subscription Plan Distribution Pills (Pro 60%, Enterprise 25%, Starter 15%) */}
-              <View style={styles.quickStatsRow}>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#3B82F6' }]}>
-                    60%
-                  </Text>
-                  <Text style={styles.quickStatLabel}>Pro Plan</Text>
-                  <Text style={styles.quickStatSub}>$199/mo tier</Text>
-                </View>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#10B981' }]}>
-                    25%
-                  </Text>
-                  <Text style={styles.quickStatLabel}>Enterprise</Text>
-                  <Text style={styles.quickStatSub}>$499/mo tier</Text>
-                </View>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#F59E0B' }]}>
-                    15%
-                  </Text>
-                  <Text style={styles.quickStatLabel}>Starter</Text>
-                  <Text style={styles.quickStatSub}>$79/mo tier</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* 3. Company Directory & Client Onboarding (GET /superadmin/companies) */}
-            <View style={styles.premiumCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.cardTitle}>Company Directory</Text>
-                  <Text style={styles.cardSub}>
-                    Onboard client organizations, toggle status or cascade
-                    delete
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.addCompanyBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setShowAddCompanyModal(true)}
-                >
-                  <Ionicons name="add" size={15} color="#FFFFFF" />
-                  <Text style={styles.addCompanyBtnText}>Add Company</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={{ gap: 12, marginTop: 14 }}>
-                {companiesList.map((comp) => {
-                  const isActive = comp.status === 'Active';
-                  return (
-                    <View key={comp.id} style={styles.companyRowCard}>
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <View style={{ flex: 1, paddingRight: 8 }}>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 8,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <Text style={styles.companyTitleText}>
-                              {comp.name}
-                            </Text>
-                            <View style={styles.companyCodeBadge}>
-                              <Text style={styles.companyCodeText}>
-                                {comp.code}
-                              </Text>
-                            </View>
-                          </View>
-                          <Text style={styles.companySubText}>
-                            {comp.contactName} • {comp.email}
-                          </Text>
-                          <Text style={styles.companySubText}>
-                            {comp.propertiesCount} Properties •{' '}
-                            {comp.unitsCount} Units •{' '}
-                            <Text
-                              style={{ color: '#60A5FA', fontWeight: '700' }}
-                            >
-                              {comp.plan} ({comp.mrr})
-                            </Text>
-                          </Text>
-                        </View>
-
-                        {/* Instant Status Toggle: Active <-> Suspended */}
-                        <TouchableOpacity
-                          onPress={() => toggleCompanyStatus(comp.id)}
-                          style={[
-                            styles.statusToggleBadge,
-                            {
-                              backgroundColor: isActive
-                                ? 'rgba(16, 185, 129, 0.14)'
-                                : 'rgba(239, 68, 68, 0.14)',
-                              borderColor: isActive ? '#10B981' : '#EF4444',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: isActive ? '#10B981' : '#EF4444',
-                              fontSize: 10.5,
-                              fontWeight: '800',
-                            }}
-                          >
-                            {comp.status}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <View style={styles.companyActionsFooter}>
-                        <TouchableOpacity
-                          onPress={() => toggleCompanyStatus(comp.id)}
-                          style={styles.companySmallBtn}
-                        >
-                          <Ionicons
-                            name={
-                              isActive
-                                ? 'pause-circle-outline'
-                                : 'play-circle-outline'
-                            }
-                            size={14}
-                            color={isActive ? '#F59E0B' : '#10B981'}
-                          />
-                          <Text
-                            style={{
-                              color: isActive ? '#F59E0B' : '#10B981',
-                              fontSize: 11,
-                              fontWeight: '700',
-                            }}
-                          >
-                            {isActive ? 'Suspend Access' : 'Reactivate'}
-                          </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          onPress={() => handleCascadeDeleteCompany(comp)}
-                          style={styles.companySmallBtn}
-                        >
-                          <Ionicons
-                            name="trash-outline"
-                            size={14}
-                            color="#EF4444"
-                          />
-                          <Text
-                            style={{
-                              color: '#EF4444',
-                              fontSize: 11,
-                              fontWeight: '700',
-                            }}
-                          >
-                            Cascade Delete
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
+              {/* STORAGE USED card removed per request */}
             </View>
 
             {/* 4. SuperAdmin Platform Maintenance Analytics & Field Staff (/platform-users) */}

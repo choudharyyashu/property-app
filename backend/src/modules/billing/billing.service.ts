@@ -19,6 +19,40 @@ import {
 export class BillingService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getSuperAdminSummary() {
+    const [activeCompanies, totalCompanies, activeUsers, leaseAgg, companies] = await Promise.all([
+      this.prisma.company.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.company.count(),
+      this.prisma.user.count({ where: { isVerified: true } }),
+      this.prisma.lease.aggregate({
+        _sum: { monthlyRent: true },
+        where: { status: 'ACTIVE' },
+      }),
+      this.prisma.company.findMany({ select: { plan: true } }),
+    ]);
+
+    const mrr = Number(leaseAgg._sum.monthlyRent || 0);
+    const arr = mrr * 12;
+
+    const total = companies.length || 1;
+    const proCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('PRO')).length;
+    const entCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('ENTERPRISE')).length;
+    const starterCount = Math.max(0, companies.length - proCount - entCount);
+
+    return {
+      activeCompanies,
+      totalCompanies,
+      activeUsers,
+      mrr,
+      arr,
+      planDistribution: {
+        proPct: Math.round((proCount / total) * 100),
+        enterprisePct: Math.round((entCount / total) * 100),
+        starterPct: Math.round((starterCount / total) * 100),
+      },
+    };
+  }
+
   async findAllInvoices(companyId?: string, tenantUserId?: string) {
     const where: Prisma.RentInvoiceWhereInput = {};
     if (companyId) {

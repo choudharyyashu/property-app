@@ -101,6 +101,12 @@ export class BillingController {
     return this.billingService.getDashboardStats(this.resolveCompanyId(user, companyId));
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Get('billing/superadmin-summary')
+  getSuperAdminSummary() {
+    return this.billingService.getSuperAdminSummary();
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
   @Get('billing/audit-ledger')
   getAuditLedger(

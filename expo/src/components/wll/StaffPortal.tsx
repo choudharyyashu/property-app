@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { roleStore, StaffPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
+import { apiFetch } from '@/config/api';
 
 // ============================================================================
 // STAFF / MAINTENANCE TECHNICIAN DATA TYPES & MODELS
@@ -470,6 +471,53 @@ export function StaffPortalContent({
     return roleStore.subscribeStaffMenu((newMenu) => {
       setActiveMenuState(newMenu);
     });
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/maintenance/requests');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data)) return;
+        const mapped: StaffTask[] = data.map((m: any) => ({
+          id: m.id,
+          woNumber: m.workOrderNo || `WO-${String(m.id).slice(-4).toUpperCase()}`,
+          title: m.title || 'Maintenance Task',
+          description: m.description || '',
+          property: m.propertyName || m.property?.name || 'Property',
+          unit: m.unitNumber || m.unit?.unitNumber || 'Unit',
+          tenantName: m.tenantName || 'Resident',
+          tenantPhone: m.tenantPhone || '',
+          tenantEmail: m.tenantEmail || '',
+          preferredTime: 'Morning (9 AM - 12 PM)',
+          category: m.category || 'General',
+          priority:
+            m.priority === 'URGENT'
+              ? 'Urgent'
+              : m.priority === 'HIGH'
+                ? 'High'
+                : m.priority === 'LOW'
+                  ? 'Low'
+                  : 'Medium',
+          status:
+            m.status === 'COMPLETED'
+              ? 'Completed'
+              : m.status === 'IN_PROGRESS'
+                ? 'In Progress'
+                : m.status === 'CANCELLED'
+                  ? 'Rejected'
+                  : 'Assigned',
+          scheduledDate: m.createdAt ? String(m.createdAt).slice(0, 10) : 'Today',
+          estimatedBudget: Number(m.estimatedCost || 0),
+          actualCost: Number(m.actualCost || 0),
+          extraExpenses: 0,
+        }) as unknown as StaffTask);
+        setTasks(mapped);
+      } catch {
+        // Keep local fallback when offline
+      }
+    })();
   }, []);
 
   const setActiveMenu = (menu: StaffPortalMenu) => {

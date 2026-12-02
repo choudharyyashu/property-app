@@ -57,9 +57,20 @@ export function GlobalNavigationDrawer() {
     Notifications: 'Notifications',
   };
 
+  const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
+    owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports', 'Profile', 'Notifications'],
+    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications', 'Profile', 'Notifications'],
+    staff: ['Overview', 'Maintenance', 'Properties', 'Profile', 'Notifications'],
+    collection: ['Overview', 'Accounting', 'Rent & Payments', 'Tenants', 'Reports', 'Profile', 'Notifications'],
+  };
+
   const canViewDrawerItem = (id: string) => {
     if (id === 'Settings') {
       return role === 'property_manager' || role === 'super_admin' || role === 'admin';
+    }
+    const allowedForRole = ROLE_ALLOWED_MENUS[role];
+    if (allowedForRole && !allowedForRole.includes(id)) {
+      return false;
     }
     const mod = DRAWER_TO_RBAC_MODULE[id];
     if (!mod) return true;
@@ -107,11 +118,10 @@ export function GlobalNavigationDrawer() {
       label: 'Overview',
       icon: 'home-outline',
       action: () => {
-        roleStore.setRole('property_manager');
         router.replace('/(tabs)/dashboard' as any);
       },
     },
-    {
+    /* {
       id: 'AI Assistant',
       label: 'AI Assistant',
       icon: 'sparkles-outline',
@@ -119,14 +129,13 @@ export function GlobalNavigationDrawer() {
       action: () => {
         router.push('/ai-assistant' as any);
       },
-    },
+    }, */
     {
       id: 'Properties',
       label: 'Properties',
       icon: 'business-outline',
       hasChevron: true,
       action: () => {
-        roleStore.setRole('property_manager');
         router.replace('/(tabs)/properties' as any);
       },
       subItems: [
@@ -134,7 +143,6 @@ export function GlobalNavigationDrawer() {
           id: 'Properties - All',
           label: 'All Properties',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/properties',
               params: { subMenu: 'Properties' },
@@ -145,7 +153,6 @@ export function GlobalNavigationDrawer() {
           id: 'Properties - Units',
           label: 'Units',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/properties',
               params: { subMenu: 'Units' },
@@ -156,7 +163,6 @@ export function GlobalNavigationDrawer() {
           id: 'Properties - Drafts',
           label: 'Drafts',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/properties',
               params: { subMenu: 'Drafts' },
@@ -171,7 +177,6 @@ export function GlobalNavigationDrawer() {
       icon: 'people-outline',
       hasChevron: true,
       action: () => {
-        roleStore.setRole('property_manager');
         router.replace('/(tabs)/tenants' as any);
       },
       subItems: [
@@ -179,7 +184,6 @@ export function GlobalNavigationDrawer() {
           id: 'Tenants - Directory',
           label: 'Tenant Directory',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/tenants',
               params: { subMenu: 'Tenant Directory' },
@@ -190,7 +194,6 @@ export function GlobalNavigationDrawer() {
           id: 'Tenants - Documents',
           label: 'Tenant Documents',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/tenants',
               params: { subMenu: 'Tenant Documents' },
@@ -201,7 +204,6 @@ export function GlobalNavigationDrawer() {
           id: 'Tenants - Resident Portal',
           label: 'Resident Portal View',
           action: () => {
-            roleStore.setRole('property_manager');
             router.replace({
               pathname: '/(tabs)/tenants',
               params: { subMenu: 'Resident Portal' },
@@ -212,10 +214,9 @@ export function GlobalNavigationDrawer() {
     },
     {
       id: 'Owners',
-      label: 'Owners',
+      label: role === 'owner' ? 'My Payouts' : 'Owners',
       icon: 'person-circle-outline',
       action: () => {
-        roleStore.setRole('owner');
         roleStore.setOwnerMenu('dashboard');
         router.replace('/(tabs)/dashboard?role=owner' as any);
       },
@@ -336,24 +337,21 @@ export function GlobalNavigationDrawer() {
       icon: 'calculator-outline',
       hasChevron: true,
       action: () => {
-        roleStore.setRole('collection');
         router.replace('/collection-dashboard' as any);
       },
       subItems: [
         {
           id: 'Accounting - Overview',
-          label: 'Collection Dashboard',
+          label: 'Payments Overview',
           action: () => {
-            roleStore.setRole('collection');
             roleStore.setCollectionMenu('dashboard');
             router.replace('/collection-dashboard' as any);
           },
         },
         {
           id: 'Accounting - Invoices',
-          label: 'Recovery Invoices',
+          label: 'Overdue Invoices',
           action: () => {
-            roleStore.setRole('collection');
             roleStore.setCollectionMenu('invoices');
             router.push('/invoices' as any);
           },
@@ -362,16 +360,14 @@ export function GlobalNavigationDrawer() {
           id: 'Accounting - Payments',
           label: 'Payment Receipts',
           action: () => {
-            roleStore.setRole('collection');
             roleStore.setCollectionMenu('payments');
             router.push('/payments' as any);
           },
         },
         {
           id: 'Accounting - Ledger',
-          label: 'Audit Ledger',
+          label: 'Rent Ledger',
           action: () => {
-            roleStore.setRole('collection');
             roleStore.setCollectionMenu('ledger');
             router.push('/rent-ledger' as any);
           },
@@ -419,7 +415,7 @@ export function GlobalNavigationDrawer() {
         },
         {
           id: 'Rent - Ledger',
-          label: 'Double-Entry Ledger',
+          label: 'Rent Ledger',
           action: () => {
             router.replace({
               pathname: '/(tabs)/rent',

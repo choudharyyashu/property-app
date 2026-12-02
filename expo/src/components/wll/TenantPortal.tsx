@@ -23,6 +23,7 @@ import { FontFamilies } from '@/constants/theme';
 import { i18nStore, t as i18nT, TranslationKey, TenantLangCode } from '@/utils/i18n';
 import { useTenants, useRentInvoices, useRentLedger, useUnits } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { apiFetch } from '@/config/api';
 import {
   downloadLeaseAgreementPdf,
   downloadPaymentReceiptPdf,
@@ -592,6 +593,62 @@ export function TenantPortalContent({
     return roleStore.subscribeTenantMenu((newMenu) => {
       setActiveMenuState(newMenu);
     });
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [, invRes, payRes] = await Promise.all([
+          apiFetch('/api/v1/leases'),
+          apiFetch('/api/v1/invoices'),
+          apiFetch('/api/v1/payments'),
+          apiFetch('/api/v1/maintenance/requests'),
+        ]);
+
+        if (payRes.ok) {
+          const pays = await payRes.json();
+          if (Array.isArray(pays)) {
+            setReceiptsList(
+              pays.map((p: any, idx: number) => ({
+                id: p.id,
+                receiptNo: p.referenceNo || `RCP-${1000 + idx}`,
+                refNumber: p.referenceNo || p.id,
+                period: p.paidDate ? String(p.paidDate).slice(0, 7) : 'Current',
+                date: p.paidDate || '',
+                amount: Number(p.amount || 0),
+                method: p.method || 'ACH',
+                status: p.status === 'PENDING' ? 'Pending' : 'Paid',
+                description: p.invoiceNo ? `Invoice ${p.invoiceNo}` : 'Rent Payment',
+              }) as unknown as PaymentReceipt)
+            );
+          }
+        }
+
+        if (invRes.ok) {
+          const invs = await invRes.json();
+          if (Array.isArray(invs)) {
+            setLedgerEntries(
+              invs.map((inv: any) => ({
+                id: inv.id,
+                date: inv.dueDate || '',
+                referenceNumber: inv.invoiceNo || inv.id.slice(0, 6),
+                description: `Invoice ${inv.invoiceNo || inv.id.slice(0, 6)}`,
+                type: 'Charge',
+                invoiceAmount: Number(inv.amount || 0),
+                paymentAmount: Number(inv.paidAmount || 0),
+                additionalCharge: 0,
+                runningBalance: Number(inv.balanceDue ?? inv.amount ?? 0),
+                amount: Number(inv.amount || 0),
+                balance: Number(inv.balanceDue ?? inv.amount ?? 0),
+                status: inv.status === 'PAID' ? 'Paid' : 'Due',
+              }) as unknown as TenantLedgerEntry)
+            );
+          }
+        }
+      } catch {
+        // Keep local fallback when offline
+      }
+    })();
   }, []);
 
   const setActiveMenu = (menu: TenantPortalMenu) => {
