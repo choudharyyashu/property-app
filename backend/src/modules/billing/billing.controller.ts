@@ -176,6 +176,15 @@ export class BillingController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
+  @Get('billing/monthly-expenses')
+  getMonthlyExpensesSummary(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.getMonthlyExpensesSummary(this.resolveCompanyId(user, companyId));
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION', 'OWNER', 'TENANT')
   @Get('invoices/:id')
   getInvoice(

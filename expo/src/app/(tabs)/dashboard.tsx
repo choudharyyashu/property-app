@@ -310,6 +310,16 @@ function PropertyManagerDashboardView({
     contractualMonthlyRent: number;
     rentCollected: number;
     outstandingRent: number;
+    activeLeases?: Array<{
+      id: string;
+      tenantName: string;
+      propertyName: string;
+      unitNumber: string;
+      monthlyRent: number;
+      status: string;
+      startDate: string;
+      endDate: string;
+    }>;
     records: Array<{
       id: string;
       tenantName: string;
@@ -319,6 +329,21 @@ function PropertyManagerDashboardView({
       paymentAmount: number;
       paidDate: string;
       method: string;
+      status: string;
+    }>;
+  } | null>(null);
+  const [monthlyExpensesData, setMonthlyExpensesData] = useState<{
+    totalMonthlyExpenses: number;
+    expenseCount: number;
+    byCategory: Record<string, number>;
+    records: Array<{
+      id: string;
+      category: string;
+      propertyName: string;
+      vendor: string;
+      description: string;
+      amount: number;
+      expenseDate: string;
       status: string;
     }>;
   } | null>(null);
@@ -358,10 +383,52 @@ function PropertyManagerDashboardView({
     let active = true;
     (async () => {
       try {
+<<<<<<< HEAD
+        const res = await apiFetch('/api/v1/properties');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!Array.isArray(data) || !active) return;
+        const mappedProps = data.map((p: any) => {
+          const unitsArr = Array.isArray(p.unitsList)
+            ? p.unitsList
+            : Array.isArray(p.units)
+              ? p.units
+              : [];
+          return {
+            id: p.id,
+            name: p.name,
+            address: p.address || '',
+            status: p.status || 'Active',
+            revenue: unitsArr.reduce((s: number, u: any) => s + Number(u.rentAmount || u.monthlyRent || 0), 0),
+            monthlyRevenue: unitsArr.reduce((s: number, u: any) => s + Number(u.rentAmount || u.monthlyRent || 0), 0),
+          };
+        });
+        const mappedUnits: any[] = [];
+        data.forEach((p: any) => {
+          const unitsArr = Array.isArray(p.unitsList)
+            ? p.unitsList
+            : Array.isArray(p.units)
+              ? p.units
+              : [];
+          unitsArr.forEach((u: any) => {
+            mappedUnits.push({
+              id: u.id,
+              unitNumber: u.unitNumber,
+              property: p.name,
+              status: String(u.status || '').toUpperCase() === 'OCCUPIED' ? 'Occupied' : 'Vacant',
+              rent: u.rent || `$${Number(u.rentAmount || u.monthlyRent || 0).toLocaleString()}/mo`,
+              tenant: u.tenant || 'Vacant',
+            });
+          });
+        });
+        setLiveProperties(mappedProps);
+        setLiveUnits(mappedUnits);
+=======
         const [propResult, saResult] = await Promise.allSettled([
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/billing/superadmin-summary'),
         ]);
+>>>>>>> d668496724953743bfb21a7e252166b96bd67950
 
         if (propResult.status === 'fulfilled' && propResult.value.ok && active) {
           const data = await propResult.value.json();
@@ -499,11 +566,22 @@ function PropertyManagerDashboardView({
     let active = true;
     (async () => {
       try {
-        const res = await apiFetch('/api/v1/billing/monthly-rent');
-        if (!res.ok || !active) return;
-        const data = await res.json();
-        if (data && typeof data.contractualMonthlyRent === 'number') {
-          setMonthlyRentData(data);
+        const [rentRes, expRes] = await Promise.all([
+          apiFetch('/api/v1/billing/monthly-rent'),
+          apiFetch('/api/v1/billing/monthly-expenses'),
+        ]);
+        if (!active) return;
+        if (rentRes.ok) {
+          const data = await rentRes.json();
+          if (data && typeof data.contractualMonthlyRent === 'number') {
+            setMonthlyRentData(data);
+          }
+        }
+        if (expRes.ok) {
+          const expData = await expRes.json();
+          if (expData && typeof expData.totalMonthlyExpenses === 'number') {
+            setMonthlyExpensesData(expData);
+          }
         }
       } catch {
         // Keep $0 empty state when offline
@@ -522,7 +600,7 @@ function PropertyManagerDashboardView({
 
   const totalMonthlyRevenue = monthlyRentData ? monthlyRentData.contractualMonthlyRent : 0;
   const formattedRevenue = formatCurrency(totalMonthlyRevenue);
-  const estimatedExpenses = formatCurrency(Math.round(totalMonthlyRevenue * 0.25));
+  const estimatedExpenses = formatCurrency(monthlyExpensesData ? monthlyExpensesData.totalMonthlyExpenses : 0);
 
   const heroMetrics = [
     {
@@ -594,15 +672,41 @@ function PropertyManagerDashboardView({
       })),
     },
     revenue: {
-      heading: `Monthly Revenue Breakdown (${formatCurrency(monthlyRentData?.rentCollected ?? 0)})`,
+      heading: `Monthly Revenue Breakdown (${formatCurrency(monthlyRentData?.contractualMonthlyRent ?? 0)})`,
       sub: `Contractual: ${formatCurrency(monthlyRentData?.contractualMonthlyRent ?? 0)} • Collected: ${formatCurrency(monthlyRentData?.rentCollected ?? 0)} • Outstanding: ${formatCurrency(monthlyRentData?.outstandingRent ?? 0)}`,
-      items: (monthlyRentData?.records || []).map((rec) => ({
-        id: rec.id,
-        title: `Unit ${rec.unitNumber} • ${rec.tenantName}`,
-        subtitle: `${rec.propertyName} • ${rec.method} (${rec.paidDate})`,
-        rightValue: formatCurrency(rec.paymentAmount),
-        status: rec.status,
-        statusColor: rec.status === 'PAID' ? '#10B981' : '#F59E0B',
+      items: [
+        ...(monthlyRentData?.activeLeases || []).map((l) => ({
+          id: `lease-${l.id}`,
+          title: `Unit ${l.unitNumber} • ${l.tenantName}`,
+          subtitle: `${l.propertyName} • Active Lease (${l.startDate} to ${l.endDate})`,
+          rightValue: formatCurrency(l.monthlyRent),
+          status: l.status,
+          statusColor: '#2563EB',
+        })),
+        ...(monthlyRentData?.records || []).map((rec) => ({
+          id: `pay-${rec.id}`,
+          title: `Unit ${rec.unitNumber} • ${rec.tenantName}`,
+          subtitle: `${rec.propertyName} • Paid via ${rec.method} (${rec.paidDate})`,
+          rightValue: formatCurrency(rec.paymentAmount),
+          status: rec.status,
+          statusColor: rec.status === 'PAID' ? '#10B981' : '#F59E0B',
+        })),
+      ],
+    },
+    expenses: {
+      heading: `Monthly Operating Expenses (${formatCurrency(monthlyExpensesData?.totalMonthlyExpenses ?? 0)})`,
+      sub: Object.keys(monthlyExpensesData?.byCategory || {}).length > 0
+        ? Object.entries(monthlyExpensesData?.byCategory || {})
+            .map(([cat, amt]) => `${cat}: ${formatCurrency(amt)}`)
+            .join(' • ')
+        : 'Completed maintenance work orders for current month',
+      items: (monthlyExpensesData?.records || []).map((exp) => ({
+        id: exp.id,
+        title: `${exp.description} • ${exp.vendor}`,
+        subtitle: `${exp.propertyName} • ${exp.category} (${exp.expenseDate})`,
+        rightValue: formatCurrency(exp.amount),
+        status: exp.status,
+        statusColor: '#10B981',
       })),
     },
   };

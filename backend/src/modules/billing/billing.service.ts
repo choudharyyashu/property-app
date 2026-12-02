@@ -810,6 +810,121 @@ export class BillingService {
       outstandingRent,
       activeLeaseCount: activeLeases.length,
       paymentCount: monthPayments.length,
+      activeLeases: activeLeases.map((l) => ({
+        id: l.id,
+        tenantName: l.tenant?.name || 'Resident',
+        propertyName: l.unit?.property?.name || 'Property',
+        unitNumber: l.unit?.unitNumber || 'N/A',
+        monthlyRent: Number(l.monthlyRent || 0),
+        status: l.status,
+        startDate: l.startDate.toISOString().split('T')[0],
+        endDate: l.endDate.toISOString().split('T')[0],
+      })),
+      records,
+    };
+  }
+
+  async getMonthlyExpensesSummary(companyId?: string) {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    const expenseWhere: Prisma.ExpenseWhereInput = {
+      paymentStatus: { not: 'CANCELLED' },
+      expenseDate: { gte: monthStart, lt: monthEnd },
+    };
+    if (companyId) {
+      expenseWhere.companyId = companyId;
+    }
+
+    const woWhere: Prisma.WorkOrderWhereInput = {
+      status: 'COMPLETED',
+      completedDate: { gte: monthStart, lt: monthEnd },
+      actualCost: { gt: 0 },
+    };
+    if (companyId) {
+      woWhere.request = { property: { companyId } };
+    }
+
+    const [expenses, workOrders] = await Promise.all([
+      this.prisma.expense.findMany({
+        where: expenseWhere,
+        include: { property: { select: { id: true, name: true } } },
+        orderBy: { expenseDate: 'desc' },
+      }),
+      this.prisma.workOrder.findMany({
+        where: woWhere,
+        include: {
+          assignedUser: { select: { id: true, fullName: true } },
+          request: {
+            include: {
+              property: { select: { id: true, name: true } },
+            },
+          },
+        },
+        orderBy: { completedDate: 'desc' },
+      }),
+    ]);
+
+    const convertedWorkOrderIds = new Set(
+      expenses.map((e) => e.workOrderId).filter((id): id is string => Boolean(id)),
+    );
+    const unlinkedWorkOrders = workOrders.filter((w) => !convertedWorkOrderIds.has(w.id));
+
+    let totalIncurredCents = 0;
+    let totalPaidCents = 0;
+    const byCategory: Record<string, number> = {};
+
+    const expenseRecords = expenses.map((e) => {
+      const amount = Number(e.amount || 0);
+      const paidAmount = Number(e.paidAmount || 0);
+      totalIncurredCents += toCents(amount);
+      totalPaidCents += toCents(paidAmount);
+      byCategory[e.category] = fromCents(toCents(byCategory[e.category] || 0) + toCents(amount));
+      return {
+        id: e.id,
+        category: e.category,
+        propertyName: e.property?.name || 'Property',
+        vendor: e.vendorName,
+        description: e.description,
+        amount,
+        paidAmount,
+        outstandingAmount: fromCents(Math.max(0, toCents(amount) - toCents(paidAmount))),
+        expenseDate: e.expenseDate.toISOString().split('T')[0],
+        status: e.paymentStatus,
+        paymentMethod: e.paymentMethod || null,
+      };
+    });
+
+    const woRecords = unlinkedWorkOrders.map((w) => {
+      const category = w.request?.category || 'MAINTENANCE';
+      const amount = Number(w.actualCost || 0);
+      totalIncurredCents += toCents(amount);
+      byCategory[category] = fromCents(toCents(byCategory[category] || 0) + toCents(amount));
+      return {
+        id: w.id,
+        category,
+        propertyName: w.request?.property?.name || 'Property',
+        vendor: w.assignedUser?.fullName || 'Assigned Technician',
+        description: w.request?.title || w.instructions || 'Maintenance Work Order',
+        amount,
+        paidAmount: 0,
+        outstandingAmount: amount,
+        expenseDate: w.completedDate ? w.completedDate.toISOString().split('T')[0] : '',
+        status: w.status,
+        paymentMethod: null,
+      };
+    });
+
+    const records = [...expenseRecords, ...woRecords];
+
+    return {
+      totalMonthlyExpenses: fromCents(totalIncurredCents),
+      totalIncurred: fromCents(totalIncurredCents),
+      totalPaid: fromCents(totalPaidCents),
+      outstandingExpenses: fromCents(Math.max(0, totalIncurredCents - totalPaidCents)),
+      expenseCount: records.length,
+      byCategory,
       records,
     };
   }

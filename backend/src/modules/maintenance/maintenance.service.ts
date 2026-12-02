@@ -400,4 +400,71 @@ export class MaintenanceService {
       },
     });
   }
+
+  async listInspections(companyId?: string) {
+    return this.prisma.propertyInspection.findMany({
+      where: companyId ? { companyId } : undefined,
+      include: { property: { select: { id: true, name: true } } },
+      orderBy: { scheduledDate: 'desc' },
+    });
+  }
+
+  async createInspection(
+    dto: {
+      propertyId: string;
+      unitId?: string;
+      inspectorId?: string;
+      scheduledDate: string;
+      notes?: string;
+    },
+    companyId?: string,
+  ) {
+    if (!companyId) throw new ForbiddenException('Verified company context is required');
+    const property = await this.prisma.property.findFirst({
+      where: { id: dto.propertyId, companyId },
+    });
+    if (!property) throw new NotFoundException('Property not found');
+
+    return this.prisma.propertyInspection.create({
+      data: {
+        companyId,
+        propertyId: dto.propertyId,
+        unitId: dto.unitId || null,
+        inspectorId: dto.inspectorId || null,
+        scheduledDate: new Date(dto.scheduledDate),
+        status: 'SCHEDULED',
+        notes: dto.notes || null,
+      },
+    });
+  }
+
+  async updateInspection(
+    id: string,
+    dto: { status?: string; notes?: string; findings?: string; scheduledDate?: string },
+    companyId?: string,
+  ) {
+    const existing = await this.prisma.propertyInspection.findFirst({
+      where: companyId ? { id, companyId } : { id },
+    });
+    if (!existing) throw new NotFoundException('Inspection not found');
+
+    return this.prisma.propertyInspection.update({
+      where: { id },
+      data: {
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        ...(dto.findings !== undefined ? { findings: dto.findings } : {}),
+        ...(dto.scheduledDate !== undefined ? { scheduledDate: new Date(dto.scheduledDate) } : {}),
+      },
+    });
+  }
+
+  async removeInspection(id: string, companyId?: string) {
+    const existing = await this.prisma.propertyInspection.findFirst({
+      where: companyId ? { id, companyId } : { id },
+    });
+    if (!existing) throw new NotFoundException('Inspection not found');
+    await this.prisma.propertyInspection.delete({ where: { id } });
+    return { deleted: true, id };
+  }
 }
