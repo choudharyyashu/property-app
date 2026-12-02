@@ -41,13 +41,20 @@ export class TenantsController {
     return user?.companyId || undefined;
   }
 
+  private resolveManagerId(user?: { id?: string; role?: string }): string | undefined {
+    return user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user.id : undefined;
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')
   @Get()
   async findAll(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.findAll(this.resolveCompanyId(user, companyId));
+    return this.tenantsService.findAll(
+      this.resolveCompanyId(user, companyId),
+      this.resolveManagerId(user),
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')

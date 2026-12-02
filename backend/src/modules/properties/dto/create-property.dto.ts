@@ -58,6 +58,10 @@ export class CreatePropertyDto {
 
   @IsString()
   @IsOptional()
+  managerId?: string;
+
+  @IsString()
+  @IsOptional()
   description?: string;
 
   @IsString()

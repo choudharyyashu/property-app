@@ -153,6 +153,7 @@ model User {
   tenantProfile   Tenant?
   assignedTasks   WorkOrder[]
   ownedProperties Property[]       @relation("OwnedProperties")
+  managedProperties Property[]     @relation("ManagedProperties")
   uploadedDocs    StoredDocument[] @relation("UploadedDocuments")
 
   @@index([companyId, role])
@@ -167,6 +168,7 @@ model Property {
   id             String         @id @default(uuid()) @db.VarChar(36)
   companyId      String         @map("company_id") @db.VarChar(36)
   ownerId        String?        @map("owner_id") @db.VarChar(36)
+  managerId      String?        @map("manager_id") @db.VarChar(36)
   name           String         @db.VarChar(150)
   address        String         @db.VarChar(255)
   city           String         @db.VarChar(100)
@@ -188,6 +190,7 @@ model Property {
 
   company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   owner       User?                @relation("OwnedProperties", fields: [ownerId], references: [id], onDelete: SetNull)
+  managerUser User?                @relation("ManagedProperties", fields: [managerId], references: [id], onDelete: SetNull)
   units       PropertyUnit[]
   maintenance MaintenanceRequest[]
   documents   StoredDocument[]
@@ -195,6 +198,7 @@ model Property {
   applications LeaseApplication[]
 
   @@index([companyId])
+  @@index([managerId])
   @@map("properties")
 }
 

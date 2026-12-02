@@ -106,6 +106,16 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
   useEffect(() => {
     fetchPropertiesFromApi();
+    apiFetch(`${API_BASE_URL}/api/v1/users`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setManagersList(
+            list.filter((u) => (u.role || '').toLowerCase().includes('manager') || (u.role || '').toLowerCase().includes('admin'))
+          );
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const fetchPropertiesFromApi = async () => {
@@ -154,6 +164,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [formOwner, setFormOwner] = useState('Select Owner...');
   const [formOwnershipPct, setFormOwnershipPct] = useState('100');
   const [formMgmtCompany, setFormMgmtCompany] = useState('');
+  const [managersList, setManagersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [formManagerId, setFormManagerId] = useState<string>('');
+  const [formManagerName, setFormManagerName] = useState<string>('Auto / Self Assigned');
   const [formPaymentSetup, setFormPaymentSetup] = useState(
     '🏢 Use Company Default (Company Settings)'
   );
@@ -165,9 +178,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     null
   );
   const [uploadedDocName, setUploadedDocName] = useState<string | null>(null);
-  const [openDropdown, setOpenDropdown] = useState<
-    'type' | 'status' | 'owner' | 'payment' | null
-  >(null);
+  const [openDropdown, setOpenDropdown] = useState<'type' | 'status' | 'owner' | 'manager' | 'payment' | null>(null);
 
   // ==========================================================================
   // ADD UNIT FORM STATE (EXACT MATCH TO IMAGES 1, 2, 3, 4, 5)
@@ -481,6 +492,8 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           state: formState.trim() || 'TX',
           zip: formZipCode.trim() || '78701',
           totalUnits: parseInt(formTotalUnits, 10) || 1,
+          managerId: formManagerId || undefined,
+          manager: formManagerId ? formManagerName : undefined,
         }),
       })
         .then((res) => res.json())
@@ -519,6 +532,8 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         zip: formZipCode.trim() || '78701',
         totalUnits: parseInt(formTotalUnits, 10) || 1,
         status: asDraft ? 'VACANT' : 'OCCUPIED',
+        managerId: formManagerId || undefined,
+        manager: formManagerId ? formManagerName : undefined,
       }),
     })
       .then((res) => res.json())
@@ -1394,6 +1409,44 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                     onChangeText={setFormMgmtCompany}
                   />
                 </View>
+              </View>
+
+              <View style={{ marginTop: 12 }}>
+                <Text style={styles.fieldLabel}>ASSIGNED PROPERTY MANAGER</Text>
+                <TouchableOpacity
+                  style={[styles.formInput, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+                  onPress={() => setOpenDropdown(openDropdown === 'manager' ? null : 'manager')}
+                >
+                  <Text style={{ fontSize: 13, color: '#0F172A' }}>{formManagerName}</Text>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </TouchableOpacity>
+                {openDropdown === 'manager' && (
+                  <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, marginTop: 4, overflow: 'hidden' }}>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                      onPress={() => {
+                        setFormManagerId('');
+                        setFormManagerName('Auto / Self Assigned');
+                        setOpenDropdown(null);
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, color: '#0F172A' }}>Auto / Self Assigned</Text>
+                    </TouchableOpacity>
+                    {managersList.map((mgr) => (
+                      <TouchableOpacity
+                        key={mgr.id}
+                        style={{ paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                        onPress={() => {
+                          setFormManagerId(mgr.id);
+                          setFormManagerName(mgr.name);
+                          setOpenDropdown(null);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, color: '#0F172A' }}>{mgr.name} ({mgr.email})</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
               </View>
             </View>
 

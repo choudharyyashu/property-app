@@ -71,10 +71,17 @@ export class BillingService {
     };
   }
 
-  async findAllInvoices(companyId?: string, tenantUserId?: string) {
+  async findAllInvoices(companyId?: string, tenantUserId?: string, managerId?: string) {
     const where: Prisma.RentInvoiceWhereInput = {};
-    if (companyId) {
-      where.lease = { unit: { property: { companyId } } };
+    if (companyId || managerId) {
+      where.lease = {
+        unit: {
+          property: {
+            ...(companyId ? { companyId } : {}),
+            ...(managerId ? { managerId } : {}),
+          },
+        },
+      };
     }
     if (tenantUserId) {
       where.lease = {
@@ -148,9 +155,22 @@ export class BillingService {
     });
   }
 
-  async findAllPayments(companyId?: string, tenantUserId?: string) {
+  async findAllPayments(companyId?: string, tenantUserId?: string, managerId?: string) {
     const where: Prisma.RentPaymentWhereInput = {};
-    if (companyId) {
+    if (managerId) {
+      where.tenant = {
+        leases: {
+          some: {
+            unit: {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                managerId,
+              },
+            },
+          },
+        },
+      };
+    } else if (companyId) {
       where.tenant = {
         OR: [
           { user: { companyId } },
