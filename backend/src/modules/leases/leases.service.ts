@@ -50,10 +50,22 @@ export class LeasesService {
     }));
   }
 
-  async findOne(id: string, companyId?: string, tenantUserId?: string) {
+  async findOne(
+    id: string,
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.LeaseWhereInput = { id };
-    if (companyId) {
-      where.unit = { property: { companyId } };
+    if (companyId || managerId || ownerId) {
+      where.unit = {
+        property: {
+          ...(companyId ? { companyId } : {}),
+          ...(managerId ? { managerId } : {}),
+          ...(ownerId ? { ownerId } : {}),
+        },
+      };
     }
     if (tenantUserId) {
       where.tenant = { userId: tenantUserId };
@@ -80,10 +92,20 @@ export class LeasesService {
       securityDeposit?: number;
     },
     companyId?: string,
+    managerId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const unit = await tx.propertyUnit.findFirst({
-        where: companyId ? { id: dto.unitId, property: { companyId } } : { id: dto.unitId },
+        where:
+          companyId || managerId
+            ? {
+                id: dto.unitId,
+                property: {
+                  ...(companyId ? { companyId } : {}),
+                  ...(managerId ? { managerId } : {}),
+                },
+              }
+            : { id: dto.unitId },
       });
       if (!unit) throw new NotFoundException('Property unit not found');
 
@@ -128,9 +150,20 @@ export class LeasesService {
     }, { maxWait: 15000, timeout: 30000 });
   }
 
-  async updateStatus(id: string, status: LeaseStatus, companyId?: string) {
+  async updateStatus(id: string, status: LeaseStatus, companyId?: string, managerId?: string) {
     const existing = await this.prisma.lease.findFirst({
-      where: companyId ? { id, unit: { property: { companyId } } } : { id },
+      where:
+        companyId || managerId
+          ? {
+              id,
+              unit: {
+                property: {
+                  ...(companyId ? { companyId } : {}),
+                  ...(managerId ? { managerId } : {}),
+                },
+              },
+            }
+          : { id },
     });
     if (!existing) throw new NotFoundException('Lease not found');
 
@@ -151,9 +184,20 @@ export class LeasesService {
     });
   }
 
-  async remove(id: string, companyId?: string) {
+  async remove(id: string, companyId?: string, managerId?: string) {
     const existing = await this.prisma.lease.findFirst({
-      where: companyId ? { id, unit: { property: { companyId } } } : { id },
+      where:
+        companyId || managerId
+          ? {
+              id,
+              unit: {
+                property: {
+                  ...(companyId ? { companyId } : {}),
+                  ...(managerId ? { managerId } : {}),
+                },
+              },
+            }
+          : { id },
     });
     if (!existing) throw new NotFoundException('Lease not found');
 
@@ -171,10 +215,18 @@ export class LeasesService {
     id: string,
     companyId?: string,
     tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
   ): Promise<{ buffer?: Buffer; filePath?: string; filename: string }> {
     const where: Prisma.LeaseWhereInput = { id };
-    if (companyId) {
-      where.unit = { property: { companyId } };
+    if (companyId || managerId || ownerId) {
+      where.unit = {
+        property: {
+          ...(companyId ? { companyId } : {}),
+          ...(managerId ? { managerId } : {}),
+          ...(ownerId ? { ownerId } : {}),
+        },
+      };
     }
     if (tenantUserId) {
       where.tenant = { userId: tenantUserId };

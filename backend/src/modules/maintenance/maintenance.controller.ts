@@ -100,12 +100,17 @@ export class MaintenanceController {
   updateWorkOrder(
     @Param('workOrderId') workOrderId: string,
     @Body() body: UpdateWorkOrderDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
+    const role = user?.role?.toUpperCase();
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
     return this.maintenanceService.updateWorkOrder(
       workOrderId,
       body,
       this.resolveCompanyId(user),
+      staffUserId,
+      managerId,
     );
   }
 
@@ -113,27 +118,45 @@ export class MaintenanceController {
   @Delete('work-orders/:workOrderId')
   removeWorkOrder(
     @Param('workOrderId') workOrderId: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.removeWorkOrder(workOrderId, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.removeWorkOrder(
+      workOrderId,
+      this.resolveCompanyId(user),
+      managerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
   @Get(':id')
   findOne(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.findOne(id, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const tenantUserId = role === 'TENANT' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    return this.maintenanceService.findOne(
+      id,
+      this.resolveCompanyId(user),
+      tenantUserId,
+      managerId,
+      ownerId,
+      staffUserId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.remove(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.remove(id, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
@@ -150,9 +173,18 @@ export class MaintenanceController {
   updateStatus(
     @Param('id') id: string,
     @Body() body: UpdateMaintenanceStatusDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.updateStatus(id, body.status, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.updateStatus(
+      id,
+      body.status,
+      this.resolveCompanyId(user),
+      staffUserId,
+      managerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')

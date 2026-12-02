@@ -171,9 +171,30 @@ export class MaintenanceService {
     return { open, inProgress, scheduled, completed, urgent, totalWorkOrders };
   }
 
-  async findOne(id: string, companyId?: string) {
+  async findOne(
+    id: string,
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+    staffUserId?: string,
+  ) {
+    const where: Prisma.MaintenanceRequestWhereInput = { id };
+    if (companyId || managerId || ownerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      };
+    }
+    if (tenantUserId) {
+      where.tenant = { userId: tenantUserId };
+    }
+    if (staffUserId) {
+      where.workOrders = { some: { assignedUserId: staffUserId } };
+    }
     const req = await this.prisma.maintenanceRequest.findFirst({
-      where: companyId ? { id, property: { companyId } } : { id },
+      where,
       include: {
         property: { select: { id: true, name: true } },
         tenant: { select: { id: true, name: true } },
@@ -184,8 +205,8 @@ export class MaintenanceService {
     return req;
   }
 
-  async remove(id: string, companyId?: string) {
-    await this.findOne(id, companyId);
+  async remove(id: string, companyId?: string, managerId?: string) {
+    await this.findOne(id, companyId, undefined, managerId);
     await this.prisma.maintenanceRequest.delete({ where: { id } });
     return { deleted: true, id };
   }
@@ -219,13 +240,39 @@ export class MaintenanceService {
       completedDate?: string;
     },
     companyId?: string,
+    staffUserId?: string,
+    managerId?: string,
   ) {
     const existing = await this.prisma.workOrder.findFirst({
-      where: companyId
-        ? { id: workOrderId, request: { property: { companyId } } }
-        : { id: workOrderId },
+      where: {
+        id: workOrderId,
+        ...(companyId || managerId
+          ? {
+              request: {
+                property: {
+                  ...(companyId ? { companyId } : {}),
+                  ...(managerId ? { managerId } : {}),
+                },
+              },
+            }
+          : {}),
+        ...(staffUserId ? { assignedUserId: staffUserId } : {}),
+      },
     });
     if (!existing) throw new NotFoundException('Work order not found');
+
+    if (staffUserId && dto.assignedUserId && dto.assignedUserId !== staffUserId) {
+      throw new ForbiddenException('Staff cannot reassign work orders');
+    }
+    if (dto.assignedUserId && companyId) {
+      const assignee = await this.prisma.user.findFirst({
+        where: { id: dto.assignedUserId, companyId },
+        select: { id: true },
+      });
+      if (!assignee) {
+        throw new NotFoundException('Assigned staff user not found in company');
+      }
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.workOrder.update({
@@ -254,11 +301,20 @@ export class MaintenanceService {
     });
   }
 
-  async removeWorkOrder(workOrderId: string, companyId?: string) {
+  async removeWorkOrder(workOrderId: string, companyId?: string, managerId?: string) {
     const existing = await this.prisma.workOrder.findFirst({
-      where: companyId
-        ? { id: workOrderId, request: { property: { companyId } } }
-        : { id: workOrderId },
+      where:
+        companyId || managerId
+          ? {
+              id: workOrderId,
+              request: {
+                property: {
+                  ...(companyId ? { companyId } : {}),
+                  ...(managerId ? { managerId } : {}),
+                },
+              },
+            }
+          : { id: workOrderId },
     });
     if (!existing) throw new NotFoundException('Work order not found');
     await this.prisma.workOrder.delete({ where: { id: workOrderId } });
