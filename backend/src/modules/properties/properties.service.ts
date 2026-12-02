@@ -190,15 +190,19 @@ export class PropertiesService {
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
     }
-    if (dto.ownerId) {
-      if (managerId && dto.ownerId !== existing.ownerId) {
+    if (dto.ownerId !== undefined) {
+      const normalizedIncomingOwnerId = dto.ownerId || null;
+      const currentOwnerId = existing.ownerId || null;
+      if (managerId && normalizedIncomingOwnerId !== currentOwnerId) {
         throw new ForbiddenException('Property managers cannot reassign property ownership');
       }
-      const owner = await this.prisma.user.findFirst({
-        where: { id: dto.ownerId, companyId: targetCompanyId },
-        select: { id: true },
-      });
-      if (!owner) throw new NotFoundException('Assigned owner not found in company');
+      if (dto.ownerId) {
+        const owner = await this.prisma.user.findFirst({
+          where: { id: dto.ownerId, companyId: targetCompanyId },
+          select: { id: true },
+        });
+        if (!owner) throw new NotFoundException('Assigned owner not found in company');
+      }
     }
 
     const data: any = {};
@@ -212,7 +216,7 @@ export class PropertiesService {
     if (dto.monthlyRevenue !== undefined) data.monthlyRevenue = dto.monthlyRevenue;
     if (dto.manager !== undefined) data.manager = dto.manager;
     if (dto.managerId !== undefined && !managerId) data.managerId = dto.managerId || null;
-    if (dto.ownerId !== undefined) data.ownerId = dto.ownerId || null;
+    if (dto.ownerId !== undefined && !managerId) data.ownerId = dto.ownerId || null;
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.status !== undefined) data.status = dto.status;
     if (dto.type !== undefined) data.type = this.mapPropertyType(dto.type);
