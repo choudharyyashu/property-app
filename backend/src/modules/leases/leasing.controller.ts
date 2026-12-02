@@ -49,13 +49,18 @@ export class LeasingController {
     @Query('stage') stage?: string,
     @Query('status') status?: string,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.leasingService.listLeads(
       this.resolveCompanyId(user, companyId),
       search,
       stage,
       status,
+      managerId,
+      ownerId,
     );
   }
 
@@ -63,18 +68,22 @@ export class LeasingController {
   @Get('leads/:id')
   getLead(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.getLead(id, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.leasingService.getLead(id, this.resolveCompanyId(user), managerId, ownerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post('leads')
   createLead(
     @Body() dto: CreateLeadDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.createLead(dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.createLead(dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -82,18 +91,20 @@ export class LeasingController {
   updateLead(
     @Param('id') id: string,
     @Body() dto: UpdateLeadDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.updateLead(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.updateLead(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete('leads/:id')
   deleteLead(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.deleteLead(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.deleteLead(id, this.resolveCompanyId(user), managerId);
   }
 
   // ── Lease Applications ──
@@ -104,12 +115,17 @@ export class LeasingController {
     @Query('status') status?: string,
     @Query('search') search?: string,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.leasingService.listApplications(
       this.resolveCompanyId(user, companyId),
       status,
       search,
+      managerId,
+      ownerId,
     );
   }
 
@@ -117,18 +133,22 @@ export class LeasingController {
   @Get('applications/:id')
   getApplication(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.getApplication(id, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.leasingService.getApplication(id, this.resolveCompanyId(user), managerId, ownerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post('applications')
   createApplication(
     @Body() dto: CreateLeaseApplicationDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.createApplication(dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.createApplication(dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -136,9 +156,10 @@ export class LeasingController {
   updateApplication(
     @Param('id') id: string,
     @Body() dto: UpdateLeaseApplicationDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.updateApplication(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.updateApplication(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -146,9 +167,10 @@ export class LeasingController {
   approveApplication(
     @Param('id') id: string,
     @Body() dto: ReviewApplicationDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.approveApplication(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.approveApplication(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -156,18 +178,20 @@ export class LeasingController {
   rejectApplication(
     @Param('id') id: string,
     @Body() dto: ReviewApplicationDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.rejectApplication(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.rejectApplication(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete('applications/:id')
   deleteApplication(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.deleteApplication(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.deleteApplication(id, this.resolveCompanyId(user), managerId);
   }
 
   // ── Tenant Screening ──

@@ -133,6 +133,21 @@ export class PropertiesService {
     const typeEnum = this.mapPropertyType(dto.type);
     const resolvedManagerId = actingManagerId || dto.managerId || null;
 
+    if (resolvedManagerId) {
+      const mgr = await this.prisma.user.findFirst({
+        where: { id: resolvedManagerId, companyId: targetCompanyId },
+        select: { id: true },
+      });
+      if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+    }
+    if (dto.ownerId) {
+      const owner = await this.prisma.user.findFirst({
+        where: { id: dto.ownerId, companyId: targetCompanyId },
+        select: { id: true },
+      });
+      if (!owner) throw new NotFoundException('Assigned owner not found in company');
+    }
+
     const created = await this.prisma.property.create({
       data: {
         name: dto.name,
@@ -165,7 +180,23 @@ export class PropertiesService {
     companyId?: string,
     managerId?: string,
   ) {
-    await this.findOne(id, companyId, managerId);
+    const existing = await this.findOne(id, companyId, managerId);
+    const targetCompanyId = companyId || existing.companyId;
+
+    if (dto.managerId && !managerId) {
+      const mgr = await this.prisma.user.findFirst({
+        where: { id: dto.managerId, companyId: targetCompanyId },
+        select: { id: true },
+      });
+      if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+    }
+    if (dto.ownerId) {
+      const owner = await this.prisma.user.findFirst({
+        where: { id: dto.ownerId, companyId: targetCompanyId },
+        select: { id: true },
+      });
+      if (!owner) throw new NotFoundException('Assigned owner not found in company');
+    }
 
     const data: any = {};
     if (dto.name !== undefined) data.name = dto.name;

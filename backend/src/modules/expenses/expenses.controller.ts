@@ -49,37 +49,49 @@ export class ExpensesController {
     @Query('endDate') endDate?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.findAll(this.resolveCompanyId(user, companyId), {
-      propertyId,
-      unitId,
-      category,
-      paymentStatus,
-      search,
-      startDate,
-      endDate,
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 50,
-    });
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.expensesService.findAll(
+      this.resolveCompanyId(user, companyId),
+      {
+        propertyId,
+        unitId,
+        category,
+        paymentStatus,
+        search,
+        startDate,
+        endDate,
+        page: page ? Number(page) : 1,
+        limit: limit ? Number(limit) : 50,
+      },
+      managerId,
+      ownerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
   @Get(':id')
   findOne(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.findOne(id, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.expensesService.findOne(id, this.resolveCompanyId(user), managerId, ownerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post()
   create(
     @Body() dto: CreateExpenseDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.create(dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.expensesService.create(dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -87,9 +99,10 @@ export class ExpensesController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateExpenseDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.update(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.expensesService.update(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -97,17 +110,19 @@ export class ExpensesController {
   recordPayment(
     @Param('id') id: string,
     @Body() dto: RecordExpensePaymentDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.recordPayment(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.expensesService.recordPayment(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.expensesService.remove(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.expensesService.remove(id, this.resolveCompanyId(user), managerId);
   }
 }

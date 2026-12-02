@@ -155,9 +155,13 @@ export class TenantsController {
   @Get(':id')
   async findOne(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.findOne(id, this.resolveCompanyId(user));
+    return this.tenantsService.findOne(
+      id,
+      this.resolveCompanyId(user),
+      this.resolveManagerId(user),
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -165,17 +169,26 @@ export class TenantsController {
   async update(
     @Param('id') id: string,
     @Body() updateTenantDto: UpdateTenantDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.update(id, updateTenantDto, this.resolveCompanyId(user));
+    return this.tenantsService.update(
+      id,
+      updateTenantDto,
+      this.resolveCompanyId(user),
+      this.resolveManagerId(user),
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
   async delete(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.delete(id, this.resolveCompanyId(user));
+    return this.tenantsService.delete(
+      id,
+      this.resolveCompanyId(user),
+      this.resolveManagerId(user),
+    );
   }
 }

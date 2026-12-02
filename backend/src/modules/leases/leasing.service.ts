@@ -17,9 +17,23 @@ export class LeasingService {
 
   // ── Leads Pipeline ──
 
-  async listLeads(companyId?: string, search?: string, stage?: string, status?: string) {
+  async listLeads(
+    companyId?: string,
+    search?: string,
+    stage?: string,
+    status?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.LeadWhereInput = {};
     if (companyId) where.companyId = companyId;
+    if (managerId || ownerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      };
+    }
     if (stage) where.stage = stage;
     if (status) where.status = status;
     if (search?.trim()) {
@@ -37,17 +51,36 @@ export class LeasingService {
     });
   }
 
-  async getLead(id: string, companyId?: string) {
+  async getLead(id: string, companyId?: string, managerId?: string, ownerId?: string) {
     const lead = await this.prisma.lead.findFirst({
-      where: companyId ? { id, companyId } : { id },
+      where: {
+        id,
+        ...(companyId ? { companyId } : {}),
+        ...(managerId || ownerId
+          ? {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                ...(managerId ? { managerId } : {}),
+                ...(ownerId ? { ownerId } : {}),
+              },
+            }
+          : {}),
+      },
       include: { property: { select: { id: true, name: true } } },
     });
     if (!lead) throw new NotFoundException('Lead not found');
     return lead;
   }
 
-  async createLead(dto: CreateLeadDto, companyId?: string) {
+  async createLead(dto: CreateLeadDto, companyId?: string, managerId?: string) {
     if (!companyId) throw new ForbiddenException('Verified company context is required');
+    if (dto.propertyId) {
+      const prop = await this.prisma.property.findFirst({
+        where: { id: dto.propertyId, companyId, ...(managerId ? { managerId } : {}) },
+        select: { id: true },
+      });
+      if (!prop) throw new NotFoundException('Referenced property not found');
+    }
     return this.prisma.lead.create({
       data: {
         companyId,
@@ -66,8 +99,16 @@ export class LeasingService {
     });
   }
 
-  async updateLead(id: string, dto: UpdateLeadDto, companyId?: string) {
-    await this.getLead(id, companyId);
+  async updateLead(id: string, dto: UpdateLeadDto, companyId?: string, managerId?: string) {
+    const existing = await this.getLead(id, companyId, managerId);
+    const targetCompanyId = companyId || existing.companyId;
+    if (dto.propertyId) {
+      const prop = await this.prisma.property.findFirst({
+        where: { id: dto.propertyId, companyId: targetCompanyId, ...(managerId ? { managerId } : {}) },
+        select: { id: true },
+      });
+      if (!prop) throw new NotFoundException('Referenced property not found');
+    }
     return this.prisma.lead.update({
       where: { id },
       data: {
@@ -90,17 +131,30 @@ export class LeasingService {
     });
   }
 
-  async deleteLead(id: string, companyId?: string) {
-    await this.getLead(id, companyId);
+  async deleteLead(id: string, companyId?: string, managerId?: string) {
+    await this.getLead(id, companyId, managerId);
     await this.prisma.lead.delete({ where: { id } });
     return { deleted: true, id };
   }
 
   // ── Lease Applications ──
 
-  async listApplications(companyId?: string, status?: string, search?: string) {
+  async listApplications(
+    companyId?: string,
+    status?: string,
+    search?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.LeaseApplicationWhereInput = {};
     if (companyId) where.companyId = companyId;
+    if (managerId || ownerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      };
+    }
     if (status) where.status = status;
     if (search?.trim()) {
       const q = search.trim();
@@ -119,17 +173,47 @@ export class LeasingService {
     });
   }
 
-  async getApplication(id: string, companyId?: string) {
+  async getApplication(id: string, companyId?: string, managerId?: string, ownerId?: string) {
     const app = await this.prisma.leaseApplication.findFirst({
-      where: companyId ? { id, companyId } : { id },
+      where: {
+        id,
+        ...(companyId ? { companyId } : {}),
+        ...(managerId || ownerId
+          ? {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                ...(managerId ? { managerId } : {}),
+                ...(ownerId ? { ownerId } : {}),
+              },
+            }
+          : {}),
+      },
       include: { property: { select: { id: true, name: true } }, screenings: true },
     });
     if (!app) throw new NotFoundException('Lease application not found');
     return app;
   }
 
-  async createApplication(dto: CreateLeaseApplicationDto, companyId?: string) {
+  async createApplication(dto: CreateLeaseApplicationDto, companyId?: string, managerId?: string) {
     if (!companyId) throw new ForbiddenException('Verified company context is required');
+    if (dto.propertyId) {
+      const prop = await this.prisma.property.findFirst({
+        where: { id: dto.propertyId, companyId, ...(managerId ? { managerId } : {}) },
+        select: { id: true },
+      });
+      if (!prop) throw new NotFoundException('Referenced property not found');
+    }
+    if (dto.unitId) {
+      const unit = await this.prisma.propertyUnit.findFirst({
+        where: {
+          id: dto.unitId,
+          ...(dto.propertyId ? { propertyId: dto.propertyId } : {}),
+          property: { companyId, ...(managerId ? { managerId } : {}) },
+        },
+        select: { id: true },
+      });
+      if (!unit) throw new NotFoundException('Referenced unit not found');
+    }
     return this.prisma.leaseApplication.create({
       data: {
         companyId,
@@ -147,8 +231,13 @@ export class LeasingService {
     });
   }
 
-  async updateApplication(id: string, dto: UpdateLeaseApplicationDto, companyId?: string) {
-    await this.getApplication(id, companyId);
+  async updateApplication(
+    id: string,
+    dto: UpdateLeaseApplicationDto,
+    companyId?: string,
+    managerId?: string,
+  ) {
+    await this.getApplication(id, companyId, managerId);
     return this.prisma.leaseApplication.update({
       where: { id },
       data: {
@@ -159,8 +248,13 @@ export class LeasingService {
     });
   }
 
-  async approveApplication(id: string, dto: ReviewApplicationDto, companyId?: string) {
-    await this.getApplication(id, companyId);
+  async approveApplication(
+    id: string,
+    dto: ReviewApplicationDto,
+    companyId?: string,
+    managerId?: string,
+  ) {
+    await this.getApplication(id, companyId, managerId);
     return this.prisma.leaseApplication.update({
       where: { id },
       data: {
@@ -171,8 +265,13 @@ export class LeasingService {
     });
   }
 
-  async rejectApplication(id: string, dto: ReviewApplicationDto, companyId?: string) {
-    await this.getApplication(id, companyId);
+  async rejectApplication(
+    id: string,
+    dto: ReviewApplicationDto,
+    companyId?: string,
+    managerId?: string,
+  ) {
+    await this.getApplication(id, companyId, managerId);
     return this.prisma.leaseApplication.update({
       where: { id },
       data: {
@@ -183,8 +282,8 @@ export class LeasingService {
     });
   }
 
-  async deleteApplication(id: string, companyId?: string) {
-    await this.getApplication(id, companyId);
+  async deleteApplication(id: string, companyId?: string, managerId?: string) {
+    await this.getApplication(id, companyId, managerId);
     await this.prisma.leaseApplication.delete({ where: { id } });
     return { deleted: true, id };
   }
@@ -219,6 +318,27 @@ export class LeasingService {
 
   async createScreening(dto: CreateTenantScreeningDto, companyId?: string) {
     if (!companyId) throw new ForbiddenException('Verified company context is required');
+    if (dto.applicationId) {
+      const app = await this.prisma.leaseApplication.findFirst({
+        where: { id: dto.applicationId, companyId },
+        select: { id: true },
+      });
+      if (!app) throw new NotFoundException('Referenced lease application not found');
+    }
+    if (dto.tenantId) {
+      const tenant = await this.prisma.tenant.findFirst({
+        where: {
+          id: dto.tenantId,
+          OR: [
+            { companyId },
+            { user: { companyId } },
+            { leases: { some: { unit: { property: { companyId } } } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!tenant) throw new NotFoundException('Referenced tenant not found');
+    }
     return this.prisma.tenantScreening.create({
       data: {
         companyId,

@@ -112,6 +112,7 @@ export class DocumentsController {
       body,
       this.resolveCompanyId(user, body.companyId),
       user?.id,
+      user?.role,
     );
   }
 
@@ -152,6 +153,7 @@ export class DocumentsController {
         companyId: this.resolveCompanyId(user, body.companyId),
       },
       user?.id,
+      user?.role,
     );
   }
 

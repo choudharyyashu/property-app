@@ -86,9 +86,18 @@ export class MaintenanceController {
   @Get('inspections')
   listInspections(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.listInspections(this.resolveCompanyId(user, companyId));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    return this.maintenanceService.listInspections(
+      this.resolveCompanyId(user, companyId),
+      managerId,
+      ownerId,
+      staffUserId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -102,9 +111,10 @@ export class MaintenanceController {
       scheduledDate: string;
       notes?: string;
     },
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.createInspection(body, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.createInspection(body, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
@@ -112,18 +122,28 @@ export class MaintenanceController {
   updateInspection(
     @Param('id') id: string,
     @Body() body: { status?: string; notes?: string; findings?: string; scheduledDate?: string },
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.updateInspection(id, body, this.resolveCompanyId(user));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    return this.maintenanceService.updateInspection(
+      id,
+      body,
+      this.resolveCompanyId(user),
+      staffUserId,
+      managerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete('inspections/:id')
   removeInspection(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.removeInspection(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.removeInspection(id, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')

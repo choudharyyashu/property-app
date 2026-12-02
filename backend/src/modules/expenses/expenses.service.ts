@@ -29,9 +29,18 @@ export class ExpensesService {
       page?: number;
       limit?: number;
     },
+    managerId?: string,
+    ownerId?: string,
   ) {
     const where: Prisma.ExpenseWhereInput = {};
     if (companyId) where.companyId = companyId;
+    if (managerId || ownerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      };
+    }
     if (filters?.propertyId) where.propertyId = filters.propertyId;
     if (filters?.unitId) where.unitId = filters.unitId;
     if (filters?.category) where.category = filters.category;
@@ -67,21 +76,50 @@ export class ExpensesService {
     return { items, total, page, limit };
   }
 
-  async findOne(id: string, companyId?: string) {
+  async findOne(id: string, companyId?: string, managerId?: string, ownerId?: string) {
+    const where: Prisma.ExpenseWhereInput = { id };
+    if (companyId) where.companyId = companyId;
+    if (managerId || ownerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      };
+    }
     const expense = await this.prisma.expense.findFirst({
-      where: companyId ? { id, companyId } : { id },
+      where,
       include: { property: { select: { id: true, name: true } } },
     });
     if (!expense) throw new NotFoundException('Expense not found');
     return expense;
   }
 
-  async create(dto: CreateExpenseDto, companyId?: string) {
+  async create(dto: CreateExpenseDto, companyId?: string, managerId?: string) {
     if (!companyId) throw new ForbiddenException('Verified company context is required');
     const property = await this.prisma.property.findFirst({
-      where: { id: dto.propertyId, companyId },
+      where: {
+        id: dto.propertyId,
+        companyId,
+        ...(managerId ? { managerId } : {}),
+      },
     });
     if (!property) throw new NotFoundException('Property not found');
+
+    if (dto.unitId) {
+      const unit = await this.prisma.propertyUnit.findFirst({
+        where: { id: dto.unitId, propertyId: dto.propertyId, property: { companyId } },
+        select: { id: true },
+      });
+      if (!unit) throw new NotFoundException('Unit not found on referenced property');
+    }
+
+    if (dto.workOrderId) {
+      const wo = await this.prisma.workOrder.findFirst({
+        where: { id: dto.workOrderId, request: { property: { companyId } } },
+        select: { id: true },
+      });
+      if (!wo) throw new NotFoundException('Work order not found in company');
+    }
 
     const paidAmount = dto.paidAmount ?? 0;
     if (paidAmount > dto.amount) {
@@ -115,8 +153,8 @@ export class ExpensesService {
     });
   }
 
-  async update(id: string, dto: UpdateExpenseDto, companyId?: string) {
-    const existing = await this.findOne(id, companyId);
+  async update(id: string, dto: UpdateExpenseDto, companyId?: string, managerId?: string) {
+    const existing = await this.findOne(id, companyId, managerId);
     const nextAmount = dto.amount ?? Number(existing.amount);
     if (Number(existing.paidAmount) > nextAmount) {
       throw new BadRequestException('amount cannot be less than already paidAmount');
@@ -138,8 +176,13 @@ export class ExpensesService {
     });
   }
 
-  async recordPayment(id: string, dto: RecordExpensePaymentDto, companyId?: string) {
-    const existing = await this.findOne(id, companyId);
+  async recordPayment(
+    id: string,
+    dto: RecordExpensePaymentDto,
+    companyId?: string,
+    managerId?: string,
+  ) {
+    const existing = await this.findOne(id, companyId, managerId);
     if (existing.paymentStatus === 'CANCELLED') {
       throw new BadRequestException('Cannot record payment on a cancelled expense');
     }
@@ -160,8 +203,8 @@ export class ExpensesService {
     });
   }
 
-  async remove(id: string, companyId?: string) {
-    await this.findOne(id, companyId);
+  async remove(id: string, companyId?: string, managerId?: string) {
+    await this.findOne(id, companyId, managerId);
     await this.prisma.expense.delete({ where: { id } });
     return { deleted: true, id };
   }

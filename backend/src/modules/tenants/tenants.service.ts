@@ -40,6 +40,7 @@ export class TenantsService {
     }
     return {
       OR: [
+        { companyId },
         { user: { companyId } },
         { leases: { some: { unit: { property: { companyId } } } } },
       ],
@@ -118,10 +119,9 @@ export class TenantsService {
     });
   }
 
-  async findOne(id: string, companyId?: string) {
-    const where: Prisma.TenantWhereInput = companyId
-      ? { AND: [{ id }, this.buildCompanyScopeWhere(companyId)!] }
-      : { id };
+  async findOne(id: string, companyId?: string, managerId?: string) {
+    const scopeWhere = this.buildCompanyScopeWhere(companyId, managerId);
+    const where: Prisma.TenantWhereInput = scopeWhere ? { AND: [{ id }, scopeWhere] } : { id };
 
     const tenant = await this.prisma.tenant.findFirst({
       where,
@@ -283,8 +283,8 @@ export class TenantsService {
     return this.findOne(tenant.id, companyId);
   }
 
-  async update(id: string, dto: UpdateTenantDto, companyId?: string) {
-    await this.findOne(id, companyId);
+  async update(id: string, dto: UpdateTenantDto, companyId?: string, managerId?: string) {
+    await this.findOne(id, companyId, managerId);
 
     const updateData: any = {};
     if (dto.firstName || dto.lastName) {
@@ -321,11 +321,11 @@ export class TenantsService {
       data: updateData,
     });
 
-    return this.findOne(id, companyId);
+    return this.findOne(id, companyId, managerId);
   }
 
-  async delete(id: string, companyId?: string) {
-    const tenant = await this.findOne(id, companyId);
+  async delete(id: string, companyId?: string, managerId?: string) {
+    const tenant = await this.findOne(id, companyId, managerId);
 
     // Free up units associated with active leases
     for (const lease of tenant.leases) {

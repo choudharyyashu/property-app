@@ -52,8 +52,33 @@ export class DocumentsService {
 
   private async validateDocumentRefs(
     companyId: string,
-    refs: { propertyId?: string; tenantId?: string; leaseId?: string },
-  ) {
+    refs: { propertyId?: string; tenantId?: string; leaseId?: string; category?: string },
+    uploadedByUserId?: string,
+    actorRole?: string,
+  ): Promise<{ resolvedTenantId: string | null }> {
+    const isTenant = actorRole?.toUpperCase() === 'TENANT';
+    if (isTenant) {
+      const cat = (refs.category || '').trim().toLowerCase();
+      if (['policy', 'policies', 'notice', 'notices'].includes(cat)) {
+        throw new ForbiddenException('Tenants cannot upload policy or notice documents');
+      }
+    }
+
+    let ownTenantId: string | null = null;
+    if (isTenant && uploadedByUserId) {
+      const ownTenant = await this.prisma.tenant.findFirst({
+        where: { userId: uploadedByUserId },
+        select: { id: true },
+      });
+      if (!ownTenant) {
+        throw new ForbiddenException('Tenant profile is required to upload documents');
+      }
+      ownTenantId = ownTenant.id;
+      if (refs.tenantId && refs.tenantId !== ownTenant.id) {
+        throw new ForbiddenException('Tenants can only attach documents to their own tenant profile');
+      }
+    }
+
     if (refs.propertyId) {
       const prop = await this.prisma.property.findFirst({
         where: { id: refs.propertyId, companyId },
@@ -77,24 +102,35 @@ export class DocumentsService {
     }
     if (refs.leaseId) {
       const lease = await this.prisma.lease.findFirst({
-        where: { id: refs.leaseId, unit: { property: { companyId } } },
+        where: {
+          id: refs.leaseId,
+          unit: { property: { companyId } },
+          ...(isTenant && uploadedByUserId ? { tenant: { userId: uploadedByUserId } } : {}),
+        },
         select: { id: true },
       });
       if (!lease) throw new NotFoundException('Referenced lease not found in company');
     }
+
+    return { resolvedTenantId: isTenant ? ownTenantId : refs.tenantId || null };
   }
 
-  async create(dto: CreateDocumentDto, uploadedByUserId?: string) {
+  async create(dto: CreateDocumentDto, uploadedByUserId?: string, actorRole?: string) {
     if (!dto.companyId) {
       throw new ForbiddenException('Verified company context is required to upload a document');
     }
-    await this.validateDocumentRefs(dto.companyId, dto);
+    const { resolvedTenantId } = await this.validateDocumentRefs(
+      dto.companyId,
+      dto,
+      uploadedByUserId,
+      actorRole,
+    );
 
     return this.prisma.storedDocument.create({
       data: {
         companyId: dto.companyId,
         propertyId: dto.propertyId || null,
-        tenantId: dto.tenantId || null,
+        tenantId: resolvedTenantId,
         leaseId: dto.leaseId || null,
         uploadedByUserId: uploadedByUserId || null,
         name: dto.name,
@@ -111,6 +147,7 @@ export class DocumentsService {
     dto: UploadDocumentDto,
     companyId?: string,
     uploadedByUserId?: string,
+    actorRole?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required to upload a document');
@@ -118,7 +155,12 @@ export class DocumentsService {
     if (!file) {
       throw new BadRequestException('A file is required');
     }
-    await this.validateDocumentRefs(companyId, dto);
+    const { resolvedTenantId } = await this.validateDocumentRefs(
+      companyId,
+      dto,
+      uploadedByUserId,
+      actorRole,
+    );
 
     const sizeKb = Math.max(1, Math.round(file.size / 1024));
     const formattedSize = sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
@@ -127,7 +169,7 @@ export class DocumentsService {
       data: {
         companyId,
         propertyId: dto.propertyId || null,
-        tenantId: dto.tenantId || null,
+        tenantId: resolvedTenantId,
         leaseId: dto.leaseId || null,
         uploadedByUserId: uploadedByUserId || null,
         name: dto.name?.trim() || file.originalname,
