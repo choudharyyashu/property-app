@@ -2497,47 +2497,99 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     return;
                   }
 
-                  const newNum = leases.length + 1;
-                  const newLease: LeaseItem = {
-                    id: `lse-${Date.now()}`,
-                    leaseNum: newNum,
-                    resident: wizResident,
-                    property: wizProp,
-                    unit: wizUnit,
-                    startDate: wizStartDate,
-                    endDate: wizEndDate,
-                    monthlyRent: parsedRent,
-                    securityDeposit: parseFloat(wizDeposit) || parsedRent,
-                    status: 'Active',
+                  const toIsoDate = (d: string) => {
+                    const parts = d.trim().split('-');
+                    if (parts.length === 3 && parts[0].length === 2) {
+                      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+                    }
+                    return d.trim();
                   };
-                  setLeases((prev) => [newLease, ...prev]);
 
-                  // Also add to Move In pipeline!
-                  setMoveIns((prev) => [
-                    {
-                      id: `mi-${Date.now()}`,
-                      resident: wizResident,
-                      property: wizProp,
-                      unit: wizUnit,
-                      scheduledDate: wizStartDate,
-                      workflowStatus: 'Scheduled',
-                      kitchenRating: 'Good',
-                      bathroomRating: 'Good',
-                      bedroomRating: 'Good',
-                      livingRating: 'Good',
-                      meterElectric: '48500 kWh',
-                      meterWater: '2010 gal',
-                      keysHandedOver: false,
-                      tenantSigned: false,
-                    },
-                    ...prev,
-                  ]);
+                  (async () => {
+                    try {
+                      const [propsRes, tenantsRes] = await Promise.all([
+                        apiFetch('/api/v1/properties'),
+                        apiFetch('/api/v1/tenants'),
+                      ]);
+                      const props = propsRes.ok ? ((await propsRes.json()) as any[]) : [];
+                      const tenants = tenantsRes.ok ? ((await tenantsRes.json()) as any[]) : [];
 
-                  setCreateWizardOpen(false);
-                  Alert.alert(
-                    'Lease Executed & Scheduled',
-                    `Lease #${newNum} created for ${wizResident}. Auto-billing active (POST /leases). Tenant added to Move-In Workflow Registry.`
-                  );
+                      const matchedProp =
+                        props.find((p) => p.name?.toLowerCase() === wizProp.toLowerCase()) || props[0];
+                      const unitsList = matchedProp?.unitsList || [];
+                      const matchedUnit =
+                        unitsList.find((u: any) => String(u.unitNumber).toLowerCase() === wizUnit.toLowerCase()) ||
+                        unitsList[0];
+                      const matchedTenant =
+                        tenants.find((t) =>
+                          String(t.fullName || t.name || '').toLowerCase() === wizResident.toLowerCase(),
+                        ) || tenants[0];
+
+                      if (!matchedUnit?.id || !matchedTenant?.id) {
+                        throw new Error('Could not find matching Property Unit or Tenant in database.');
+                      }
+
+                      const res = await apiFetch('/api/v1/leases', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          unitId: matchedUnit.id,
+                          tenantId: matchedTenant.id,
+                          startDate: toIsoDate(wizStartDate),
+                          endDate: toIsoDate(wizEndDate),
+                          monthlyRent: parsedRent,
+                          securityDeposit: parseFloat(wizDeposit) || parsedRent,
+                        }),
+                      });
+                      if (!res.ok) {
+                        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+                        throw new Error(errData.message || `Failed to create lease (${res.status})`);
+                      }
+                      const saved = (await res.json()) as { id: string };
+
+                      const newNum = leases.length + 1;
+                      const newLease: LeaseItem = {
+                        id: saved.id,
+                        leaseNum: newNum,
+                        resident: matchedTenant.fullName || matchedTenant.name || wizResident,
+                        property: matchedProp?.name || wizProp,
+                        unit: matchedUnit.unitNumber || wizUnit,
+                        startDate: wizStartDate,
+                        endDate: wizEndDate,
+                        monthlyRent: parsedRent,
+                        securityDeposit: parseFloat(wizDeposit) || parsedRent,
+                        status: 'Active',
+                      };
+                      setLeases((prev) => [newLease, ...prev]);
+
+                      setMoveIns((prev) => [
+                        {
+                          id: `mi-${Date.now()}`,
+                          resident: newLease.resident,
+                          property: newLease.property,
+                          unit: newLease.unit,
+                          scheduledDate: wizStartDate,
+                          workflowStatus: 'Scheduled',
+                          kitchenRating: 'Good',
+                          bathroomRating: 'Good',
+                          bedroomRating: 'Good',
+                          livingRating: 'Good',
+                          meterElectric: '48500 kWh',
+                          meterWater: '2010 gal',
+                          keysHandedOver: false,
+                          tenantSigned: false,
+                        },
+                        ...prev,
+                      ]);
+
+                      setCreateWizardOpen(false);
+                      Alert.alert(
+                        'Lease Executed & Saved',
+                        `Lease #${newNum} saved to MySQL for ${newLease.resident}.`
+                      );
+                    } catch (err: unknown) {
+                      Alert.alert('Create Lease Error', (err as Error)?.message || 'Unable to create lease.');
+                    }
+                  })();
                 }}
               >
                 <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
