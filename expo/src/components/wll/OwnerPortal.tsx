@@ -144,16 +144,7 @@ interface ChatMessage {
 // Initial Mock Datasets matching screenshot
 const INITIAL_PROPERTIES: OwnerProperty[] = [];
 
-const INITIAL_FINANCIALS: FinancialTransaction[] = [
-  { id: 'f-1', date: '2026-10-25', property: 'Property 1 • Unit 101', tenant: 'Divyansh Pal 2', category: 'Rental Income', gross: 3500, net: 3220 },
-  { id: 'f-2', date: '2026-10-20', property: 'Property 1 • Unit 102', tenant: 'Marcus Vance', category: 'Rental Income', gross: 3500, net: 3220 },
-  { id: 'f-3', date: '2026-10-15', property: 'Sunset Gardens • Apt 101', tenant: 'Sarah Jenkins', category: 'Rental Income', gross: 2100, net: 1932 },
-  { id: 'f-4', date: '2026-10-12', property: 'Property 1 • Unit 102', tenant: 'Marcus Vance', category: 'Late Fee', gross: 75, net: 75 },
-  { id: 'f-5', date: '2026-10-05', property: 'Property 1 • Unit 101', tenant: 'Divyansh Pal 2', category: 'Parking Fee', gross: 120, net: 120 },
-  { id: 'f-6', date: '2026-10-02', property: 'Sunset Gardens • Apt 102', tenant: 'David Miller', category: 'Rental Income', gross: 2200, net: 2024 },
-  { id: 'f-7', date: '2026-09-28', property: 'Bayview Luxury Lofts • Loft 4A', tenant: 'Elena Rostova', category: 'Rental Income', gross: 3800, net: 3496 },
-  { id: 'f-8', date: '2026-09-25', property: 'Bayview Luxury Lofts • Loft 4B', tenant: 'Lucas Vance', category: 'Rental Income', gross: 3100, net: 2852 },
-];
+const INITIAL_FINANCIALS: FinancialTransaction[] = [];
 
 const INITIAL_STATEMENTS: StatementRecord[] = [
   { id: 'st-01', period: 'October 2026', property: 'Property 1', grossIncome: 7000, operatingExpenses: 1450, mgmtFee: 560, netPayout: 4990, status: 'Published', date: '2026-11-01' },
@@ -744,9 +735,11 @@ export function OwnerPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const [summaryRes, propsRes] = await Promise.all([
+        const [summaryRes, propsRes, ledgerRes, notifRes] = await Promise.all([
           apiFetch('/api/v1/billing/owner-summary'),
           apiFetch('/api/v1/properties'),
+          apiFetch('/api/v1/billing/audit-ledger'),
+          apiFetch('/api/v1/notifications'),
         ]);
         if (summaryRes.ok) {
           const data = await summaryRes.json();
@@ -760,6 +753,42 @@ export function OwnerPortalContent({
             const active = propData.filter((p: any) => p.status !== 'Draft');
             pmStore.setProperties(active);
           }
+        }
+        if (ledgerRes.ok) {
+          const ledgerData = await ledgerRes.json();
+          if (Array.isArray(ledgerData)) {
+            setFinancialsList(
+              ledgerData.map((entry: any) => {
+                const amount = Number(entry.credit || entry.debit || 0);
+                return {
+                  id: String(entry.id || Math.random()),
+                  date: String(entry.date || '').slice(0, 10),
+                  property: String(entry.description || entry.account || 'Portfolio'),
+                  tenant: String(entry.tenantName || 'Resident'),
+                  category: entry.type === 'CREDIT' ? 'Rental Income' : 'Rent',
+                  gross: amount,
+                  net: amount,
+                };
+              })
+            );
+          }
+        }
+        if (notifRes.ok) {
+          const notifData = await notifRes.json();
+          const items = Array.isArray(notifData?.items)
+            ? notifData.items
+            : Array.isArray(notifData)
+            ? notifData
+            : [];
+          setNotifications(
+            items.map((n: any) => ({
+              id: String(n.id),
+              title: String(n.title || 'Notification'),
+              body: String(n.message || n.body || ''),
+              time: n.createdAt ? new Date(n.createdAt).toLocaleDateString() : 'Recent',
+              read: Boolean(n.read),
+            }))
+          );
         }
       } catch {
         // Fallback to local portfolio summary if offline
@@ -803,11 +832,9 @@ export function OwnerPortalContent({
   const [language, setLanguage] = useAppLanguage();
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
-  const [notifications, setNotifications] = useState([
-    { id: 'n1', title: 'Rent Collection Deposited', body: '$2,000 received from Divyansh Pal 2 (Room 1)', time: '2 hrs ago', read: false },
-    { id: 'n2', title: 'Maintenance Ticket Updated', body: 'AC capacitor replaced for Unit 1. Total: $220.00', time: 'Yesterday', read: false },
-    { id: 'n3', title: 'Monthly Distribution Cleared', body: '$4,850.00 transferred to Chase Checking ****9822', time: '3 days ago', read: true },
-  ]);
+  const [notifications, setNotifications] = useState<
+    { id: string; title: string; body: string; time: string; read: boolean }[]
+  >([]);
 
   // Translation helper
   const t = (key: keyof typeof OWNER_I18N.EN) => {
@@ -1334,23 +1361,6 @@ export function OwnerPortalContent({
             {unreadNotifsCount > 0 && <View style={styles.notifBadge} />}
           </TouchableOpacity>
 
-          {/* Language Selector: English & Spanish */}
-          <TouchableOpacity
-            style={[
-              styles.langPill,
-              {
-                backgroundColor: theme.btnBg,
-                borderColor: theme.btnBorder,
-              },
-            ]}
-            onPress={() => setShowLanguageModal(true)}
-            activeOpacity={0.7}
-          >
-            <Text style={{ fontSize: 12 }}>{language === 'ES' ? '🇪🇸' : '🇺🇸'}</Text>
-            <Text style={[styles.langText, { color: theme.textPrimary }]}>{language}</Text>
-            <Ionicons name="chevron-down" size={10} color={theme.textSecondary} />
-          </TouchableOpacity>
-
           {/* User Profile Badge (OW Circle) */}
           <TouchableOpacity
             style={styles.userBadgeCircle}
@@ -1361,61 +1371,6 @@ export function OwnerPortalContent({
           </TouchableOpacity>
         </View>
       </View>
-
-      {/* ====================================================================
-          1.5 TOP HORIZONTAL NAVIGATION BAR (TABLET & DESKTOP ONLY)
-          ==================================================================== */}
-      {isTabletOrDesktop && (
-        <View style={styles.portalNavContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.portalNavScroll}
-        >
-          {(
-            [
-              { id: 'dashboard', label: 'Dashboard', icon: 'grid-outline' },
-              { id: 'properties', label: 'Properties', icon: 'business-outline' },
-              { id: 'financials', label: 'Financials', icon: 'wallet-outline' },
-              { id: 'statements', label: 'Statements', icon: 'document-text-outline' },
-              { id: 'distributions', label: 'Distributions', icon: 'cash-outline' },
-              { id: 'maintenance', label: 'Maintenance', icon: 'construct-outline' },
-              { id: 'documents', label: 'Documents', icon: 'folder-outline' },
-              { id: 'reports', label: 'Reports', icon: 'bar-chart-outline' },
-              { id: 'messages', label: 'Messages', icon: 'chatbubbles-outline' },
-              { id: 'profile', label: 'Profile', icon: 'person-outline' },
-            ] as const
-          ).map((item) => {
-            const isSelected = activeMenu === item.id;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.portalNavPill,
-                  isSelected && styles.portalNavPillActive,
-                ]}
-                onPress={() => setActiveMenu(item.id)}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name={item.icon as any}
-                  size={14}
-                  color={isSelected ? '#FFFFFF' : '#64748B'}
-                />
-                <Text
-                  style={[
-                    styles.portalNavPillText,
-                    isSelected && styles.portalNavPillTextActive,
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-      )}
 
       {/* ====================================================================
           2. MAIN CONTENT CONTAINER (PAGES 1 TO 10 ACCESSED VIA 'MORE')
@@ -1473,7 +1428,18 @@ export function OwnerPortalContent({
             </View>
 
             <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
-              {notifications.map((n) => (
+              {notifications.length === 0 ? (
+                <View style={{ alignItems: 'center', paddingVertical: 28, gap: 6 }}>
+                  <Ionicons name="notifications-off-outline" size={28} color={theme.textMuted} />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: theme.textPrimary }}>
+                    No notifications yet
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: theme.textSecondary, textAlign: 'center' }}>
+                    You are all caught up on tenant, repair, and payout updates.
+                  </Text>
+                </View>
+              ) : (
+                notifications.map((n) => (
                 <View
                   key={n.id}
                   style={[
@@ -1511,7 +1477,8 @@ export function OwnerPortalContent({
                     <Text style={[styles.notifTime, { color: theme.textMuted }]}>{n.time}</Text>
                   </View>
                 </View>
-              ))}
+                ))
+              )}
             </ScrollView>
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
@@ -1547,6 +1514,7 @@ export function OwnerPortalContent({
                 ]}
                 onPress={() => {
                   setNotifications(notifications.map((n) => ({ ...n, read: true })));
+                  apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' }).catch(() => {});
                   setShowNotifModal(false);
                 }}
               >

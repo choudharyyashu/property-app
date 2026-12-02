@@ -1747,17 +1747,6 @@ export function TenantPortalContent({
                   )}
                 </TouchableOpacity>
 
-                {/* Language Selector Pill */}
-                <TouchableOpacity
-                  style={styles.heroLanguagePill}
-                  onPress={() => setShowLanguageModal(true)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={{ fontSize: 11 }}>{language === 'ES' ? '🇪🇸' : '🇺🇸'}</Text>
-                  <Text style={styles.heroLanguagePillText}>{language}</Text>
-                  <Ionicons name="chevron-down" size={11} color="#64748B" />
-                </TouchableOpacity>
-
                 {/* User Profile Avatar Circle */}
                 <TouchableOpacity
                   style={styles.heroAvatarCircle}

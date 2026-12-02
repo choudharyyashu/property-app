@@ -52,7 +52,14 @@ export class UsersService {
 
   async updateProfile(
     id: string,
-    data: { fullName?: string; phone?: string; email?: string },
+    data: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      entityName?: string;
+      taxId?: string;
+      payoutBankAccount?: string;
+    },
   ): Promise<Omit<User, 'passwordHash'>> {
     let normalizedEmail: string | undefined;
     if (data.email !== undefined) {
@@ -75,6 +82,9 @@ export class UsersService {
         ...(data.fullName !== undefined ? { fullName: data.fullName.trim() } : {}),
         ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
         ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        ...(data.entityName !== undefined ? { entityName: data.entityName.trim() } : {}),
+        ...(data.taxId !== undefined ? { taxId: data.taxId.trim() } : {}),
+        ...(data.payoutBankAccount !== undefined ? { payoutBankAccount: data.payoutBankAccount.trim() } : {}),
       },
       include: {
         company: true,

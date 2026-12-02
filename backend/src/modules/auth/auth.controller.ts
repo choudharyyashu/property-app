@@ -43,7 +43,15 @@ export class AuthController {
   @Patch('me')
   async updateProfile(
     @CurrentUser() user: { id: string },
-    @Body() body: { fullName?: string; phone?: string; email?: string },
+    @Body()
+    body: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      entityName?: string;
+      taxId?: string;
+      payoutBankAccount?: string;
+    },
   ) {
     return this.authService.updateProfile(user.id, body);
   }

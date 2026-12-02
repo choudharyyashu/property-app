@@ -73,7 +73,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Property Owner',
     mainKaam: 'Net profit, statements, property ROI, payouts',
     primaryUrl: '/owner',
-    email: 'owner@divinerealestate.com',
+    email: 'owner@gmail.com',
     icon: 'home',
     badgeColor: '#059669',
     badgeBg: '#ECFDF5',

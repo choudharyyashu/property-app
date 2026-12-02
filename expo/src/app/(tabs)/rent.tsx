@@ -984,15 +984,6 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.langPill}
-            onPress={() => Alert.alert('Language', 'English (EN) selected.')}
-          >
-            <Ionicons name="language-outline" size={11} color="#60A5FA" />
-            <Text style={styles.langText}>EN</Text>
-            <Ionicons name="chevron-down" size={9} color="#64748B" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
             style={styles.userProfileBtn}
             onPress={() => router.push('/(tabs)/more' as any)}
           >

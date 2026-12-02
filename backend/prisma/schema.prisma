@@ -140,8 +140,11 @@ model User {
   email           String    @unique @db.VarChar(255)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   fullName        String    @map("full_name") @db.VarChar(150)
-  phone           String?   @db.VarChar(50)
-  avatar          String?   @db.Text
+  phone             String?   @db.VarChar(50)
+  entityName        String?   @map("entity_name") @db.VarChar(150)
+  taxId             String?   @map("tax_id") @db.VarChar(50)
+  payoutBankAccount String?   @map("payout_bank_account") @db.VarChar(150)
+  avatar            String?   @db.Text
   role            UserRole  @default(PROPERTY_MANAGER)
   isVerified      Boolean   @default(true) @map("is_verified")
   twoFactorActive Boolean   @default(false) @map("two_factor_active")
