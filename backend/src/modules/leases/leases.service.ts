@@ -119,7 +119,7 @@ export class LeasesService {
       });
 
       return lease;
-    });
+    }, { maxWait: 15000, timeout: 30000 });
   }
 
   async updateStatus(id: string, status: LeaseStatus, companyId?: string) {
