@@ -74,7 +74,6 @@ export function GlobalNavigationDrawer() {
     owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports'],
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
     staff: ['Overview', 'Maintenance', 'Properties'],
-    collection: ['Overview', 'Accounting', 'Rent & Payments', 'Tenants', 'Reports'],
   };
 
   const canViewDrawerItem = (id: string) => {

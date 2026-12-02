@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const RBAC_ROLES = [
   'Super Admin',
   'Property Manager',
-  'Collection Manager',
   'Maintenance Staff',
   'Owner',
   'Tenant',
@@ -46,16 +45,6 @@ export function buildDefaultRbacMatrix(): RbacMatrix {
             RBAC_ACTIONS.map((a) => {
               if (r === 'Super Admin') return [a, true];
               if (r === 'Property Manager') return [a, a === 'VIEW' || a === 'CREATE' || a === 'EDIT'];
-              if (r === 'Collection Manager') {
-                const isFinance =
-                  m === 'Dashboard' ||
-                  m === 'Rent & Payments (Tenant Payments)' ||
-                  m === 'Accounting (Vendor Bills & Ledgers)' ||
-                  m === 'Reports' ||
-                  m === 'Tenants' ||
-                  m === 'Notifications';
-                return [a, isFinance && (a === 'VIEW' || a === 'CREATE' || a === 'EDIT' || a === 'EXPORT')];
-              }
               if (r === 'Maintenance Staff') {
                 const isMaint =
                   m === 'Dashboard' || m === 'Maintenance' || m === 'Properties' || m === 'Notifications';
@@ -127,7 +116,6 @@ void initPermissionsStore();
 export function normalizeRoleLabel(roleInput?: string | null): RbacRole {
   const r = (roleInput || '').toUpperCase();
   if (r.includes('SUPER')) return 'Super Admin';
-  if (r.includes('COLLECTION')) return 'Collection Manager';
   if (r.includes('STAFF') || r.includes('MAINT')) return 'Maintenance Staff';
   if (r.includes('OWNER')) return 'Owner';
   if (r.includes('TENANT')) return 'Tenant';
