@@ -502,4 +502,97 @@ export class BillingService {
 
     return entries.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }
+
+  async getMonthlyRentSummary(companyId?: string) {
+    const leaseWhere: Prisma.LeaseWhereInput = { status: 'ACTIVE' };
+    if (companyId) {
+      leaseWhere.unit = { property: { companyId } };
+    }
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    const paymentWhere: Prisma.RentPaymentWhereInput = {
+      paidDate: { gte: monthStart, lt: monthEnd },
+    };
+    if (companyId) {
+      paymentWhere.tenant = {
+        OR: [
+          { companyId },
+          { user: { companyId } },
+          { leases: { some: { unit: { property: { companyId } } } } },
+        ],
+      };
+    }
+
+    const [activeLeases, monthPayments] = await Promise.all([
+      this.prisma.lease.findMany({
+        where: leaseWhere,
+        include: {
+          tenant: { select: { id: true, name: true } },
+          unit: {
+            select: {
+              id: true,
+              unitNumber: true,
+              property: { select: { id: true, name: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.rentPayment.findMany({
+        where: paymentWhere,
+        include: {
+          tenant: { select: { id: true, name: true } },
+          invoice: {
+            include: {
+              lease: {
+                include: {
+                  unit: {
+                    include: { property: { select: { id: true, name: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { paidDate: 'desc' },
+      }),
+    ]);
+
+    const contractualCents = activeLeases.reduce(
+      (sum, l) => sum + toCents(Number(l.monthlyRent || 0)),
+      0,
+    );
+    const collectedCents = monthPayments
+      .filter((p) => p.status === PaymentStatus.PAID)
+      .reduce((sum, p) => sum + toCents(Number(p.amount || 0)), 0);
+
+    const contractualMonthlyRent = fromCents(contractualCents);
+    const rentCollected = fromCents(collectedCents);
+    const outstandingRent = fromCents(Math.max(0, contractualCents - collectedCents));
+
+    const records = monthPayments.map((p) => ({
+      id: p.id,
+      tenantName: p.tenant?.name || 'Resident',
+      unitNumber: p.invoice?.lease?.unit?.unitNumber || 'N/A',
+      propertyName: p.invoice?.lease?.unit?.property?.name || 'Property',
+      rentAmount: p.invoice?.lease?.monthlyRent
+        ? Number(p.invoice.lease.monthlyRent)
+        : Number(p.amount || 0),
+      paymentAmount: Number(p.amount || 0),
+      paidDate: p.paidDate.toISOString().split('T')[0],
+      method: p.method,
+      status: p.status,
+    }));
+
+    return {
+      contractualMonthlyRent,
+      rentCollected,
+      outstandingRent,
+      activeLeaseCount: activeLeases.length,
+      paymentCount: monthPayments.length,
+      records,
+    };
+  }
 }

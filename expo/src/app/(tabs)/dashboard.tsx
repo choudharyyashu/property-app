@@ -220,26 +220,9 @@ const DRILLDOWN_DATASETS: Record<
     ],
   },
   revenue: {
-    heading: 'Monthly Revenue Breakdown ($4,000)',
+    heading: 'Monthly Revenue Breakdown ($0)',
     sub: 'Active lease rent collections & ledger receipts',
-    items: [
-      {
-        id: 'dr-1',
-        title: 'Room1 Rent Receipt • Divyansh Pal 2',
-        subtitle: 'Property 1 • Paid via ACH Direct',
-        rightValue: '$2,000',
-        status: 'Cleared',
-        statusColor: '#10B981',
-      },
-      {
-        id: 'dr-2',
-        title: 'R2 Commercial Suite • Marcus Vance',
-        subtitle: 'Property 1 • Paid via Wire Transfer',
-        rightValue: '$2,000',
-        status: 'Cleared',
-        statusColor: '#10B981',
-      },
-    ],
+    items: [],
   },
   expenses: {
     heading: 'Monthly Operating Expenses ($1,250)',
@@ -323,6 +306,22 @@ function PropertyManagerDashboardView({
   const [storeUnitsList] = useUnits();
   const [liveProperties, setLiveProperties] = useState<any[] | null>(null);
   const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
+  const [monthlyRentData, setMonthlyRentData] = useState<{
+    contractualMonthlyRent: number;
+    rentCollected: number;
+    outstandingRent: number;
+    records: Array<{
+      id: string;
+      tenantName: string;
+      unitNumber: string;
+      propertyName: string;
+      rentAmount: number;
+      paymentAmount: number;
+      paidDate: string;
+      method: string;
+      status: string;
+    }>;
+  } | null>(null);
   const [superAdminStats, setSuperAdminStats] = useState<{
     activeCompanies: number;
     totalCompanies: number;
@@ -472,16 +471,32 @@ function PropertyManagerDashboardView({
     );
   };
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/billing/monthly-rent');
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (data && typeof data.contractualMonthlyRent === 'number') {
+          setMonthlyRentData(data);
+        }
+      } catch {
+        // Keep $0 empty state when offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activePropertiesCount = propertiesList.filter((p) => p.status !== 'Draft').length;
   const totalUnitsCount = unitsList.length;
   const occupiedUnitsCount = unitsList.filter((u) => u.status === 'Occupied').length;
   const vacantUnitsCount = unitsList.filter((u) => u.status === 'Vacant').length;
   const occupancyRate = totalUnitsCount > 0 ? Math.round((occupiedUnitsCount / totalUnitsCount) * 100) : 0;
 
-  const totalMonthlyRevenue = propertiesList.reduce((acc, p) => {
-    const revNum = parseFloat(String(p.revenue || p.monthlyRevenue || 0).replace(/[^0-9.]/g, '')) || 0;
-    return acc + revNum;
-  }, 0);
+  const totalMonthlyRevenue = monthlyRentData ? monthlyRentData.contractualMonthlyRent : 0;
   const formattedRevenue = formatCurrency(totalMonthlyRevenue);
   const estimatedExpenses = formatCurrency(Math.round(totalMonthlyRevenue * 0.25));
 
@@ -552,6 +567,18 @@ function PropertyManagerDashboardView({
         rightValue: u.rent || '$1,500/mo',
         status: u.status || 'Occupied',
         statusColor: u.status === 'Occupied' ? '#10B981' : '#64748B',
+      })),
+    },
+    revenue: {
+      heading: `Monthly Revenue Breakdown (${formatCurrency(monthlyRentData?.rentCollected ?? 0)})`,
+      sub: `Contractual: ${formatCurrency(monthlyRentData?.contractualMonthlyRent ?? 0)} • Collected: ${formatCurrency(monthlyRentData?.rentCollected ?? 0)} • Outstanding: ${formatCurrency(monthlyRentData?.outstandingRent ?? 0)}`,
+      items: (monthlyRentData?.records || []).map((rec) => ({
+        id: rec.id,
+        title: `Unit ${rec.unitNumber} • ${rec.tenantName}`,
+        subtitle: `${rec.propertyName} • ${rec.method} (${rec.paidDate})`,
+        rightValue: formatCurrency(rec.paymentAmount),
+        status: rec.status,
+        statusColor: rec.status === 'PAID' ? '#10B981' : '#F59E0B',
       })),
     },
   };

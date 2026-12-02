@@ -38,10 +38,7 @@ export class PropertiesService {
         unitsCount > 0 ? Math.round((occupiedCount / unitsCount) * 100) : 100;
 
       const monthlyRevNum = Number(prop.monthlyRevenue) || 0;
-      const formattedRevenue =
-        monthlyRevNum > 0
-          ? `$${monthlyRevNum.toLocaleString()}`
-          : `$${(occupiedCount * 2000).toLocaleString()}`;
+      const formattedRevenue = `$${monthlyRevNum.toLocaleString()}`;
 
       return {
         id: prop.id,

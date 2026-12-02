@@ -131,7 +131,15 @@ export class TenantsService {
   }
 
   async create(dto: CreateTenantDto, companyId?: string) {
-    if (!companyId) {
+    let resolvedCompanyId = companyId;
+    if (!resolvedCompanyId && dto.unitId) {
+      const unit = await this.prisma.propertyUnit.findUnique({
+        where: { id: dto.unitId },
+        include: { property: { select: { companyId: true } } },
+      });
+      resolvedCompanyId = unit?.property?.companyId;
+    }
+    if (!resolvedCompanyId) {
       throw new ForbiddenException('Verified company context is required to create a tenant');
     }
 
