@@ -7,10 +7,13 @@ import { PrismaService } from '../../database/prisma.service';
 export class MaintenanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string, tenantUserId?: string) {
+  async findAll(companyId?: string, tenantUserId?: string, managerId?: string) {
     const where: Prisma.MaintenanceRequestWhereInput = {};
-    if (companyId) {
-      where.property = { companyId };
+    if (companyId || managerId) {
+      where.property = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+      };
     }
     if (tenantUserId) {
       where.tenant = { userId: tenantUserId };

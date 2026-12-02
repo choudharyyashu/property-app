@@ -43,8 +43,10 @@ export class MaintenanceController {
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const tenantUserId = user?.role?.toUpperCase() === 'TENANT' ? user.id : undefined;
-    return this.maintenanceService.findAll(this.resolveCompanyId(user, companyId), tenantUserId);
+    const role = user?.role?.toUpperCase();
+    const tenantUserId = role === 'TENANT' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.maintenanceService.findAll(this.resolveCompanyId(user, companyId), tenantUserId, managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')

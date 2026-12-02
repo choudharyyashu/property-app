@@ -17,7 +17,24 @@ export class TenantsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private buildCompanyScopeWhere(companyId?: string): Prisma.TenantWhereInput | undefined {
+  private buildCompanyScopeWhere(
+    companyId?: string,
+    managerId?: string,
+  ): Prisma.TenantWhereInput | undefined {
+    if (managerId) {
+      return {
+        leases: {
+          some: {
+            unit: {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                managerId,
+              },
+            },
+          },
+        },
+      };
+    }
     if (!companyId) {
       return undefined;
     }
@@ -29,9 +46,9 @@ export class TenantsService {
     };
   }
 
-  async findAll(companyId?: string) {
+  async findAll(companyId?: string, managerId?: string) {
     const tenants = await this.prisma.tenant.findMany({
-      where: this.buildCompanyScopeWhere(companyId),
+      where: this.buildCompanyScopeWhere(companyId, managerId),
       include: {
         leases: {
           where: { status: 'ACTIVE' },
