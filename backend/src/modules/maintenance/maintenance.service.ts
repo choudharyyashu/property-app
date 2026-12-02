@@ -104,9 +104,26 @@ export class MaintenanceService {
     });
   }
 
-  async updateStatus(id: string, status: MaintenanceStatus, companyId?: string) {
+  async updateStatus(
+    id: string,
+    status: MaintenanceStatus,
+    companyId?: string,
+    staffUserId?: string,
+    managerId?: string,
+  ) {
     const existing = await this.prisma.maintenanceRequest.findFirst({
-      where: companyId ? { id, property: { companyId } } : { id },
+      where: {
+        id,
+        ...(companyId || managerId
+          ? {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                ...(managerId ? { managerId } : {}),
+              },
+            }
+          : {}),
+        ...(staffUserId ? { workOrders: { some: { assignedUserId: staffUserId } } } : {}),
+      },
     });
     if (!existing) throw new NotFoundException('Maintenance request not found');
 
@@ -125,6 +142,16 @@ export class MaintenanceService {
       where: companyId ? { id: requestId, property: { companyId } } : { id: requestId },
     });
     if (!request) throw new NotFoundException('Maintenance request not found');
+
+    if (dto.assignedUserId && companyId) {
+      const assignee = await this.prisma.user.findFirst({
+        where: { id: dto.assignedUserId, companyId },
+        select: { id: true },
+      });
+      if (!assignee) {
+        throw new NotFoundException('Assigned staff user not found in company');
+      }
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const workOrder = await tx.workOrder.create({
