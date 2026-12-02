@@ -4,6 +4,7 @@ import { BrandHeader } from './BrandHeader';
 import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { useAppRole } from '@/store/roleStore';
+import { router } from 'expo-router';
 import {
   usePermissions,
   RBAC_ROLES,
@@ -32,6 +33,8 @@ export const SETTINGS_TABS = [
   'Users & Roles',
   'Roles & Permissions',
   'Payment Settings',
+  'Profile',
+  'Notifications',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -325,17 +328,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   );
 
   // ─────────────────────────────────────────────────────────────────────────
-  if (!isAdminOrPm) {
-    return (
-      <View style={[s.card, { marginTop: 16, alignItems: 'center', paddingVertical: 32, gap: 10 }]}>
-        <Ionicons name="lock-closed-outline" size={36} color="#EF4444" />
-        <Text style={s.h}>Access Restricted</Text>
-        <Text style={[s.mut, { textAlign: 'center' }]}>
-          Organization Settings, Users & Roles, and Permissions can only be viewed or modified by Property Managers and Administrators.
-        </Text>
-      </View>
-    );
-  }
+  const visibleTabs = isAdminOrPm
+    ? SETTINGS_TABS
+    : (['Profile', 'Notifications'] as const);
+  const activeTab: SettingsTab =
+    !isAdminOrPm && tab !== 'Profile' && tab !== 'Notifications' ? 'Profile' : tab;
 
   return (
     <View style={{ gap: 12 }}>
@@ -346,13 +343,33 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           showsHorizontalScrollIndicator={true}
           contentContainerStyle={{ gap: 8, paddingRight: 20, paddingBottom: 6 }}
         >
-          {SETTINGS_TABS.map((t) => (
-            <TouchableOpacity key={t} style={[s.pill, tab === t && s.pillOn]} onPress={() => setTab(t)}>
-              <Text style={[s.pillTxt, tab === t && s.pillTxtOn]}>{t}</Text>
+          {visibleTabs.map((t) => (
+            <TouchableOpacity key={t} style={[s.pill, activeTab === t && s.pillOn]} onPress={() => setTab(t)}>
+              <Text style={[s.pillTxt, activeTab === t && s.pillTxtOn]}>{t}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
+
+      {activeTab === 'Profile' && (
+        <View style={[s.card, { gap: 12 }]}>
+          <Title t="My Profile & Security" sub="View or update your name, email, phone number, and account password." />
+          <TouchableOpacity style={s.btn} onPress={() => router.push('/profile' as any)}>
+            <Ionicons name="person-outline" size={16} color="#FFFFFF" />
+            <Text style={s.btnTxt}>Open Profile & Password Settings</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {activeTab === 'Notifications' && (
+        <View style={[s.card, { gap: 12 }]}>
+          <Title t="Notifications Center" sub="View system alerts, unread updates, and activity feed." />
+          <TouchableOpacity style={s.btn} onPress={() => router.push('/notifications' as any)}>
+            <Ionicons name="notifications-outline" size={16} color="#FFFFFF" />
+            <Text style={s.btnTxt}>Open Notifications</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ═══════════════ 1. COMPANY PROFILE ═══════════════ */}
       {tab === 'Company Profile' && (

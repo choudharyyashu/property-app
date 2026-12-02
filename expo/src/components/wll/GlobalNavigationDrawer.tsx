@@ -58,15 +58,15 @@ export function GlobalNavigationDrawer() {
   };
 
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
-    owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports', 'Profile', 'Notifications'],
-    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications', 'Profile', 'Notifications'],
-    staff: ['Overview', 'Maintenance', 'Properties', 'Profile', 'Notifications'],
-    collection: ['Overview', 'Accounting', 'Rent & Payments', 'Tenants', 'Reports', 'Profile', 'Notifications'],
+    owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports'],
+    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
+    staff: ['Overview', 'Maintenance', 'Properties'],
+    collection: ['Overview', 'Accounting', 'Rent & Payments', 'Tenants', 'Reports'],
   };
 
   const canViewDrawerItem = (id: string) => {
     if (id === 'Settings') {
-      return role === 'property_manager' || role === 'super_admin' || role === 'admin';
+      return true;
     }
     const allowedForRole = ROLE_ALLOWED_MENUS[role];
     if (allowedForRole && !allowedForRole.includes(id)) {
@@ -453,27 +453,11 @@ export function GlobalNavigationDrawer() {
 
   const bottomMenuItems: MenuItemConfig[] = [
     {
-      id: 'Profile',
-      label: 'Profile',
-      icon: 'person-outline',
-      action: () => {
-        router.push('/profile' as any);
-      },
-    },
-    {
       id: 'Settings',
       label: 'Settings',
       icon: 'settings-outline',
       action: () => {
         router.push('/settings' as any);
-      },
-    },
-    {
-      id: 'Notifications',
-      label: 'Notifications',
-      icon: 'notifications-outline',
-      action: () => {
-        router.push('/notifications' as any);
       },
     },
   ];

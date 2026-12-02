@@ -327,6 +327,10 @@ function PropertyManagerDashboardView({
     activeCompanies: number;
     totalCompanies: number;
     activeUsers: number;
+    totalProperties: number;
+    totalManagers: number;
+    totalOwners: number;
+    totalTenants: number;
     mrr: number;
     arr: number;
     planDistribution?: { proPct: number; enterprisePct: number; starterPct: number };
@@ -639,7 +643,7 @@ function PropertyManagerDashboardView({
             <View style={styles.metricsGrid}>
               <View style={styles.metricCard}>
                 <View style={styles.metricTop}>
-                  <Text style={styles.metricLabel}>ACTIVE COMPANIES</Text>
+                  <Text style={styles.metricLabel}>TOTAL PROPERTIES</Text>
                   <View style={styles.metricIconBox}>
                     <Ionicons
                       name="business-outline"
@@ -649,137 +653,56 @@ function PropertyManagerDashboardView({
                   </View>
                 </View>
                 <Text style={styles.metricValue}>
-                  {superAdminStats ? superAdminStats.activeCompanies : companiesList.filter((c) => c.status === 'Active').length}
+                  {superAdminStats ? superAdminStats.totalProperties : 0}
                 </Text>
                 <Text style={[styles.metricBadge, { color: '#10B981' }]}>
-                  {superAdminStats ? superAdminStats.totalCompanies : companiesList.length} Total Orgs
+                  Registered properties
                 </Text>
               </View>
 
               <View style={styles.metricCard}>
                 <View style={styles.metricTop}>
-                  <Text style={styles.metricLabel}>ACTIVE USERS</Text>
+                  <Text style={styles.metricLabel}>TOTAL MANAGERS</Text>
                   <View style={styles.metricIconBox}>
-                    <Ionicons name="people-outline" size={15} color="#38BDF8" />
+                    <Ionicons name="briefcase-outline" size={15} color="#38BDF8" />
                   </View>
                 </View>
-                <Text style={styles.metricValue}>{superAdminStats ? superAdminStats.activeUsers : 0}</Text>
+                <Text style={styles.metricValue}>{superAdminStats ? superAdminStats.totalManagers : 0}</Text>
                 <Text style={[styles.metricBadge, { color: '#94A3B8' }]}>
-                  Managers, Owners & Tenants
+                  Property managers
                 </Text>
               </View>
 
               <View style={styles.metricCard}>
                 <View style={styles.metricTop}>
-                  <Text style={styles.metricLabel}>MONTHLY RENT TOTAL</Text>
+                  <Text style={styles.metricLabel}>TOTAL OWNERS</Text>
                   <View style={styles.metricIconBox}>
-                    <Ionicons
-                      name="trending-up-outline"
-                      size={15}
-                      color="#10B981"
-                    />
+                    <Ionicons name="person-circle-outline" size={15} color="#8B5CF6" />
                   </View>
                 </View>
-                <Text style={styles.metricValue}>{formatCurrency(superAdminStats ? superAdminStats.mrr : 0)}</Text>
+                <Text style={styles.metricValue}>{superAdminStats ? superAdminStats.totalOwners : 0}</Text>
+                <Text style={[styles.metricBadge, { color: '#94A3B8' }]}>
+                  Property owners
+                </Text>
+              </View>
+
+              <View style={styles.metricCard}>
+                <View style={styles.metricTop}>
+                  <Text style={styles.metricLabel}>TOTAL TENANTS</Text>
+                  <View style={styles.metricIconBox}>
+                    <Ionicons name="people-outline" size={15} color="#10B981" />
+                  </View>
+                </View>
+                <Text style={styles.metricValue}>{superAdminStats ? superAdminStats.totalTenants : 0}</Text>
                 <Text style={[styles.metricBadge, { color: '#10B981' }]}>
-                  Active leases total
+                  Active & registered
                 </Text>
               </View>
 
               {/* STORAGE USED card removed per request */}
             </View>
 
-            {/* 4. SuperAdmin Platform Maintenance Analytics & Field Staff (/platform-users) */}
-            <View style={styles.premiumCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.cardTitle}>Platform Maintenance & Crew Hub</Text>
-                  <Text style={styles.cardSub}>
-                    Cross-company technician oversight, instant suspension & dispatch metrics
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[styles.addCompanyBtn, { backgroundColor: '#1765F5' }]}
-                  activeOpacity={0.85}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/maintenance' as any,
-                      params: { subMenu: 'Maintenance Staff' },
-                    })
-                  }
-                >
-                  <Ionicons name="people" size={14} color="#FFFFFF" />
-                  <Text style={[styles.addCompanyBtnText, { color: '#FFFFFF' }]}>
-                    Platform Staff
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.quickStatsRow}>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#10B981' }]}>384</Text>
-                  <Text style={styles.quickStatLabel}>Resolved Jobs</Text>
-                  <Text style={styles.quickStatSub}>Across all 3 orgs</Text>
-                </View>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#3B82F6' }]}>3.2d</Text>
-                  <Text style={styles.quickStatLabel}>Avg Resolution</Text>
-                  <Text style={styles.quickStatSub}>2.4h on Emergency</Text>
-                </View>
-                <View style={[styles.quickStatCard, { marginBottom: 0 }]}>
-                  <Text style={[styles.quickStatVal, { color: '#F59E0B' }]}>98.4%</Text>
-                  <Text style={styles.quickStatLabel}>Satisfaction</Text>
-                  <Text style={styles.quickStatSub}>5-star tenant rating</Text>
-                </View>
-              </View>
-
-              <View style={{ marginTop: 12 }}>
-                <TouchableOpacity
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    backgroundColor: '#F8FAFC',
-                    borderWidth: 1,
-                    borderColor: '#DCE6F5',
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/maintenance' as any,
-                      params: { subMenu: 'Dashboard' },
-                    })
-                  }
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                    <View
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 18,
-                        backgroundColor: '#EFF6FF',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Ionicons name="construct" size={18} color="#1765F5" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E293B' }}>
-                        Enterprise Maintenance Operations Console
-                      </Text>
-                      <Text style={{ fontSize: 11, color: '#64748B' }}>
-                        Open Requests (1,508) • Work Orders (168) • NYC DOB Violations
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </>
+                      </>
         ) : activeDashboard === 'property_manager' ? (
           /* ================================================================
              PART 2: PROPERTY MANAGER / COMPANY ADMIN DASHBOARD (OPERATIONAL)

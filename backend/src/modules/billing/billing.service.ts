@@ -20,10 +20,24 @@ export class BillingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSuperAdminSummary() {
-    const [activeCompanies, totalCompanies, activeUsers, leaseAgg, companies] = await Promise.all([
+    const [
+      activeCompanies,
+      totalCompanies,
+      activeUsers,
+      totalProperties,
+      totalManagers,
+      totalOwners,
+      totalTenants,
+      leaseAgg,
+      companies,
+    ] = await Promise.all([
       this.prisma.company.count({ where: { status: 'ACTIVE' } }),
       this.prisma.company.count(),
       this.prisma.user.count({ where: { isVerified: true } }),
+      this.prisma.property.count(),
+      this.prisma.user.count({ where: { role: 'PROPERTY_MANAGER' } }),
+      this.prisma.user.count({ where: { role: 'OWNER' } }),
+      this.prisma.tenant.count(),
       this.prisma.lease.aggregate({
         _sum: { monthlyRent: true },
         where: { status: 'ACTIVE' },
@@ -43,6 +57,10 @@ export class BillingService {
       activeCompanies,
       totalCompanies,
       activeUsers,
+      totalProperties,
+      totalManagers,
+      totalOwners,
+      totalTenants,
       mrr,
       arr,
       planDistribution: {
