@@ -191,6 +191,9 @@ export class PropertiesService {
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
     }
     if (dto.ownerId) {
+      if (managerId && dto.ownerId !== existing.ownerId) {
+        throw new ForbiddenException('Property managers cannot reassign property ownership');
+      }
       const owner = await this.prisma.user.findFirst({
         where: { id: dto.ownerId, companyId: targetCompanyId },
         select: { id: true },
