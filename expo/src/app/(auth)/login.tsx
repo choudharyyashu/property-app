@@ -151,7 +151,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
 
     try {
       const response = await fetch(apiUrl('/api/v1/auth/login'), {
