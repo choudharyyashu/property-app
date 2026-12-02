@@ -47,10 +47,11 @@ export type CollectionPortalMenu =
   | 'reports'
   | 'profile';
 
-function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
+export function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
   const r = (raw || '').toUpperCase();
   if (r.includes('SUPER')) return 'super_admin';
   if (r === 'ADMIN') return 'admin';
+  if (r.includes('COLLECTION')) return 'collection';
   if (r.includes('OWNER')) return 'owner';
   if (r.includes('TENANT')) return 'tenant';
   if (r.includes('STAFF') || r.includes('MAINT')) return 'staff';
@@ -58,7 +59,7 @@ function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
   return 'property_manager';
 }
 
-function getInitialRoleSync(): AppUserRole {
+export function getAuthenticatedRoleSync(): AppUserRole | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const rawUser = window.localStorage.getItem('@whatslandlord_user');
@@ -70,7 +71,11 @@ function getInitialRoleSync(): AppUserRole {
   } catch {
     // Ignore storage read errors
   }
-  return 'property_manager';
+  return null;
+}
+
+function getInitialRoleSync(): AppUserRole {
+  return getAuthenticatedRoleSync() || 'property_manager';
 }
 
 let currentRole: AppUserRole = getInitialRoleSync();

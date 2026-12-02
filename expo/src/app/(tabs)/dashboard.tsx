@@ -19,7 +19,7 @@ import {
   ALL_DASHBOARDS,
   TenantDashboardView,
 } from '@/components/wll/dashboards/AllDashboards';
-import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, roleStore } from '@/store/roleStore';
+import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, roleStore, getAuthenticatedRoleSync } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { useCurrency } from '@/store/currencyStore';
 import { apiFetch } from '@/config/api';
@@ -1681,10 +1681,10 @@ function PropertyManagerDashboardView({
 export default function DashboardScreen() {
   const [role, setRole] = useAppRole();
   const params = useLocalSearchParams<{ role?: string }>();
+  const authRole = getAuthenticatedRoleSync();
+  const effectiveRole = authRole || (params.role as any) || role;
   const [activeDashboard, setActiveDashboard] = useState<DashboardId>(
-    (params.role === 'admin' ? 'property_manager' : (params.role as DashboardId)) ||
-      (role === 'admin' ? 'property_manager' : (role as DashboardId)) ||
-      'owner'
+    (effectiveRole === 'admin' ? 'property_manager' : (effectiveRole as DashboardId)) || 'owner'
   );
 
   const [ownerMenu] = useOwnerMenu();
@@ -1692,13 +1692,23 @@ export default function DashboardScreen() {
   const [tenantMenu] = useTenantMenu();
 
   useEffect(() => {
+    const lockedRole = getAuthenticatedRoleSync();
+    if (lockedRole) {
+      const lockedDashboard: DashboardId =
+        lockedRole === 'admin' ? 'property_manager' : (lockedRole as DashboardId);
+      setActiveDashboard(lockedDashboard);
+      if (role !== lockedRole) {
+        setRole(lockedRole);
+      }
+      return;
+    }
     if (params.role) {
       const resolvedDashboard: DashboardId =
         params.role === 'admin' ? 'property_manager' : (params.role as DashboardId);
       setActiveDashboard(resolvedDashboard);
       setRole(params.role as any);
     }
-  }, [params.role, setRole]);
+  }, [params.role, role, setRole]);
 
   if (activeDashboard === 'owner' || role === 'owner') {
     return (

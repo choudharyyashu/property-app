@@ -62,9 +62,13 @@ export class TenantsController {
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createTenantDto: CreateTenantDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.create(createTenantDto, this.resolveCompanyId(user));
+    return this.tenantsService.create(
+      createTenantDto,
+      this.resolveCompanyId(user),
+      this.resolveManagerId(user),
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION', 'TENANT')
@@ -127,9 +131,9 @@ export class TenantsController {
   @HttpCode(HttpStatus.CREATED)
   async createPackage(
     @Body() dto: CreatePackageDeliveryDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.createPackage(dto, this.resolveCompanyId(user));
+    return this.tenantsService.createPackage(dto, this.resolveCompanyId(user), user);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF', 'TENANT')
@@ -146,9 +150,9 @@ export class TenantsController {
   @Delete('services/packages/:id')
   async deletePackage(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.tenantsService.deletePackage(id, this.resolveCompanyId(user));
+    return this.tenantsService.deletePackage(id, this.resolveCompanyId(user), user);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')

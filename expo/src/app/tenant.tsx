@@ -1,12 +1,14 @@
 import React, { useEffect } from 'react';
 import { Redirect } from 'expo-router';
-import { roleStore } from '@/store/roleStore';
+import { getAuthenticatedRoleSync, roleStore } from '@/store/roleStore';
 
 export default function TenantRoute() {
   useEffect(() => {
-    roleStore.setRole('tenant');
+    if (!getAuthenticatedRoleSync()) {
+      roleStore.setRole('tenant');
+    }
   }, []);
 
-  return <Redirect href={'/(tabs)/dashboard?role=tenant' as any} />;
+  return <Redirect href={'/(tabs)/dashboard' as any} />;
 }
 
