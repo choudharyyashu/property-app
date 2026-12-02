@@ -194,6 +194,51 @@ export class UsersService {
     };
   }
 
+  async updateForCompany(
+    companyId: string | null | undefined,
+    id: string,
+    dto: { fullName?: string; email?: string; phone?: string; role?: string },
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    let normalizedEmail: string | undefined;
+    if (dto.email !== undefined) {
+      normalizedEmail = dto.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        throw new BadRequestException('Please enter a valid email address');
+      }
+      const conflict = await this.findByEmail(normalizedEmail);
+      if (conflict && conflict.id !== id) {
+        throw new ConflictException('A user with this email already exists');
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
+        ...(dto.role !== undefined ? { role: this.mapRoleInput(dto.role) } : {}),
+      },
+    });
+
+    return {
+      id: updated.id,
+      name: updated.fullName,
+      email: updated.email,
+      phone: updated.phone || '',
+      role: this.formatRoleLabel(updated.role),
+      status: updated.isVerified ? 'Active' : 'Suspended',
+    };
+  }
+
   async updateStatusForCompany(
     companyId: string | null | undefined,
     id: string,

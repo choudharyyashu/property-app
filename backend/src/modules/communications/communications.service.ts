@@ -185,38 +185,83 @@ export class CommunicationsService {
   }
 
   private async ensureSeededForCompany(companyId: string) {
-    const [convCount, bcCount] = await Promise.all([
-      this.prisma.chatConversation.count({ where: { companyId } }),
-      this.prisma.broadcastRecord.count({ where: { companyId } }),
-    ]);
+    // Remove legacy starter mock conversations if they are not real company users
+    const realUsers = await this.prisma.user.findMany({
+      where: {
+        companyId,
+        isVerified: true,
+        role: { in: ['OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+      },
+    });
 
-    if (convCount === 0) {
-      for (const conv of STARTER_CONVERSATIONS) {
-        await this.prisma.chatConversation.create({
-          data: {
-            companyId,
-            name: conv.name,
-            role: conv.role,
-            propertyUnit: conv.propertyUnit,
-            avatarInitials: conv.avatarInitials,
-            avatarColor: conv.avatarColor,
-            onlineStatus: conv.onlineStatus,
-            unreadCount: conv.unreadCount,
-            lastMessage: conv.lastMessage,
-            lastTime: conv.lastTime,
-            messages: {
-              create: conv.messages.map((m) => ({
-                sender: m.sender,
-                text: m.text,
-                timestampLabel: m.timestampLabel,
-                status: m.status ?? 'sent',
-              })),
-            },
-          },
-        });
-      }
+    const realNamesLower = new Set(realUsers.map((u) => u.fullName.trim().toLowerCase()));
+    const legacyMocks = ['Sarah Jenkins', 'Carlos Rodriguez', 'Robert Miller', 'Apex Plumbing Services', 'Elena Rostova']
+      .filter((name) => !realNamesLower.has(name.toLowerCase()));
+
+    if (legacyMocks.length > 0) {
+      await this.prisma.chatConversation.deleteMany({
+        where: {
+          companyId,
+          name: { in: legacyMocks },
+        },
+      });
     }
 
+    const existingConvs = await this.prisma.chatConversation.findMany({
+      where: { companyId },
+      select: { name: true },
+    });
+    const existingNames = new Set(existingConvs.map((c) => c.name.trim().toLowerCase()));
+
+    const roleMeta = (role: string) => {
+      switch (role) {
+        case 'OWNER':
+          return { label: 'Owner', color: '#8B5CF6' };
+        case 'PROPERTY_MANAGER':
+          return { label: 'Property Manager', color: '#2563EB' };
+        case 'TENANT':
+          return { label: 'Tenant', color: '#10B981' };
+        case 'STAFF':
+          return { label: 'Maintenance Staff', color: '#F59E0B' };
+        default:
+          return { label: role, color: '#64748B' };
+      }
+    };
+
+    for (const u of realUsers) {
+      const cleanName = u.fullName.trim() || u.email;
+      if (existingNames.has(cleanName.toLowerCase())) continue;
+      const meta = roleMeta(String(u.role));
+      const parts = cleanName.split(/\s+/).filter(Boolean);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : cleanName.slice(0, 2).toUpperCase();
+
+      await this.prisma.chatConversation.create({
+        data: {
+          companyId,
+          name: cleanName,
+          role: meta.label,
+          propertyUnit: u.email,
+          avatarInitials: initials,
+          avatarColor: meta.color,
+          onlineStatus: 'online',
+          unreadCount: 0,
+          lastMessage: 'Start a conversation',
+          lastTime: 'Now',
+        },
+      });
+      existingNames.add(cleanName.toLowerCase());
+    }
+
+    const bcCount = await this.prisma.broadcastRecord.count({ where: { companyId } });
     if (bcCount === 0) {
       await this.prisma.broadcastRecord.createMany({
         data: STARTER_BROADCASTS.map((b) => ({
@@ -227,13 +272,124 @@ export class CommunicationsService {
     }
   }
 
-  async getHubData(companyId?: string | null) {
+  private getAllowedChatRoles(viewerRole?: string): string[] | null {
+    const r = (viewerRole || '').toUpperCase();
+    if (r === 'SUPER_ADMIN' || r === 'ADMIN') {
+      return ['Property Manager', 'Owner', 'Tenant', 'Maintenance Staff'];
+    }
+    if (r === 'PROPERTY_MANAGER') {
+      return ['Owner', 'Tenant', 'Maintenance Staff'];
+    }
+    if (r === 'OWNER') {
+      return ['Property Manager', 'Tenant', 'Maintenance Staff'];
+    }
+    if (r === 'TENANT' || r === 'STAFF') {
+      return ['Property Manager'];
+    }
+    return null;
+  }
+
+  async getHubData(companyId?: string | null, viewerRole?: string, currentUserId?: string) {
     const resolvedCompanyId = this.requireCompanyId(companyId);
-    await this.ensureSeededForCompany(resolvedCompanyId);
+
+    // Remove legacy shared/unscoped conversations so each chat is strictly private per user pair
+    await this.prisma.chatConversation.deleteMany({
+      where: { companyId: resolvedCompanyId, participantAId: null },
+    });
+
+    const allowedRoles = this.getAllowedChatRoles(viewerRole);
+    const roleMeta = (role: string) => {
+      switch (role) {
+        case 'OWNER':
+          return { label: 'Owner', color: '#8B5CF6' };
+        case 'PROPERTY_MANAGER':
+          return { label: 'Property Manager', color: '#2563EB' };
+        case 'TENANT':
+          return { label: 'Tenant', color: '#10B981' };
+        case 'STAFF':
+          return { label: 'Maintenance Staff', color: '#F59E0B' };
+        case 'SUPER_ADMIN':
+        case 'ADMIN':
+          return { label: 'Super Admin', color: '#7C3AED' };
+        default:
+          return { label: role, color: '#64748B' };
+      }
+    };
+
+    const realUsers = await this.prisma.user.findMany({
+      where: {
+        companyId: resolvedCompanyId,
+        isVerified: true,
+        role: { in: ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
+        ...(currentUserId ? { id: { not: currentUserId } } : {}),
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    const userById = new Map(realUsers.map((u) => [u.id, u]));
+    const allowedUsers = realUsers.filter((u) => {
+      const label = roleMeta(String(u.role)).label;
+      return !allowedRoles || allowedRoles.includes(label);
+    });
+
+    if (currentUserId) {
+      const existingPairConvs = await this.prisma.chatConversation.findMany({
+        where: {
+          companyId: resolvedCompanyId,
+          OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
+        },
+        select: { participantAId: true, participantBId: true },
+      });
+      const existingPairs = new Set(
+        existingPairConvs.map((c) => `${c.participantAId}::${c.participantBId}`),
+      );
+
+      for (const other of allowedUsers) {
+        const [pA, pB] = [currentUserId, other.id].sort();
+        const key = `${pA}::${pB}`;
+        if (existingPairs.has(key)) continue;
+
+        const cleanName = other.fullName.trim() || other.email;
+        const meta = roleMeta(String(other.role));
+        const parts = cleanName.split(/\s+/).filter(Boolean);
+        const initials =
+          parts.length >= 2
+            ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+            : cleanName.slice(0, 2).toUpperCase();
+
+        await this.prisma.chatConversation.create({
+          data: {
+            companyId: resolvedCompanyId,
+            participantAId: pA,
+            participantBId: pB,
+            name: cleanName,
+            role: meta.label,
+            propertyUnit: other.email,
+            avatarInitials: initials,
+            avatarColor: meta.color,
+            onlineStatus: 'online',
+            unreadCount: 0,
+            lastMessage: 'Start a conversation',
+            lastTime: 'Now',
+          },
+        });
+        existingPairs.add(key);
+      }
+    }
 
     const [conversations, broadcasts] = await Promise.all([
       this.prisma.chatConversation.findMany({
-        where: { companyId: resolvedCompanyId },
+        where: {
+          companyId: resolvedCompanyId,
+          ...(currentUserId
+            ? { OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }] }
+            : {}),
+        },
         orderBy: { updatedAt: 'desc' },
         include: {
           messages: {
@@ -247,26 +403,51 @@ export class CommunicationsService {
       }),
     ]);
 
+    const visibleConversations = conversations
+      .map((c) => {
+        const otherId =
+          currentUserId && c.participantAId === currentUserId
+            ? c.participantBId
+            : c.participantAId;
+        const otherUser = otherId ? userById.get(otherId) : undefined;
+        const otherName = otherUser ? otherUser.fullName.trim() || otherUser.email : c.name;
+        const otherMeta = otherUser ? roleMeta(String(otherUser.role)) : { label: c.role, color: c.avatarColor };
+        const parts = otherName.split(/\s+/).filter(Boolean);
+        const initials =
+          parts.length >= 2
+            ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+            : otherName.slice(0, 2).toUpperCase();
+
+        return {
+          id: c.id,
+          name: otherName,
+          role: otherMeta.label,
+          propertyUnit: otherUser ? otherUser.email : c.propertyUnit,
+          avatarInitials: initials || c.avatarInitials,
+          avatarColor: otherMeta.color,
+          onlineStatus: c.onlineStatus as 'online' | 'away' | 'offline',
+          lastMessage: c.lastMessage || '',
+          lastTime: c.lastTime || '',
+          unreadCount: c.unreadCount,
+          messages: c.messages.map((m) => ({
+            id: m.id,
+            sender: (
+              currentUserId && m.senderUserId
+                ? m.senderUserId === currentUserId
+                  ? 'user'
+                  : 'contact'
+                : m.sender
+            ) as 'user' | 'contact',
+            text: m.text,
+            timestamp: m.timestampLabel,
+            status: (m.status || 'sent') as 'sent' | 'delivered' | 'read',
+          })),
+        };
+      })
+      .filter((c) => !allowedRoles || allowedRoles.includes(c.role));
+
     return {
-      conversations: conversations.map((c) => ({
-        id: c.id,
-        name: c.name,
-        role: c.role,
-        propertyUnit: c.propertyUnit,
-        avatarInitials: c.avatarInitials,
-        avatarColor: c.avatarColor,
-        onlineStatus: c.onlineStatus as 'online' | 'away' | 'offline',
-        lastMessage: c.lastMessage || '',
-        lastTime: c.lastTime || '',
-        unreadCount: c.unreadCount,
-        messages: c.messages.map((m) => ({
-          id: m.id,
-          sender: m.sender as 'user' | 'contact',
-          text: m.text,
-          timestamp: m.timestampLabel,
-          status: (m.status || 'sent') as 'sent' | 'delivered' | 'read',
-        })),
-      })),
+      conversations: visibleConversations,
       broadcasts: broadcasts.map((b) => ({
         id: b.id,
         title: b.title,
@@ -322,10 +503,23 @@ export class CommunicationsService {
     companyId: string | null | undefined,
     conversationId: string,
     dto: SendMessageDto,
+    currentUserId?: string,
   ) {
     const resolvedCompanyId = this.requireCompanyId(companyId);
     const conv = await this.prisma.chatConversation.findFirst({
-      where: { id: conversationId, companyId: resolvedCompanyId },
+      where: {
+        id: conversationId,
+        companyId: resolvedCompanyId,
+        ...(currentUserId
+          ? {
+              OR: [
+                { participantAId: currentUserId },
+                { participantBId: currentUserId },
+                { participantAId: null },
+              ],
+            }
+          : {}),
+      },
     });
 
     if (!conv) {
@@ -338,6 +532,7 @@ export class CommunicationsService {
     const message = await this.prisma.chatMessage.create({
       data: {
         conversationId: conv.id,
+        senderUserId: currentUserId || null,
         sender: 'user',
         text,
         timestampLabel: timeLabel,

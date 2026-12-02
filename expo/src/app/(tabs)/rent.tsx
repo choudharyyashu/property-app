@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppRole } from '@/store/roleStore';
+import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
 import { drawerStore } from '@/store/drawerStore';
 import { pmStore, useRentInvoices, useRentLedger, useResidentOptions, CreatedInvoiceItem, LedgerEntryItem, InvoiceStatusType } from '@/store/pmStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
@@ -74,6 +75,7 @@ const PAYMENT_CHANNEL_OPTIONS = [
 const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 
 function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
+  const { displayName, roleLabel } = useActiveUserBadge();
   const [activeSubMenu, setActiveSubMenu] = useState<RentSubMenu>('Dashboard');
   const [subMenuDropdownOpen, setSubMenuDropdownOpen] = useState(true);
 
@@ -991,8 +993,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
               <Ionicons name="person-outline" size={12} color="#60A5FA" />
             </View>
             <View>
-              <Text style={styles.userNameText}>divine User</Text>
-              <Text style={styles.userRoleText}>PM</Text>
+              <Text style={styles.userNameText}>{displayName}</Text>
+              <Text style={styles.userRoleText}>{roleLabel}</Text>
             </View>
           </TouchableOpacity>
         </View>

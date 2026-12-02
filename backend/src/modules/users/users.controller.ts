@@ -56,6 +56,26 @@ export class UsersController {
     return this.usersService.createForCompany(this.resolveCompanyId(user, companyId), body);
   }
 
+  @Patch(':id')
+  updateUser(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      role?: string;
+    },
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.usersService.updateForCompany(
+      this.resolveCompanyId(user, companyId),
+      id,
+      body,
+    );
+  }
+
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,

@@ -25,28 +25,61 @@ export class BillingService {
       totalCompanies,
       activeUsers,
       totalProperties,
+      totalUnits,
+      occupiedUnits,
       totalManagers,
       totalOwners,
       totalTenants,
+      openMaintenance,
+      pendingInvoicesCount,
       leaseAgg,
+      paymentAgg,
       companies,
+      roleGroups,
+      recentProperties,
     ] = await Promise.all([
       this.prisma.company.count({ where: { status: 'ACTIVE' } }),
       this.prisma.company.count(),
       this.prisma.user.count({ where: { isVerified: true } }),
       this.prisma.property.count(),
+      this.prisma.propertyUnit.count(),
+      this.prisma.propertyUnit.count({ where: { status: 'OCCUPIED' } }),
       this.prisma.user.count({ where: { role: 'PROPERTY_MANAGER' } }),
       this.prisma.user.count({ where: { role: 'OWNER' } }),
       this.prisma.tenant.count(),
+      this.prisma.workOrder.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS', 'SCHEDULED'] } } }),
+      this.prisma.rentInvoice.count({ where: { status: { in: ['PENDING', 'OVERDUE'] } } }),
       this.prisma.lease.aggregate({
         _sum: { monthlyRent: true },
         where: { status: 'ACTIVE' },
       }),
+      this.prisma.rentPayment.aggregate({
+        _sum: { amount: true },
+        where: { status: 'PAID' },
+      }),
       this.prisma.company.findMany({ select: { plan: true } }),
+      this.prisma.user.groupBy({ by: ['role'], _count: true }),
+      this.prisma.property.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          status: true,
+          _count: { select: { units: true } },
+        },
+      }),
     ]);
 
     const mrr = Number(leaseAgg._sum.monthlyRent || 0);
     const arr = mrr * 12;
+    const totalCollected = Number(paymentAgg._sum.amount || 0);
+
+    const roleMap: Record<string, number> = {};
+    roleGroups.forEach((g) => {
+      roleMap[String(g.role)] = g._count;
+    });
 
     const total = companies.length || 1;
     const proCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('PRO')).length;
@@ -58,11 +91,30 @@ export class BillingService {
       totalCompanies,
       activeUsers,
       totalProperties,
+      totalUnits,
+      occupiedUnits,
       totalManagers,
       totalOwners,
       totalTenants,
+      openMaintenance,
+      pendingInvoicesCount,
       mrr,
       arr,
+      totalCollected,
+      roleCounts: {
+        superAdmins: roleMap['SUPER_ADMIN'] || 0,
+        managers: roleMap['PROPERTY_MANAGER'] || 0,
+        owners: roleMap['OWNER'] || 0,
+        tenants: roleMap['TENANT'] || 0,
+        staff: roleMap['STAFF'] || 0,
+      },
+      recentProperties: recentProperties.map((p) => ({
+        id: p.id,
+        name: p.name,
+        city: p.city || 'On file',
+        status: p.status,
+        unitCount: p._count.units,
+      })),
       planDistribution: {
         proPct: Math.round((proCount / total) * 100),
         enterprisePct: Math.round((entCount / total) * 100),

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppRole } from '@/store/roleStore';
+import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
 import { drawerStore } from '@/store/drawerStore';
 import { pmStore, useTenants, TenantDirectoryRecord, PetItem, VehicleItem } from '@/store/pmStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
@@ -87,6 +88,7 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 ];
 
 function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }) {
+  const { displayName, roleLabel } = useActiveUserBadge();
   // Sub-Menu State ('Tenant Directory' | 'Tenant Documents' | 'Resident Portal')
   const [activeSubMenu, setActiveSubMenu] =
     useState<TenantSubMenu>('Tenant Directory');
@@ -643,8 +645,8 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
               <Ionicons name="person-outline" size={12} color="#60A5FA" />
             </View>
             <View>
-              <Text style={styles.userNameText}>divine User</Text>
-              <Text style={styles.userRoleText}>PM</Text>
+              <Text style={styles.userNameText}>{displayName}</Text>
+              <Text style={styles.userRoleText}>{roleLabel}</Text>
             </View>
           </TouchableOpacity>
         </View>

@@ -382,7 +382,7 @@ export default function CommunicationsScreen() {
           </TouchableOpacity>
           <View>
             <Text style={styles.headerTitle}>Communications Hub</Text>
-            <Text style={styles.headerSubtitle}>Direct Chat & Resident Broadcasts</Text>
+            <Text style={styles.headerSubtitle}>Direct Chat</Text>
           </View>
         </View>
 
@@ -395,85 +395,8 @@ export default function CommunicationsScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 3-Way Segment Switcher */}
-      <View style={styles.segmentContainer}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'chat' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('chat')}
-        >
-          <Ionicons
-            name="chatbubbles-outline"
-            size={15}
-            color={activeTab === 'chat' ? '#FFFFFF' : '#64748B'}
-          />
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'chat' && styles.segmentTextActive,
-            ]}
-          >
-            Direct Chat
-          </Text>
-          {totalUnreadChats > 0 && (
-            <View
-              style={[
-                styles.tabBadge,
-                activeTab === 'chat' && { backgroundColor: '#FFFFFF' },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.tabBadgeText,
-                  activeTab === 'chat' && { color: '#1765F5' },
-                ]}
-              >
-                {totalUnreadChats}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'broadcast' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('broadcast')}
-        >
-          <Ionicons
-            name="megaphone-outline"
-            size={15}
-            color={activeTab === 'broadcast' ? '#FFFFFF' : '#64748B'}
-          />
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'broadcast' && styles.segmentTextActive,
-            ]}
-          >
-            New Broadcast
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'history' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('history')}
-        >
-          <Ionicons
-            name="time-outline"
-            size={15}
-            color={activeTab === 'history' ? '#FFFFFF' : '#64748B'}
-          />
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'history' && styles.segmentTextActive,
-            ]}
-          >
-            History ({history.length})
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       {/* ═════════════════════════════════════════════════════════════════════ */}
-      {/* TAB 1: ONE-TO-ONE DIRECT CHAT (ISSUE 16)                             */}
+      {/* ONE-TO-ONE DIRECT CHAT                                               */}
       {/* ═════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'chat' ? (
         <KeyboardAvoidingView
@@ -1506,7 +1429,9 @@ const styles = StyleSheet.create({
   },
   channelRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    gap: 12,
     marginVertical: 12,
   },
   channelItem: {

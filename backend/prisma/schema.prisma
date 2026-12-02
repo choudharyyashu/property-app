@@ -558,6 +558,8 @@ model TenantScreening {
 model ChatConversation {
   id             String        @id @default(uuid()) @db.VarChar(36)
   companyId      String        @map("company_id") @db.VarChar(36)
+  participantAId String?       @map("participant_a_id") @db.VarChar(36)
+  participantBId String?       @map("participant_b_id") @db.VarChar(36)
   name           String        @db.VarChar(150)
   role           String        @db.VarChar(80)
   propertyUnit   String        @map("property_unit") @db.VarChar(200)
@@ -573,12 +575,14 @@ model ChatConversation {
   messages ChatMessage[]
 
   @@index([companyId, updatedAt])
+  @@index([companyId, participantAId, participantBId])
   @@map("chat_conversations")
 }
 
 model ChatMessage {
   id             String           @id @default(uuid()) @db.VarChar(36)
   conversationId String           @map("conversation_id") @db.VarChar(36)
+  senderUserId   String?          @map("sender_user_id") @db.VarChar(36)
   sender         String           @db.VarChar(20)
   text           String           @db.Text
   timestampLabel String           @map("timestamp_label") @db.VarChar(60)

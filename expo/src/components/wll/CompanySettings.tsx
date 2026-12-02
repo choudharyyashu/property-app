@@ -28,10 +28,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 export const SETTINGS_TABS = [
   'Company Profile',
-  'Asset & Portfolio Deletion',
-  'Late Fee Policy',
   'Users & Roles',
-  'Payment Settings',
   'Profile',
   'Notifications',
 ] as const;
@@ -233,6 +230,57 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const [pPass, setPPass] = useState('Staff@123');
   const [pPassVis, setPPassVis] = useState(false);
   const [selUser, setSelUser] = useState<string | null>(null);
+  const [viewingUser, setViewingUser] = useState<StaffUser | null>(null);
+  const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editRole, setEditRole] = useState('Property Manager');
+  const [editSaving, setEditSaving] = useState(false);
+
+  const openEditUser = (u: StaffUser) => {
+    setEditingUser(u);
+    setEditName(u.name || '');
+    setEditEmail(u.email || '');
+    setEditPhone(u.phone || '');
+    setEditRole(u.role || 'Property Manager');
+  };
+
+  const saveEditedUser = async () => {
+    if (!editingUser) return;
+    const trimmedName = editName.trim();
+    const trimmedEmail = editEmail.trim().toLowerCase();
+    if (!trimmedName || !trimmedEmail) {
+      Alert.alert('Required', 'Name and email are required.');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const res = await apiFetch(`/api/v1/users/${editingUser.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          phone: editPhone.trim(),
+          role: editRole,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Update Failed', err?.message || 'Could not update user.');
+        setEditSaving(false);
+        return;
+      }
+      const updated = await res.json();
+      setUsers((prev) => prev.map((x) => (x.id === editingUser.id ? updated : x)));
+      setEditingUser(null);
+      Alert.alert('Updated', `${updated.name} updated successfully.`);
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to update user.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   // ── 5. Roles & Permissions ────────────────────────────────────────────────
   const [selRbacRole, setSelRbacRole] = useState('Property Manager');
@@ -370,7 +418,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       )}
 
       {/* ═══════════════ 1. COMPANY PROFILE ═══════════════ */}
-      {tab === 'Company Profile' && (
+      {isAdminOrPm && activeTab === 'Company Profile' && (
         <View style={{ gap: 14 }}>
           <Title
             t="Company Profile & Settings"
@@ -461,154 +509,8 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         </View>
       )}
 
-      {/* ═══════════════ 2. ASSET & PORTFOLIO DELETION ═══════════════ */}
-      {tab === 'Asset & Portfolio Deletion' && (
-        <View style={{ gap: 14 }}>
-          <Title
-            t="Asset & Portfolio Security Deletion"
-            sub="Centralized authorization portal for password-restricted removal of Properties, Buildings, and Units across your portfolio."
-          />
-
-          {/* Sub-tab switch */}
-          <View style={s.row}>
-            {(['Properties Deletion', 'Units Deletion'] as const).map((t) => (
-              <TouchableOpacity key={t} style={[s.delTab, delTab === t && s.delTabOn]} onPress={() => setDelTab(t)}>
-                <Ionicons name={t === 'Properties Deletion' ? 'business-outline' : 'key-outline'} size={13} color={delTab === t ? '#F87171' : '#94A3B8'} />
-                <Text style={[s.delTabTxt, delTab === t && { color: '#F87171' }]}>{t}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={s.dangerCard}>
-            <View style={s.row}>
-              <Ionicons name="shield-half-outline" size={16} color="#F43F5E" />
-              <Text style={s.dangerTitle}>
-                {delTab === 'Properties Deletion' ? 'Property Removal' : 'Unit Removal'} (Master Authorization Required)
-              </Text>
-            </View>
-            <Text style={s.help}>
-              {delTab === 'Properties Deletion'
-                ? 'Deleting a property removes all underlying architectural structure references. Master password authentication is mandatory.'
-                : 'Deleting a unit removes its lease, ledger and listing references. Units with active residents cannot be deleted.'}
-            </Text>
-            <View style={s.div} />
-
-            <Select
-              label={delTab === 'Properties Deletion' ? 'SELECT PROPERTY TO DELETE' : 'SELECT UNIT TO DELETE'}
-              v={delTab === 'Properties Deletion' ? selProp : selUnit}
-              placeholder={delTab === 'Properties Deletion' ? 'Select a Property...' : 'Select a Unit...'}
-              opts={(delTab === 'Properties Deletion' ? propList : unitList).map((x) => x.name)}
-              set={delTab === 'Properties Deletion' ? setSelProp : setSelUnit}
-            />
-
-            {(() => {
-              const sel = delTab === 'Properties Deletion' ? selProp : selUnit;
-              const item = (delTab === 'Properties Deletion' ? propList : unitList).find((x) => x.name === sel);
-              if (!item) return null;
-              return item.activeLease ? (
-                <View style={[s.row, { backgroundColor: 'rgba(245,158,11,0.12)', borderRadius: 8, padding: 10 }]}>
-                  <Ionicons name="warning-outline" size={14} color="#F59E0B" />
-                  <Text style={[s.help, { color: '#F59E0B', flex: 1 }]}>Active resident lease detected — terminate lease first before deletion.</Text>
-                </View>
-              ) : (
-                <View style={[s.row, { backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 8, padding: 10 }]}>
-                  <Ionicons name="checkmark-circle-outline" size={14} color="#10B981" />
-                  <Text style={[s.help, { color: '#10B981' }]}>No active leases. Safe to proceed with deletion.</Text>
-                </View>
-              );
-            })()}
-
-            <TouchableOpacity
-              style={[s.dangerBtn, !(delTab === 'Properties Deletion' ? selProp : selUnit) && { opacity: 0.4 }]}
-              disabled={!(delTab === 'Properties Deletion' ? selProp : selUnit)}
-              onPress={() => setPwOpen(true)}
-            >
-              <Ionicons name="trash-outline" size={14} color="#FCA5A5" />
-              <Text style={s.dangerBtnTxt}>
-                Authorize & Delete {delTab === 'Properties Deletion' ? 'Property' : 'Unit'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* ═══════════════ 3. LATE FEE POLICY ═══════════════ */}
-      {tab === 'Late Fee Policy' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Late Fee Configuration" sub="Configure company-wide late payment fees rules, structures, and grace period settings." />
-          <View style={s.card}>
-            <View style={s.cardHeaderBetween}>
-              <View style={s.cardHeaderTitleWrap}>
-                <Text style={s.h} numberOfLines={2}>COMPANY LATE FEE POLICY SETTINGS</Text>
-                <View style={s.lockBadge}>
-                  <Text style={s.lockTxt}>{editPolicy ? 'EDITING' : 'LOCKED'}</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={s.outlineBtn}
-                onPress={() => {
-                  if (editPolicy) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Rule: Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days.`); }
-                  setEditPolicy(!editPolicy);
-                }}
-              >
-                <Ionicons name={editPolicy ? 'checkmark' : 'create-outline'} size={14} color="#1765F5" />
-                <Text style={s.outlineTxt}>{editPolicy ? 'Save' : 'Edit'}</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={s.div} />
-
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Field label="GRACE PERIOD (DAYS)" v={grace} set={setGrace} off={!editPolicy} num />
-                <Text style={s.help}>Days after due date before late fee applied (Default: 10)</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Text style={s.lbl}>LATE FEE AMOUNT</Text>
-                <View style={[s.input, s.between, !editPolicy && s.inputOff]}>
-                  <Text style={{ color: '#94A3B8', fontWeight: '800' }}>{feeType.startsWith('Flat') ? '$' : '%'}</Text>
-                  <TextInput value={feeAmt} onChangeText={setFeeAmt} editable={editPolicy} keyboardType="numeric" style={{ flex: 1, color: '#0F172A', marginLeft: 6 }} placeholderTextColor="#64748B" />
-                </View>
-                <Text style={s.help}>Fee charged per overdue invoice</Text>
-              </View>
-            </View>
-
-            <Select label="LATE FEE TYPE" v={feeType} opts={['Flat Fee ($)', 'Percentage of Rent (%)']} set={setFeeType} off={!editPolicy} />
-            <Select label="AUTOMATION STATUS (CRON ENGINE)" v={autoStatus} opts={['Active (Auto-Apply)', 'Disabled (Manual Only)']} set={setAutoStatus} off={!editPolicy} />
-
-            {autoStatus.startsWith('Active') && (
-              <View style={[s.row, { backgroundColor: 'rgba(59,130,246,0.1)', borderRadius: 8, padding: 10 }]}>
-                <Ionicons name="flash-outline" size={13} color="#60A5FA" />
-                <Text style={[s.help, { color: '#60A5FA', flex: 1 }]}>
-                  Cron engine active — billingAutomation.service.ts runs at New York midnight. Auto-invoices overdue tenants after {grace} days.
-                </Text>
-              </View>
-            )}
-
-            <View style={s.div} />
-            <View style={s.between}>
-              <Text style={s.mut}>
-                Current Rule:{' '}
-                <Text style={s.bold}>
-                  Apply {feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after {grace} Days
-                </Text>
-              </Text>
-              <TouchableOpacity
-                style={s.outlineBtn}
-                onPress={() => {
-                  if (editPolicy) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`); }
-                  setEditPolicy(!editPolicy);
-                }}
-              >
-                <Ionicons name="create-outline" size={13} color="#60A5FA" />
-                <Text style={s.outlineTxt}>{editPolicy ? 'Save Policy' : 'Edit Policy'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      )}
-
       {/* ═══════════════ 4. USERS & ROLES ═══════════════ */}
-      {tab === 'Users & Roles' && (
+      {isAdminOrPm && activeTab === 'Users & Roles' && (
         <View style={{ gap: 14 }}>
           <Title t="Organization User Hub" sub="Provision agency personnel, configure role relationships, properties scopes, and manage user statuses." />
 
@@ -697,7 +599,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             </View>
             {filteredUsers.length === 0 && <Text style={[s.mut, { textAlign: 'center', paddingVertical: 14 }]}>No users found.</Text>}
             {filteredUsers.map((u) => (
-              <TouchableOpacity key={u.id} style={[s.tr, selUser === u.id && { backgroundColor: '#EFF6FF' }]} onPress={() => setSelUser(u.id === selUser ? null : u.id)}>
+              <TouchableOpacity key={u.id} style={s.tr} onPress={() => setViewingUser(u)}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.bold}>{u.name}</Text>
                   <Text style={s.help}>{u.email}</Text>
@@ -706,8 +608,46 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 <Text style={[s.td, { flex: 1, color: u.status === 'Active' ? '#10B981' : u.status === 'Suspended' ? '#F59E0B' : '#EF4444', fontWeight: '800' }]}>
                   {u.status}
                 </Text>
-                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={s.link}>Audit ›</Text>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <TouchableOpacity
+                    onPress={(e: any) => {
+                      e?.stopPropagation?.();
+                      setSelUser(u.id);
+                      setViewingUser(u);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: '#EFF6FF',
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 6,
+                    }}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                  >
+                    <Ionicons name="eye-outline" size={14} color="#2563EB" />
+                    <Text style={{ fontSize: 11.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>View</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={(e: any) => {
+                      e?.stopPropagation?.();
+                      openEditUser(u);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: '#F1F5F9',
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 6,
+                    }}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                  >
+                    <Ionicons name="create-outline" size={14} color="#0F172A" />
+                    <Text style={{ fontSize: 11.5, color: '#0F172A', fontFamily: 'Nohemi-SemiBold' }}>Edit</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     onPress={async (e: any) => {
                       e?.stopPropagation?.();
@@ -725,235 +665,105 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                         Alert.alert('Network Error', 'Could not reach server to delete user.');
                       }
                     }}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: '#FEF2F2',
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 6,
+                    }}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   >
-                    <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                    <Ionicons name="trash-outline" size={14} color="#EF4444" />
+                    <Text style={{ fontSize: 11.5, color: '#EF4444', fontFamily: 'Nohemi-SemiBold' }}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
             ))}
           </View>
+        </View>
+      )}
 
-          {/* Audit panel */}
-          <View style={[s.card, { alignItems: selectedUser ? 'flex-start' : 'center' }]}>
-            {selectedUser ? (
-              <View style={{ gap: 10, width: '100%' }}>
-                <Text style={s.h}>AUDIT: {selectedUser.name.toUpperCase()}</Text>
-                <Text style={s.mut}>{selectedUser.email} • {selectedUser.role} • {selectedUser.status}</Text>
-                {selectedUser.phone ? <Text style={s.help}>{selectedUser.phone}</Text> : null}
-                <View style={s.div} />
-                <TouchableOpacity style={s.btn} onPress={() => Alert.alert('Password Reset', `Reset link sent to ${selectedUser.email}.`)}>
-                  <Ionicons name="key-outline" size={14} color="#FFFFFF" />
-                  <Text style={s.btnTxt}>Reset Password</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.outlineBtn}
-                  onPress={async () => {
-                    const nextStatus = selectedUser.status === 'Active' ? 'Suspended' : 'Active';
-                    try {
-                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}/status`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ status: nextStatus }),
-                      });
-                      if (res.ok) {
-                        setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: nextStatus } : x));
-                      }
-                    } catch {
-                      // Ignore
-                    }
-                  }}
-                >
-                  <Ionicons name={selectedUser.status === 'Active' ? 'pause-circle-outline' : 'play-circle-outline'} size={14} color="#60A5FA" />
-                  <Text style={s.outlineTxt}>{selectedUser.status === 'Active' ? 'Suspend Account' : 'Activate Account'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.dangerBtn}
-                  onPress={async () => {
-                    try {
-                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}/status`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ status: 'Revoked' }),
-                      });
-                      if (res.ok) {
-                        setUsers((prev) => prev.map((x) => x.id === selectedUser.id ? { ...x, status: 'Revoked' } : x));
-                      }
-                    } catch {
-                      // Ignore
-                    }
-                  }}
-                >
-                  <Ionicons name="ban-outline" size={14} color="#FCA5A5" />
-                  <Text style={s.dangerBtnTxt}>Revoke Account Access</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={async () => {
-                    try {
-                      const res = await apiFetch(`/api/v1/users/${selectedUser.id}`, { method: 'DELETE' });
-                      if (!res.ok) {
-                        const err = await res.json().catch(() => ({}));
-                        Alert.alert('Delete Failed', err?.message || 'Could not delete user.');
-                        return;
-                      }
-                      setUsers((prev) => prev.filter((x) => x.id !== selectedUser.id));
-                      setSelUser(null);
-                      Alert.alert('Deleted', `${selectedUser.name} removed permanently.`);
-                    } catch {
-                      Alert.alert('Network Error', 'Could not reach server to delete user.');
-                    }
-                  }}
-                >
-                  <Text style={[s.link, { color: '#EF4444', textAlign: 'center' }]}>Delete User Permanently</Text>
-                </TouchableOpacity>
+
+      {/* ══ View User Modal ══ */}
+      <Modal visible={Boolean(viewingUser)} transparent animationType="fade" onRequestClose={() => setViewingUser(null)}>
+        <View style={s.backdrop}>
+          <View style={s.modal}>
+            <View style={s.between}>
+              <Text style={s.h}>User Account Details</Text>
+              <TouchableOpacity onPress={() => setViewingUser(null)}>
+                <Ionicons name="close" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <View style={s.div} />
+            {viewingUser && (
+              <View style={{ gap: 8 }}>
+                <Text style={s.lbl}>FULL NAME</Text>
+                <Text style={s.bold}>{viewingUser.name}</Text>
+                <Text style={s.lbl}>EMAIL</Text>
+                <Text style={s.td}>{viewingUser.email}</Text>
+                <Text style={s.lbl}>PHONE</Text>
+                <Text style={s.td}>{viewingUser.phone || 'Not provided'}</Text>
+                <Text style={s.lbl}>ROLE & STATUS</Text>
+                <Text style={s.td}>{viewingUser.role} • {viewingUser.status}</Text>
               </View>
-            ) : (
-              <>
-                <Ionicons name="shield-checkmark-outline" size={40} color="#3B82F6" />
-                <Text style={[s.mut, { textAlign: 'center' }]}>Select a member to audit profile, assignments, and reset logs.</Text>
-              </>
             )}
-          </View>
-        </View>
-      )}
-
-      {/* ═══════════════ 6. PAYMENT SETTINGS ═══════════════ */}
-      {tab === 'Payment Settings' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Payment & Late Fee Settings" sub="Integrate merchant accounts, configure invoice delivery rules, and set company-wide late fee grace period rules." />
-
-          {/* Late Fee & Grace Period Policy */}
-          <View style={s.card}>
-            <View style={s.between}>
-              <View style={[s.row, { flex: 1, flexWrap: 'wrap' }]}>
-                <Ionicons name="shield-outline" size={14} color="#F59E0B" />
-                <Text style={[s.h, { flexShrink: 1 }]}>Late Fee & Grace Period Policy</Text>
-                <View style={s.lockBadge}>
-                  <Text style={s.lockTxt}>{editPolicy6 ? 'EDITING' : 'LOCKED (MUTED)'}</Text>
-                </View>
-              </View>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               <TouchableOpacity
-                style={s.outlineBtn}
+                style={[s.outlineBtn, { flex: 1 }]}
                 onPress={() => {
-                  if (editPolicy6) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply ${feeType.startsWith('Flat') ? `$${feeAmt}` : `${feeAmt}%`} after ${grace} days.`); }
-                  setEditPolicy6(!editPolicy6);
+                  const target = viewingUser;
+                  setViewingUser(null);
+                  if (target) openEditUser(target);
                 }}
               >
-                <Ionicons name="create-outline" size={13} color="#60A5FA" />
-                <Text style={s.outlineTxt}>{editPolicy6 ? 'Save Policy' : 'Edit Policy'}</Text>
+                <Ionicons name="create-outline" size={14} color="#2563EB" />
+                <Text style={s.outlineTxt}>Edit User</Text>
               </TouchableOpacity>
-            </View>
-            <Text style={s.help}>Set the grace period and late fee amount applied automatically to unpaid tenant invoices after due dates.</Text>
-            <View style={s.div} />
-
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Text style={s.lbl}>GRACE PERIOD (DAYS)</Text>
-                <TextInput value={grace} onChangeText={setGrace} editable={editPolicy6} keyboardType="numeric" style={[s.input, !editPolicy6 && s.inputOff]} placeholderTextColor="#64748B" />
-                <Text style={s.help}>Default: 10 days grace period</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Text style={s.lbl}>LATE FEE AMOUNT</Text>
-                <View style={[s.input, s.between, !editPolicy6 && s.inputOff]}>
-                  <Text style={{ color: '#94A3B8', fontWeight: '800' }}>$</Text>
-                  <TextInput value={feeAmt} onChangeText={setFeeAmt} editable={editPolicy6} keyboardType="numeric" style={{ flex: 1, color: '#0F172A', marginLeft: 4 }} placeholderTextColor="#64748B" />
-                </View>
-                <Text style={s.help}>Charge amount per invoice</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Select label="FEE CALCULATION TYPE" v={feeType} opts={['Flat Fee ($)', 'Percentage of Rent (%)']} set={setFeeType} off={!editPolicy6} />
-                <Text style={s.help}>FLAT or % fee</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 130 }}>
-                <Select label="AUTOMATION STATUS" v={autoStatus} opts={['Active (Auto-Apply)', 'Disabled (Manual Only)']} set={setAutoStatus} off={!editPolicy6} />
-                <Text style={s.help}>Daily cron job check</Text>
-              </View>
-            </View>
-            <View style={s.div} />
-            <View style={s.between}>
-              <Text style={s.mut}>
-                Current Rule: <Text style={s.bold}>Apply ${feeAmt} after {grace} Days</Text>
-              </Text>
-              <TouchableOpacity
-                style={s.outlineBtn}
-                onPress={() => {
-                  if (editPolicy6) { persistLateFeePolicy(); Alert.alert('Policy Saved', `Apply $${feeAmt} after ${grace} days.`); }
-                  setEditPolicy6(!editPolicy6);
-                }}
-              >
-                <Ionicons name="create-outline" size={13} color="#60A5FA" />
-                <Text style={s.outlineTxt}>{editPolicy6 ? 'Save Policy' : 'Edit Policy'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* 2-column: Merchant Gateway + Invoice Delivery */}
-          <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-            <View style={[s.card, { flex: 1, minWidth: 280 }]}>
-              <View style={s.row}>
-                <Ionicons name="settings-outline" size={14} color="#60A5FA" />
-                <Text style={s.h}>Merchant Gateway Credentials</Text>
-              </View>
-              <View style={s.div} />
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <View style={{ flex: 1, minWidth: 120 }}>
-                  <Select label="ENVIRONMENT MODE" v={envMode} opts={['Sandbox Test Mode', 'Production Live Mode']} set={setEnvMode} />
-                </View>
-                <View style={{ flex: 1, minWidth: 120 }}>
-                  <Text style={s.lbl}>GATEWAY MERCHANT ID</Text>
-                  <TextInput value={merchantId} onChangeText={setMerchantId} style={s.input} placeholderTextColor="#64748B" autoCapitalize="none" />
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <View style={{ flex: 1, minWidth: 120 }}>
-                  <Text style={s.lbl}>SECRET API KEY</Text>
-                  <View style={[s.input, s.between]}>
-                    <TextInput value={secretKey} onChangeText={setSecretKey} secureTextEntry={!showSecret} style={{ flex: 1, color: '#0F172A' }} placeholderTextColor="#64748B" autoCapitalize="none" />
-                    <TouchableOpacity onPress={() => setShowSecret(!showSecret)}>
-                      <Ionicons name={showSecret ? 'eye-off-outline' : 'eye-outline'} size={16} color="#94A3B8" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <View style={{ flex: 1, minWidth: 120 }}>
-                  <Text style={s.lbl}>RECONCILIATION WEBHOOK URL</Text>
-                  <TextInput value={webhook} onChangeText={setWebhook} style={s.input} placeholderTextColor="#64748B" autoCapitalize="none" />
-                </View>
-              </View>
-              <Select label="CONVENIENCE FEE BORNE BY" v={feeBearer} opts={['Tenant', 'Company']} set={setFeeBearer} />
-              <Text style={s.help}>Credit card processing fee (2.9%) — who absorbs it?</Text>
-              <TouchableOpacity style={s.btn} onPress={() => Alert.alert('Credentials Saved', 'Gateway credentials encrypted & stored (crypto.ts). POST /integrations/configure.')}>
-                <Ionicons name="save-outline" size={14} color="#FFFFFF" />
-                <Text style={s.btnTxt}>Save Credentials</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={[s.card, { flex: 1 }]}>
-              <View style={s.row}>
-                <Ionicons name="mail-outline" size={14} color="#60A5FA" />
-                <Text style={s.h}>Invoice Delivery Options</Text>
-              </View>
-              <View style={s.div} />
-              <Text style={s.help}>Configure automated distribution rules. When enabled, monthly invoices will be automatically generated and sent to the respective residents.</Text>
-              <TouchableOpacity style={s.checkRow} onPress={() => setSendEmail(!sendEmail)}>
-                <Ionicons name={sendEmail ? 'checkbox' : 'square-outline'} size={20} color={sendEmail ? '#3B82F6' : '#475569'} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.bold}>Auto-Send Invoices via Email</Text>
-                  <Text style={s.help}>Deliver monthly statements directly to tenant's registered email inbox.</Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.checkRow} onPress={() => setSendSms(!sendSms)}>
-                <Ionicons name={sendSms ? 'checkbox' : 'square-outline'} size={20} color={sendSms ? '#3B82F6' : '#475569'} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.bold}>Auto-Send Invoices via SMS/Text</Text>
-                  <Text style={s.help}>Deliver instant text alerts to tenant's mobile phone number.</Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.btn} onPress={() => Alert.alert('Preferences Saved', `Email: ${sendEmail ? 'ON' : 'OFF'} • SMS: ${sendSms ? 'ON' : 'OFF'}`)}>
-                <Ionicons name="save-outline" size={14} color="#FFFFFF" />
-                <Text style={s.btnTxt}>Save Delivery Preferences</Text>
+              <TouchableOpacity style={[s.btn, { flex: 1 }]} onPress={() => setViewingUser(null)}>
+                <Text style={s.btnTxt}>Close</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
-      )}
+      </Modal>
+
+      {/* ══ Edit User Modal ══ */}
+      <Modal visible={Boolean(editingUser)} transparent animationType="fade" onRequestClose={() => setEditingUser(null)}>
+        <View style={s.backdrop}>
+          <View style={s.modal}>
+            <View style={s.between}>
+              <Text style={s.h}>Edit User Account</Text>
+              <TouchableOpacity onPress={() => setEditingUser(null)}>
+                <Ionicons name="close" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <View style={s.div} />
+            <Text style={s.lbl}>FULL NAME *</Text>
+            <TextInput value={editName} onChangeText={setEditName} style={s.input} placeholder="Full name" placeholderTextColor="#64748B" />
+            <Text style={s.lbl}>EMAIL *</Text>
+            <TextInput value={editEmail} onChangeText={setEditEmail} style={s.input} placeholder="Email" placeholderTextColor="#64748B" autoCapitalize="none" keyboardType="email-address" />
+            <Text style={s.lbl}>PHONE</Text>
+            <TextInput value={editPhone} onChangeText={setEditPhone} style={s.input} placeholder="Phone number" placeholderTextColor="#64748B" keyboardType="phone-pad" />
+            <Select
+              label="ROLE"
+              v={editRole}
+              opts={Array.from(new Set([editRole, 'Property Manager', 'Owner', 'Tenant', 'Maintenance Staff', 'Admin', 'Staff']))}
+              set={setEditRole}
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <TouchableOpacity style={[s.outlineBtn, { flex: 1 }]} onPress={() => setEditingUser(null)}>
+                <Text style={s.outlineTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.btn, { flex: 1, opacity: editSaving ? 0.6 : 1 }]} onPress={saveEditedUser} disabled={editSaving}>
+                <Text style={s.btnTxt}>{editSaving ? 'Saving...' : 'Save Changes'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* ══ Master password modal (for deletion) ══ */}
       <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={() => setPwOpen(false)}>
