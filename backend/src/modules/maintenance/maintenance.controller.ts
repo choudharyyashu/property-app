@@ -83,6 +83,50 @@ export class MaintenanceController {
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Get('inspections')
+  listInspections(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.listInspections(this.resolveCompanyId(user, companyId));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Post('inspections')
+  createInspection(
+    @Body()
+    body: {
+      propertyId: string;
+      unitId?: string;
+      inspectorId?: string;
+      scheduledDate: string;
+      notes?: string;
+    },
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.createInspection(body, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
+  @Patch('inspections/:id')
+  updateInspection(
+    @Param('id') id: string,
+    @Body() body: { status?: string; notes?: string; findings?: string; scheduledDate?: string },
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.updateInspection(id, body, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Delete('inspections/:id')
+  removeInspection(
+    @Param('id') id: string,
+    @CurrentUser() user?: { role?: string; companyId?: string | null },
+  ) {
+    return this.maintenanceService.removeInspection(id, this.resolveCompanyId(user));
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('work-orders')
   listWorkOrders(
     @Query('companyId') companyId?: string,
