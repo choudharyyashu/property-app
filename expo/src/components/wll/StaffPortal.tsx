@@ -573,7 +573,7 @@ export function StaffPortalContent({
   const [confirmPass, setConfirmPass] = useState('');
 
   // Tasks Datasets & Search
-  const [tasks, setTasks] = useState<StaffTask[]>(INITIAL_STAFF_TASKS);
+  const [tasks, setTasks] = useState<StaffTask[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [taskFilter, setTaskFilter] = useState<
     'All Active' | 'New' | 'Assigned' | 'In Progress' | 'Urgent'

@@ -240,7 +240,7 @@ export function CollectionProfileModule({ onNavigateTab, onOpenMore }: Collectio
 
             <TouchableOpacity
               style={styles.avatarBtn}
-              onPress={() => {}}
+              onPress={() => router.push('/profile' as any)}
               activeOpacity={0.7}
             >
               <Ionicons name="person" size={18} color="#FFFFFF" />

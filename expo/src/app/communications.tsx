@@ -203,7 +203,7 @@ export default function CommunicationsScreen() {
   const isTablet = width >= 768;
 
   const [activeTab, setActiveTab] = useState<'chat' | 'broadcast' | 'history'>('chat');
-  const [conversations, setConversations] = useState<ChatConversation[]>(INITIAL_CONVERSATIONS);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string>('conv-1');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
@@ -216,24 +216,7 @@ export default function CommunicationsScreen() {
   const [sendEmail, setSendEmail] = useState(true);
   const [targetGroup, setTargetGroup] = useState('All Residents (Active & Pending)');
 
-  const [history, setHistory] = useState<BroadcastRecord[]>([
-    {
-      id: 'bc-1',
-      title: 'Scheduled Water Maintenance Notice',
-      message: 'Water service will be temporarily interrupted this Thursday from 10:00 AM to 1:00 PM for scheduled boiler inspection.',
-      channel: 'SMS + Email',
-      sentAt: '2026-10-26 09:30 AM',
-      recipients: 'Property 1 (All Units)',
-    },
-    {
-      id: 'bc-2',
-      title: 'Rent Due Reminder & Portal Access',
-      message: 'Friendly reminder that monthly rent assessments for November are posted. You can view invoices and pay online via resident portal.',
-      channel: 'Email',
-      sentAt: '2026-10-24 10:00 AM',
-      recipients: 'All Active Tenants',
-    },
-  ]);
+  const [history, setHistory] = useState<BroadcastRecord[]>([]);
 
   const totalUnreadChats = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 

@@ -26,6 +26,7 @@ import {
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { exportCsvFile, exportExcelFile } from '@/utils/exportFile';
 
 interface RentLedgerModuleProps {
   onNavigateTab?: (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => void;
@@ -481,30 +482,54 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
     }
   };
 
-  const handleExportExcel = () => {
-    Alert.alert(
-      isES ? 'Exportar a Excel' : 'Export Excel',
-      isES
-        ? 'El libro mayor de rentas ha sido exportado en formato de hoja de cálculo (.xlsx).'
-        : 'Rent ledger formatted dataset queued for spreadsheet export (.xlsx).'
-    );
+  const handleExportExcel = async () => {
+    const headers = ['Date', 'Tenant', 'Property', 'Unit', 'Type', 'Description', 'Debit', 'Credit', 'Balance'];
+    const rows = filteredEntries.map((e) => [
+      e.date,
+      e.tenantName,
+      e.property,
+      e.unit,
+      e.type,
+      e.description,
+      e.debit,
+      e.credit,
+      e.runningBalance,
+    ]);
+    await exportExcelFile('rent_ledger', 'Rent Ledger Report', headers, rows);
   };
 
-  const handleExportCsv = () => {
-    Alert.alert(
-      isES ? 'Exportar a CSV' : 'Export CSV',
-      isES
-        ? 'El libro mayor de rentas ha sido exportado en formato delimitado por comas (.csv).'
-        : 'Rent ledger transaction records exported in comma-separated values format (.csv).'
-    );
+  const handleExportCsv = async () => {
+    const headers = ['Date', 'Tenant', 'Property', 'Unit', 'Type', 'Description', 'Debit', 'Credit', 'Balance'];
+    const rows = filteredEntries.map((e) => [
+      e.date,
+      e.tenantName,
+      e.property,
+      e.unit,
+      e.type,
+      e.description,
+      e.debit,
+      e.credit,
+      e.runningBalance,
+    ]);
+    await exportCsvFile('rent_ledger.csv', headers, rows);
   };
 
-  const handleExportStatementExcel = () => {
-    Alert.alert(
-      isES ? 'Estado de Cuenta Excel' : 'Statement Excel',
-      isES
-        ? 'El estado de cuenta del residente ha sido exportado a Excel (.xlsx).'
-        : 'Resident statement ledger exported to spreadsheet (.xlsx).'
+  const handleExportStatementExcel = async () => {
+    if (!statementData) return;
+    const headers = ['Date', 'Title', 'Description', 'Debit', 'Credit', 'Balance'];
+    const rows = statementData.entries.map((e) => [
+      e.date,
+      e.title,
+      e.description,
+      e.debit,
+      e.credit,
+      e.runningBalance,
+    ]);
+    await exportExcelFile(
+      `statement_${statementData.tenantName.replace(/\s+/g, '_')}`,
+      `Tenant Statement - ${statementData.tenantName}`,
+      headers,
+      rows,
     );
   };
 

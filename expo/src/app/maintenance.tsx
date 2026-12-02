@@ -21,6 +21,7 @@ import { useActiveDrawerMenu, drawerStore } from '@/store/drawerStore';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { StatusBar } from 'expo-status-bar';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { exportCsvFile } from '@/utils/exportFile';
 
 // ============================================================================
 // TYPES & DEFINITIONS
@@ -373,10 +374,10 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [activeTab, setActiveTab] = useState<MaintenanceTab>(getInitialTab);
 
   // Datasets
-  const [tickets, setTickets] = useState<ServiceTicket[]>(INITIAL_SERVICE_TICKETS);
-  const [workOrders, setWorkOrders] = useState<WorkOrder[]>(INITIAL_WORK_ORDERS);
-  const [violations, setViolations] = useState<CodeViolation[]>(INITIAL_VIOLATIONS);
-  const [staffUsers, setStaffUsers] = useState<PlatformStaffUser[]>(INITIAL_PLATFORM_STAFF);
+  const [tickets, setTickets] = useState<ServiceTicket[]>([]);
+  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [violations, setViolations] = useState<CodeViolation[]>([]);
+  const [staffUsers, setStaffUsers] = useState<PlatformStaffUser[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -849,11 +850,40 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     );
   };
 
-  const handleExportCSV = (type: string) => {
-    Share.share({
-      title: `${type} Export`,
-      message: `WhatsLandlord Enterprise Maintenance Export: ${type} statement generated on ${new Date().toLocaleDateString()}. Reconciled against active properties.`,
-    });
+  const handleExportCSV = async (type: string) => {
+    if (type.toLowerCase().includes('work')) {
+      await exportCsvFile(
+        'maintenance_work_orders.csv',
+        ['WO #', 'Description', 'Property', 'Unit', 'Contractor', 'Scheduled', 'Est Cost', 'Actual Cost', 'Status'],
+        workOrders.map((w) => [
+          w.workOrderNo,
+          w.description,
+          w.propertyLocation,
+          w.unit,
+          w.contractorVendor,
+          w.scheduledDate,
+          w.estCost,
+          w.actualCost,
+          w.status,
+        ]),
+      );
+      return;
+    }
+    await exportCsvFile(
+      'maintenance_requests.csv',
+      ['Request #', 'Title', 'Property', 'Unit', 'Resident', 'Category', 'Priority', 'Status', 'Date'],
+      tickets.map((t) => [
+        t.requestNo,
+        t.title,
+        t.propertyLocation,
+        t.unit,
+        t.resident,
+        t.category,
+        t.priority,
+        t.status,
+        t.submittedDate,
+      ]),
+    );
   };
 
   // ============================================================================

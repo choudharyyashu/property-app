@@ -726,8 +726,8 @@ export function TenantPortalContent({
   const [currentRentAmount, setCurrentRentAmount] = useState('$1,850.00');
   const [outstandingBalance, setOutstandingBalance] = useState('$0.00');
   const [dueDateText, setDueDateText] = useState('Due on November 1, 2026');
-  const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>(INITIAL_RECEIPTS);
-  const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>(INITIAL_LEDGER_ENTRIES);
+  const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>([]);
 
   // Sub-tabs for Payments screen:
   const [paymentsTab, setPaymentsTab] = useState<'overview' | 'ledger'>('overview');
@@ -784,13 +784,13 @@ export function TenantPortalContent({
   const [showScreeningModal, setShowScreeningModal] = useState(false);
 
   // Visitor Passes State
-  const [visitorPasses, setVisitorPasses] = useState<VisitorPass[]>(INITIAL_VISITOR_PASSES);
+  const [visitorPasses, setVisitorPasses] = useState<VisitorPass[]>([]);
   const [showVisitorModal, setShowVisitorModal] = useState(false);
   const [newGuestName, setNewGuestName] = useState('');
   const [newGuestPlate, setNewGuestPlate] = useState('');
 
   // Packages State
-  const [packages, setPackages] = useState<PackageItem[]>(INITIAL_PACKAGES);
+  const [packages, setPackages] = useState<PackageItem[]>([]);
   const [showPackageModal, setShowPackageModal] = useState(false);
 
   // Lease Renewal & Move-Out States
