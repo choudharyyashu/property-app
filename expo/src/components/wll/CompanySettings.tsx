@@ -37,8 +37,8 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 // ─── Constants ───────────────────────────────────────────────────────────────
 const STAFF_ROLES = [
   'Property Manager',
-  'Maintenance Staff',
-  'Inspection Agent',
+  'Owner',
+  'Tenant',
   'Staff',
 ];
 const TIMEZONES = [
