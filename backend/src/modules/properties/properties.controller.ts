@@ -39,6 +39,10 @@ export class PropertiesController {
     return user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user.id : undefined;
   }
 
+  private resolveOwnerId(user?: { id?: string; role?: string }): string | undefined {
+    return user?.role?.toUpperCase() === 'OWNER' ? user.id : undefined;
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
   @Get()
   async findAll(
@@ -48,6 +52,7 @@ export class PropertiesController {
     return this.propertiesService.findAll(
       this.resolveCompanyId(user, companyId),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 
@@ -104,6 +109,7 @@ export class PropertiesController {
       id,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 
@@ -133,6 +139,7 @@ export class PropertiesController {
       id,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 

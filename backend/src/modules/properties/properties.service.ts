@@ -10,13 +10,16 @@ export class PropertiesService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string, managerId?: string) {
+  async findAll(companyId?: string, managerId?: string, ownerId?: string) {
     const where: any = {};
     if (companyId) {
       where.companyId = companyId;
     }
     if (managerId) {
       where.managerId = managerId;
+    }
+    if (ownerId) {
+      where.ownerId = ownerId;
     }
 
     const properties = await this.prisma.property.findMany({
@@ -25,6 +28,9 @@ export class PropertiesService {
         units: true,
         company: {
           select: { id: true, name: true },
+        },
+        owner: {
+          select: { id: true, fullName: true },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -47,7 +53,8 @@ export class PropertiesService {
         id: prop.id,
         name: prop.name,
         type: prop.type.replace('_', ' '),
-        owner: prop.company?.name || 'Owner',
+        owner: prop.owner?.fullName || prop.company?.name || 'Owner',
+        ownerId: prop.ownerId || null,
         address: prop.city ? `${prop.address}, ${prop.city}, ${prop.state || ''}` : prop.address,
         rawAddress: prop.address,
         city: prop.city,
@@ -79,10 +86,11 @@ export class PropertiesService {
     });
   }
 
-  async findOne(id: string, companyId?: string, managerId?: string) {
+  async findOne(id: string, companyId?: string, managerId?: string, ownerId?: string) {
     const where: any = { id };
     if (companyId) where.companyId = companyId;
     if (managerId) where.managerId = managerId;
+    if (ownerId) where.ownerId = ownerId;
 
     const property = await this.prisma.property.findFirst({
       where,
@@ -139,6 +147,7 @@ export class PropertiesService {
         status: dto.status || PropertyStatus.OCCUPIED,
         manager: dto.manager || 'Assigned Manager',
         managerId: resolvedManagerId,
+        ownerId: dto.ownerId || null,
         description: dto.description,
         companyId: targetCompanyId,
       },
@@ -169,6 +178,7 @@ export class PropertiesService {
     if (dto.monthlyRevenue !== undefined) data.monthlyRevenue = dto.monthlyRevenue;
     if (dto.manager !== undefined) data.manager = dto.manager;
     if (dto.managerId !== undefined && !managerId) data.managerId = dto.managerId || null;
+    if (dto.ownerId !== undefined) data.ownerId = dto.ownerId || null;
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.status !== undefined) data.status = dto.status;
     if (dto.type !== undefined) data.type = this.mapPropertyType(dto.type);
@@ -217,8 +227,8 @@ export class PropertiesService {
     return unit;
   }
 
-  async getUnits(propertyId: string, companyId?: string, managerId?: string) {
-    await this.findOne(propertyId, companyId, managerId);
+  async getUnits(propertyId: string, companyId?: string, managerId?: string, ownerId?: string) {
+    await this.findOne(propertyId, companyId, managerId, ownerId);
     return this.prisma.propertyUnit.findMany({
       where: { propertyId },
       include: {

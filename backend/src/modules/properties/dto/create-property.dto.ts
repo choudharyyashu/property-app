@@ -62,6 +62,10 @@ export class CreatePropertyDto {
 
   @IsString()
   @IsOptional()
+  ownerId?: string;
+
+  @IsString()
+  @IsOptional()
   description?: string;
 
   @IsString()

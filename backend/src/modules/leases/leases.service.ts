@@ -10,13 +10,14 @@ import { buildLeasePdfBuffer } from '../documents/pdf-builder.util';
 export class LeasesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string, tenantUserId?: string, managerId?: string) {
+  async findAll(companyId?: string, tenantUserId?: string, managerId?: string, ownerId?: string) {
     const where: Prisma.LeaseWhereInput = {};
-    if (companyId || managerId) {
+    if (companyId || managerId || ownerId) {
       where.unit = {
         property: {
           ...(companyId ? { companyId } : {}),
           ...(managerId ? { managerId } : {}),
+          ...(ownerId ? { ownerId } : {}),
         },
       };
     }

@@ -31,10 +31,12 @@ export class BillingController {
     const role = user?.role?.toUpperCase();
     const tenantUserId = role === 'TENANT' ? user?.id : undefined;
     const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.billingService.findAllInvoices(
       this.resolveCompanyId(user, companyId),
       tenantUserId,
       managerId,
+      ownerId,
     );
   }
 
@@ -65,10 +67,12 @@ export class BillingController {
     const role = user?.role?.toUpperCase();
     const tenantUserId = role === 'TENANT' ? user?.id : undefined;
     const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.billingService.findAllPayments(
       this.resolveCompanyId(user, companyId),
       tenantUserId,
       managerId,
+      ownerId,
     );
   }
 
@@ -99,9 +103,13 @@ export class BillingController {
   @Get('billing/owner-summary')
   getOwnerSummary(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.billingService.getOwnerFinancialSummary(this.resolveCompanyId(user, companyId));
+    const ownerId = user?.role?.toUpperCase() === 'OWNER' ? user?.id : undefined;
+    return this.billingService.getOwnerFinancialSummary(
+      this.resolveCompanyId(user, companyId),
+      ownerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')

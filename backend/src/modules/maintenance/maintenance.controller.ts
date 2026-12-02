@@ -46,7 +46,13 @@ export class MaintenanceController {
     const role = user?.role?.toUpperCase();
     const tenantUserId = role === 'TENANT' ? user?.id : undefined;
     const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
-    return this.maintenanceService.findAll(this.resolveCompanyId(user, companyId), tenantUserId, managerId);
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.maintenanceService.findAll(
+      this.resolveCompanyId(user, companyId),
+      tenantUserId,
+      managerId,
+      ownerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')

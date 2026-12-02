@@ -113,6 +113,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           setManagersList(
             list.filter((u) => (u.role || '').toLowerCase().includes('manager') || (u.role || '').toLowerCase().includes('admin'))
           );
+          setOwnersList(
+            list.filter((u) => (u.role || '').toLowerCase().includes('owner'))
+          );
         }
       })
       .catch(() => {});
@@ -167,6 +170,8 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [managersList, setManagersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [formManagerId, setFormManagerId] = useState<string>('');
   const [formManagerName, setFormManagerName] = useState<string>('Auto / Self Assigned');
+  const [ownersList, setOwnersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [formOwnerId, setFormOwnerId] = useState<string>('');
   const [formPaymentSetup, setFormPaymentSetup] = useState(
     '🏢 Use Company Default (Company Settings)'
   );
@@ -494,6 +499,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           totalUnits: parseInt(formTotalUnits, 10) || 1,
           managerId: formManagerId || undefined,
           manager: formManagerId ? formManagerName : undefined,
+          ownerId: formOwnerId || undefined,
         }),
       })
         .then((res) => res.json())
@@ -534,6 +540,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         status: asDraft ? 'VACANT' : 'OCCUPIED',
         managerId: formManagerId || undefined,
         manager: formManagerId ? formManagerName : undefined,
+        ownerId: formOwnerId || undefined,
       }),
     })
       .then((res) => res.json())
@@ -1378,13 +1385,40 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                     <Text style={{ color: '#2563EB', fontSize: 11.5, fontWeight: '700' }}>Add Owner</Text>
                   </TouchableOpacity>
                 </View>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Select Owner..."
-                  placeholderTextColor="#94A3B8"
-                  value={formOwner}
-                  onChangeText={setFormOwner}
-                />
+                <TouchableOpacity
+                  style={[styles.formInput, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+                  onPress={() => setOpenDropdown(openDropdown === 'owner' ? null : 'owner')}
+                >
+                  <Text style={{ fontSize: 13, color: '#0F172A' }}>{formOwner || 'Select Owner...'}</Text>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </TouchableOpacity>
+                {openDropdown === 'owner' && (
+                  <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, marginTop: 4, overflow: 'hidden' }}>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                      onPress={() => {
+                        setFormOwnerId('');
+                        setFormOwner('Select Owner...');
+                        setOpenDropdown(null);
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, color: '#64748B' }}>Unassigned Owner</Text>
+                    </TouchableOpacity>
+                    {ownersList.map((own) => (
+                      <TouchableOpacity
+                        key={own.id}
+                        style={{ paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                        onPress={() => {
+                          setFormOwnerId(own.id);
+                          setFormOwner(own.name);
+                          setOpenDropdown(null);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, color: '#0F172A' }}>{own.name} ({own.email})</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
               </View>
 
               <View style={[styles.twoColRow, { marginTop: 12 }]}>

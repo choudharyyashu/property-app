@@ -71,14 +71,20 @@ export class BillingService {
     };
   }
 
-  async findAllInvoices(companyId?: string, tenantUserId?: string, managerId?: string) {
+  async findAllInvoices(
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.RentInvoiceWhereInput = {};
-    if (companyId || managerId) {
+    if (companyId || managerId || ownerId) {
       where.lease = {
         unit: {
           property: {
             ...(companyId ? { companyId } : {}),
             ...(managerId ? { managerId } : {}),
+            ...(ownerId ? { ownerId } : {}),
           },
         },
       };
@@ -155,16 +161,22 @@ export class BillingService {
     });
   }
 
-  async findAllPayments(companyId?: string, tenantUserId?: string, managerId?: string) {
+  async findAllPayments(
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.RentPaymentWhereInput = {};
-    if (managerId) {
+    if (managerId || ownerId) {
       where.tenant = {
         leases: {
           some: {
             unit: {
               property: {
                 ...(companyId ? { companyId } : {}),
-                managerId,
+                ...(managerId ? { managerId } : {}),
+                ...(ownerId ? { ownerId } : {}),
               },
             },
           },
@@ -345,20 +357,22 @@ export class BillingService {
     };
   }
 
-  async getOwnerFinancialSummary(companyId?: string) {
+  async getOwnerFinancialSummary(companyId?: string, ownerId?: string) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
+
+    const propWhere = { companyId, ...(ownerId ? { ownerId } : {}) };
 
     const [payments, workOrders, settings] = await Promise.all([
       this.prisma.rentPayment.findMany({
         where: {
           status: PaymentStatus.PAID,
-          tenant: { leases: { some: { unit: { property: { companyId } } } } },
+          tenant: { leases: { some: { unit: { property: propWhere } } } },
         },
       }),
       this.prisma.workOrder.findMany({
-        where: { request: { property: { companyId } } },
+        where: { request: { property: propWhere } },
       }),
       this.prisma.companySetting.findUnique({ where: { companyId } }),
     ]);
