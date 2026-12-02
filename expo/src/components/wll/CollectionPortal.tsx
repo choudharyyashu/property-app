@@ -262,8 +262,8 @@ export function CollectionPortalContent() {
   const [showDrawer, setShowDrawer] = useState(false);
 
   // Data states
-  const [accounts, setAccounts] = useState<OverdueAccount[]>(INITIAL_OVERDUE_ACCOUNTS);
-  const [transactions, setTransactions] = useState<CashflowTransaction[]>(INITIAL_TRANSACTIONS);
+  const [accounts, setAccounts] = useState<OverdueAccount[]>([]);
+  const [transactions, setTransactions] = useState<CashflowTransaction[]>([]);
   const [backendTotalCollected, setBackendTotalCollected] = useState<number | null>(null);
 
   const hydrateCollectionPortal = async () => {

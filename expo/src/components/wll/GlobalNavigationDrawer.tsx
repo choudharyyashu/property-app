@@ -68,6 +68,12 @@ export function GlobalNavigationDrawer() {
     if (id === 'Settings') {
       return true;
     }
+    if (id === 'Owners') {
+      return role === 'owner';
+    }
+    if (id === 'Accounting') {
+      return role === 'collection';
+    }
     const allowedForRole = ROLE_ALLOWED_MENUS[role];
     if (allowedForRole && !allowedForRole.includes(id)) {
       return false;
@@ -217,8 +223,12 @@ export function GlobalNavigationDrawer() {
       label: role === 'owner' ? 'My Payouts' : 'Owners',
       icon: 'person-circle-outline',
       action: () => {
-        roleStore.setOwnerMenu('dashboard');
-        router.replace('/(tabs)/dashboard?role=owner' as any);
+        if (role === 'owner') {
+          roleStore.setOwnerMenu('financials');
+          router.replace('/(tabs)/dashboard?role=owner' as any);
+        } else {
+          router.replace('/(tabs)/dashboard' as any);
+        }
       },
     },
     {

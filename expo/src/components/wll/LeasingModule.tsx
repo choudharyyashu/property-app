@@ -319,56 +319,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [leaseSearch, setLeaseSearch] = useState('');
   const [leasePropFilter, setLeasePropFilter] = useState('All Properties');
   const [leaseStatusFilter, setLeaseStatusFilter] = useState('All Statuses');
-  const [leases, setLeases] = useState<LeaseItem[]>([
-    {
-      id: 'lse-1',
-      leaseNum: 1,
-      resident: 'Divyansh Pal',
-      property: 'Property 1',
-      unit: 'Room1',
-      startDate: '2026-11-30',
-      endDate: '2027-11-30',
-      monthlyRent: 2000,
-      securityDeposit: 2000,
-      status: 'Active',
-    },
-    {
-      id: 'lse-2',
-      leaseNum: 2,
-      resident: 'Divyansh Pal',
-      property: 'Property 1',
-      unit: 'Room1',
-      startDate: '2026-10-25',
-      endDate: '2026-11-30',
-      monthlyRent: 2000,
-      securityDeposit: 2000,
-      status: 'Expired',
-    },
-    {
-      id: 'lse-3',
-      leaseNum: 3,
-      resident: 'Divyansh Pal',
-      property: 'Property 1',
-      unit: 'Room1',
-      startDate: '2026-10-25',
-      endDate: '2026-11-30',
-      monthlyRent: 2000,
-      securityDeposit: 2000,
-      status: 'Pending_Move_In',
-    },
-    {
-      id: 'lse-4',
-      leaseNum: 4,
-      resident: 'Divyansh Pal 2',
-      property: 'Property 1',
-      unit: 'Room1',
-      startDate: '2026-09-01',
-      endDate: '2026-10-30',
-      monthlyRent: 2000,
-      securityDeposit: 2000,
-      status: 'Active',
-    },
-  ]);
+  const [leases, setLeases] = useState<LeaseItem[]>([]);
 
   useEffect(() => {
     let active = true;
