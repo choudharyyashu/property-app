@@ -38,6 +38,9 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(pass, user.passwordHash);
     if (isMatch) {
+      if (!user.isVerified) {
+        throw new UnauthorizedException('Account is suspended or inactive');
+      }
       const { passwordHash: _passwordHash, ...result } = user;
       return result;
     }

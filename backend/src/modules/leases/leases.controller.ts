@@ -58,9 +58,10 @@ export class LeasesController {
   @Post()
   create(
     @Body() body: CreateLeaseDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasesService.create(body, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasesService.create(body, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
@@ -68,9 +69,10 @@ export class LeasesController {
   updateStatus(
     @Param('id') id: string,
     @Body() body: UpdateLeaseStatusDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasesService.updateStatus(id, body.status, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasesService.updateStatus(id, body.status, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
@@ -80,8 +82,17 @@ export class LeasesController {
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const tenantUserId = user?.role?.toUpperCase() === 'TENANT' ? user.id : undefined;
-    return this.leasesService.findOne(id, this.resolveCompanyId(user, companyId), tenantUserId);
+    const role = user?.role?.toUpperCase();
+    const tenantUserId = role === 'TENANT' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.leasesService.findOne(
+      id,
+      this.resolveCompanyId(user, companyId),
+      tenantUserId,
+      managerId,
+      ownerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
@@ -93,11 +104,16 @@ export class LeasesController {
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
     @Res({ passthrough: true }) res?: Response,
   ): Promise<StreamableFile> {
-    const tenantUserId = user?.role?.toUpperCase() === 'TENANT' ? user.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const tenantUserId = role === 'TENANT' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     const result = await this.leasesService.getLeasePdf(
       id,
       this.resolveCompanyId(user, companyId),
       tenantUserId,
+      managerId,
+      ownerId,
     );
 
     const disposition = preview === 'true' ? 'inline' : 'attachment';
@@ -116,8 +132,9 @@ export class LeasesController {
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasesService.remove(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasesService.remove(id, this.resolveCompanyId(user), managerId);
   }
 }
