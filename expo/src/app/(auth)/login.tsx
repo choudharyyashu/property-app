@@ -51,7 +51,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Platform Master',
     mainKaam: 'Saas companies, billing plans, system security',
     primaryUrl: '/admin',
-    email: 'superadmin@whatslandlord.com',
+    email: 'superadmin@gmail.com',
     icon: 'shield-checkmark',
     badgeColor: '#7C3AED',
     badgeBg: '#F5F3FF',

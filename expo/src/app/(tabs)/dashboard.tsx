@@ -383,52 +383,10 @@ function PropertyManagerDashboardView({
     let active = true;
     (async () => {
       try {
-<<<<<<< HEAD
-        const res = await apiFetch('/api/v1/properties');
-        if (!res.ok || !active) return;
-        const data = await res.json();
-        if (!Array.isArray(data) || !active) return;
-        const mappedProps = data.map((p: any) => {
-          const unitsArr = Array.isArray(p.unitsList)
-            ? p.unitsList
-            : Array.isArray(p.units)
-              ? p.units
-              : [];
-          return {
-            id: p.id,
-            name: p.name,
-            address: p.address || '',
-            status: p.status || 'Active',
-            revenue: unitsArr.reduce((s: number, u: any) => s + Number(u.rentAmount || u.monthlyRent || 0), 0),
-            monthlyRevenue: unitsArr.reduce((s: number, u: any) => s + Number(u.rentAmount || u.monthlyRent || 0), 0),
-          };
-        });
-        const mappedUnits: any[] = [];
-        data.forEach((p: any) => {
-          const unitsArr = Array.isArray(p.unitsList)
-            ? p.unitsList
-            : Array.isArray(p.units)
-              ? p.units
-              : [];
-          unitsArr.forEach((u: any) => {
-            mappedUnits.push({
-              id: u.id,
-              unitNumber: u.unitNumber,
-              property: p.name,
-              status: String(u.status || '').toUpperCase() === 'OCCUPIED' ? 'Occupied' : 'Vacant',
-              rent: u.rent || `$${Number(u.rentAmount || u.monthlyRent || 0).toLocaleString()}/mo`,
-              tenant: u.tenant || 'Vacant',
-            });
-          });
-        });
-        setLiveProperties(mappedProps);
-        setLiveUnits(mappedUnits);
-=======
         const [propResult, saResult] = await Promise.allSettled([
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/billing/superadmin-summary'),
         ]);
->>>>>>> d668496724953743bfb21a7e252166b96bd67950
 
         if (propResult.status === 'fulfilled' && propResult.value.ok && active) {
           const data = await propResult.value.json();
