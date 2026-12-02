@@ -100,17 +100,6 @@ export const DEMO_ROLES: RoleOption[] = [
     badgeColor: '#D97706',
     badgeBg: '#FFFBEB',
   },
-  {
-    id: 'collection',
-    portalName: 'Collection Portal',
-    mainUser: 'Collections Officer',
-    mainKaam: 'Track overdue balances, audit receipts, manage payment recovery',
-    primaryUrl: '/collection-dashboard',
-    email: 'recovery@whatslandlord.com',
-    icon: 'wallet',
-    badgeColor: '#DC2626',
-    badgeBg: '#FEF2F2',
-  },
 ];
 
 export default function LoginScreen() {

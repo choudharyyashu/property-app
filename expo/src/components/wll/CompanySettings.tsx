@@ -31,7 +31,6 @@ export const SETTINGS_TABS = [
   'Asset & Portfolio Deletion',
   'Late Fee Policy',
   'Users & Roles',
-  'Roles & Permissions',
   'Payment Settings',
   'Profile',
   'Notifications',
@@ -41,7 +40,6 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 // ─── Constants ───────────────────────────────────────────────────────────────
 const STAFF_ROLES = [
   'Property Manager',
-  'Collection Manager',
   'Maintenance Staff',
   'Inspection Agent',
   'Staff',
@@ -434,8 +432,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Field label="Corporate Headquarters Address" v={hq} set={setHq} off={!editProfile} placeholder="100 Pine Street, San Francisco, CA" />
             <Field label="Support Email" v={suppEmail} set={setSuppEmail} off={!editProfile} placeholder="support@company.com" />
             <Field label="Helpline Phone" v={helpPhone} set={setHelpPhone} off={!editProfile} placeholder="+1 (800) 555-0199" />
-            <Select label="System Timezone" v={tz} opts={TIMEZONES} set={setTz} off={!editProfile} />
-            <Text style={s.help}>Midnight invoicing & cron jobs run in this timezone.</Text>
             <Select
               label="Base Currency"
               v={cur}
@@ -815,77 +811,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
                 <Text style={[s.mut, { textAlign: 'center' }]}>Select a member to audit profile, assignments, and reset logs.</Text>
               </>
             )}
-          </View>
-        </View>
-      )}
-
-      {/* ═══════════════ 5. ROLES & PERMISSIONS ═══════════════ */}
-      {tab === 'Roles & Permissions' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Roles & Access Permissions" sub="Configure granular RBAC permission matrix for each organizational role." />
-
-          {/* Role selector pills */}
-          <View style={s.card}>
-            <Text style={s.h}>SELECT ROLE TO CONFIGURE</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {RBAC_ROLES.map((r) => (
-                <TouchableOpacity key={r} style={[s.rolePill, selRbacRole === r && s.rolePillOn]} onPress={() => setSelRbacRole(r)}>
-                  <Text style={[s.rolePillTxt, selRbacRole === r && { color: '#FFFFFF' }]}>{r}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Permission matrix */}
-          <View style={s.card}>
-            <Text style={s.matrixTitle}>PERMISSION SCOPE MATRIX: {selRbacRole.toUpperCase()}</Text>
-            <Text style={s.help}>Configure module accessibility privileges and functional operation authorizations.</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator>
-              <View>
-                <View style={s.tr}>
-                  <Text style={[s.th, { width: 200 }]}>MODULE NAME</Text>
-                  {ACTIONS.map((a) => (
-                    <Text key={a} style={[s.th, { width: 72, textAlign: 'center' }]}>{a}</Text>
-                  ))}
-                </View>
-                {MODULES.map((m) => (
-                  <View key={m} style={s.tr}>
-                    <Text style={[s.td, { width: 200, color: '#0F172A', fontWeight: '700' }]}>{m}</Text>
-                    {ACTIONS.map((a) => (
-                      <TouchableOpacity
-                        key={a}
-                        style={{ width: 72, alignItems: 'center' }}
-                        onPress={() =>
-                          setMatrix((prev) => ({
-                            ...prev,
-                            [selRbacRole]: {
-                              ...prev[selRbacRole],
-                              [m]: { ...prev[selRbacRole][m], [a]: !prev[selRbacRole][m][a] },
-                            },
-                          }))
-                        }
-                      >
-                        <Ionicons
-                          name={mx[m]?.[a] ? 'checkbox' : 'square-outline'}
-                          size={18}
-                          color={mx[m]?.[a] ? '#3B82F6' : '#475569'}
-                        />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
-            <TouchableOpacity
-              style={s.btn}
-              onPress={async () => {
-                await saveStoredMatrix(matrix);
-                Alert.alert('Permissions Saved', `${selRbacRole} permission scope matrix updated and applied app-wide.`);
-              }}
-            >
-              <Ionicons name="shield-checkmark-outline" size={14} color="#FFFFFF" />
-              <Text style={s.btnTxt}>Save Permissions</Text>
-            </TouchableOpacity>
           </View>
         </View>
       )}

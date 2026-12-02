@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -39,7 +40,19 @@ export function GlobalNavigationDrawer() {
   const [activeMenu, setActiveMenu] = useActiveDrawerMenu();
   const [role] = useAppRole();
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const [drawerUserName, setDrawerUserName] = useState('User');
   const { hasPermission } = usePermissions();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    AsyncStorage.getItem('@whatslandlord_user')
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.fullName) setDrawerUserName(parsed.fullName);
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
     Overview: 'Dashboard',
@@ -61,7 +74,6 @@ export function GlobalNavigationDrawer() {
     owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports'],
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
     staff: ['Overview', 'Maintenance', 'Properties'],
-    collection: ['Overview', 'Accounting', 'Rent & Payments', 'Tenants', 'Reports'],
   };
 
   const canViewDrawerItem = (id: string) => {
@@ -504,16 +516,22 @@ export function GlobalNavigationDrawer() {
           {/* Top User Profile Header */}
           <View style={styles.userHeaderRow}>
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarInitial}>A</Text>
+              <Text style={styles.avatarInitial}>{(drawerUserName[0] || 'U').toUpperCase()}</Text>
             </View>
 
             <View style={styles.userInfoCol}>
               <Text style={styles.userName} numberOfLines={1}>
-                Amalfi Arvelo castillo
+                {drawerUserName}
               </Text>
               <View style={styles.roleBadge}>
                 <Text style={styles.roleBadgeText}>
-                  {role === 'staff'
+                  {role === 'tenant'
+                    ? 'Tenant'
+                    : role === 'super_admin'
+                    ? 'Super Admin'
+                    : role === 'admin'
+                    ? 'Admin'
+                    : role === 'staff'
                     ? 'Maintenance Staff'
                     : role === 'collection'
                     ? 'Collection Manager'

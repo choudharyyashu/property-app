@@ -598,12 +598,29 @@ export function TenantPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const [, invRes, payRes] = await Promise.all([
+        const [, invRes, payRes, , notifRes] = await Promise.all([
           apiFetch('/api/v1/leases'),
           apiFetch('/api/v1/invoices'),
           apiFetch('/api/v1/payments'),
           apiFetch('/api/v1/maintenance/requests'),
+          apiFetch('/api/v1/notifications'),
         ]);
+
+        if (notifRes.ok) {
+          const notifs = await notifRes.json();
+          if (Array.isArray(notifs)) {
+            setNotifications(
+              notifs.map((n: any) => ({
+                id: n.id,
+                title: n.title || 'Notification',
+                message: n.message || '',
+                time: n.createdAt ? String(n.createdAt).slice(0, 10) : '',
+                read: Boolean(n.read),
+                type: n.type || 'info',
+              }) as unknown as TenantNotification)
+            );
+          }
+        }
 
         if (payRes.ok) {
           const pays = await payRes.json();
@@ -678,7 +695,7 @@ export function TenantPortalContent({
 
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
-  const [notifications, setNotifications] = useState<TenantNotification[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<TenantNotification[]>([]);
 
   // pmStore synchronization with strict tenant data isolation
   const [storeTenants] = useTenants();

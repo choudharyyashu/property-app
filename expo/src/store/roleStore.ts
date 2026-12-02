@@ -47,7 +47,33 @@ export type CollectionPortalMenu =
   | 'reports'
   | 'profile';
 
-let currentRole: AppUserRole = 'owner';
+function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
+  const r = (raw || '').toUpperCase();
+  if (r.includes('SUPER')) return 'super_admin';
+  if (r === 'ADMIN') return 'admin';
+  if (r.includes('OWNER')) return 'owner';
+  if (r.includes('TENANT')) return 'tenant';
+  if (r.includes('STAFF') || r.includes('MAINT')) return 'staff';
+  if (r.includes('MANAGER') || r === 'PROPERTY_MANAGER') return 'property_manager';
+  return 'property_manager';
+}
+
+function getInitialRoleSync(): AppUserRole {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const rawUser = window.localStorage.getItem('@whatslandlord_user');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed?.role) return mapUserRoleToAppRole(parsed.role);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'property_manager';
+}
+
+let currentRole: AppUserRole = getInitialRoleSync();
 let currentOwnerMenu: OwnerPortalMenu = 'dashboard';
 let currentStaffMenu: StaffPortalMenu = 'dashboard';
 let currentTenantMenu: TenantPortalMenu = 'dashboard';

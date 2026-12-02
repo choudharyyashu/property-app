@@ -93,6 +93,23 @@ export default function DocumentsScreen() {
   });
 
   const handleSelectMockFile = () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
+      input.onchange = (e: any) => {
+        const file = e?.target?.files?.[0];
+        if (!file) return;
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        const sizeLabel = file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${sizeMb} MB`;
+        setSelectedFileName(`${file.name} (${sizeLabel})`);
+        if (!newDocTitle.trim()) {
+          setNewDocTitle(file.name.replace(/\.[^/.]+$/, ''));
+        }
+      };
+      input.click();
+      return;
+    }
     setSelectedFileName('Signed_Rental_Agreement_2026.pdf (1.8 MB)');
     Alert.alert('File Attached', 'Selected "Signed_Rental_Agreement_2026.pdf" for document vault.');
   };
