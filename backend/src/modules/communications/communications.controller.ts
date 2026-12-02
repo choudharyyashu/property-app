@@ -27,9 +27,13 @@ export class CommunicationsController {
   @Get()
   getHubData(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.communicationsService.getHubData(this.resolveCompanyId(user, companyId));
+    return this.communicationsService.getHubData(
+      this.resolveCompanyId(user, companyId),
+      user?.role,
+      user?.id,
+    );
   }
 
   @Post('conversations')
@@ -49,12 +53,13 @@ export class CommunicationsController {
     @Param('id') id: string,
     @Body() body: SendMessageDto,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.communicationsService.sendMessage(
       this.resolveCompanyId(user, companyId),
       id,
       body,
+      user?.id,
     );
   }
 

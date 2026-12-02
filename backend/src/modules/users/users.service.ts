@@ -52,7 +52,14 @@ export class UsersService {
 
   async updateProfile(
     id: string,
-    data: { fullName?: string; phone?: string; email?: string },
+    data: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      entityName?: string;
+      taxId?: string;
+      payoutBankAccount?: string;
+    },
   ): Promise<Omit<User, 'passwordHash'>> {
     let normalizedEmail: string | undefined;
     if (data.email !== undefined) {
@@ -75,6 +82,9 @@ export class UsersService {
         ...(data.fullName !== undefined ? { fullName: data.fullName.trim() } : {}),
         ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
         ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        ...(data.entityName !== undefined ? { entityName: data.entityName.trim() } : {}),
+        ...(data.taxId !== undefined ? { taxId: data.taxId.trim() } : {}),
+        ...(data.payoutBankAccount !== undefined ? { payoutBankAccount: data.payoutBankAccount.trim() } : {}),
       },
       include: {
         company: true,
@@ -181,6 +191,51 @@ export class UsersService {
       phone: created.phone || '',
       role: this.formatRoleLabel(created.role),
       status: created.isVerified ? 'Active' : 'Suspended',
+    };
+  }
+
+  async updateForCompany(
+    companyId: string | null | undefined,
+    id: string,
+    dto: { fullName?: string; email?: string; phone?: string; role?: string },
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    let normalizedEmail: string | undefined;
+    if (dto.email !== undefined) {
+      normalizedEmail = dto.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        throw new BadRequestException('Please enter a valid email address');
+      }
+      const conflict = await this.findByEmail(normalizedEmail);
+      if (conflict && conflict.id !== id) {
+        throw new ConflictException('A user with this email already exists');
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
+        ...(dto.role !== undefined ? { role: this.mapRoleInput(dto.role) } : {}),
+      },
+    });
+
+    return {
+      id: updated.id,
+      name: updated.fullName,
+      email: updated.email,
+      phone: updated.phone || '',
+      role: this.formatRoleLabel(updated.role),
+      status: updated.isVerified ? 'Active' : 'Suspended',
     };
   }
 

@@ -33,12 +33,12 @@ export default function ProfileScreen() {
   const [pmOffice, setPmOffice] = useState('Suite 400, Miami Financial Tower');
 
   // Owner Profile State
-  const [ownerName, setOwnerName] = useState('Robert Miller');
-  const [ownerEmail, setOwnerEmail] = useState('robert.miller@millercapital.com');
-  const [ownerPhone, setOwnerPhone] = useState('+1 (555) 782-9901');
-  const [ownerCompany, setOwnerCompany] = useState('Miller Capital Holdings LLC');
-  const [ownerBank, setOwnerBank] = useState('Chase Business Checking (•••• 8921)');
-  const [ownerTaxId, setOwnerTaxId] = useState('XX-XXX4912');
+  const [ownerName, setOwnerName] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPhone, setOwnerPhone] = useState('');
+  const [ownerCompany, setOwnerCompany] = useState('');
+  const [ownerBank, setOwnerBank] = useState('');
+  const [ownerTaxId, setOwnerTaxId] = useState('');
 
   // Tenant Profile State
   const [tenantName, setTenantName] = useState('Sarah Jenkins');
@@ -53,7 +53,15 @@ export default function ProfileScreen() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
 
   useEffect(() => {
-    const applyUserToState = (u: { fullName?: string; email?: string; phone?: string; company?: { name?: string } }) => {
+    const applyUserToState = (u: {
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      entityName?: string;
+      taxId?: string;
+      payoutBankAccount?: string;
+      company?: { name?: string };
+    }) => {
       if (u.fullName) {
         setPmName(u.fullName);
         setOwnerName(u.fullName);
@@ -69,9 +77,20 @@ export default function ProfileScreen() {
         setOwnerPhone(u.phone);
         setTenantPhone(u.phone);
       }
-      if (u.company?.name) {
+      if (u.entityName) {
+        setOwnerCompany(u.entityName);
+      } else if (u.company?.name) {
         setPmCompany(u.company.name);
         setOwnerCompany(u.company.name);
+      }
+      if (u.company?.name) {
+        setPmCompany(u.company.name);
+      }
+      if (u.taxId !== undefined && u.taxId !== null) {
+        setOwnerTaxId(u.taxId);
+      }
+      if (u.payoutBankAccount !== undefined && u.payoutBankAccount !== null) {
+        setOwnerBank(u.payoutBankAccount);
       }
     };
 
@@ -116,11 +135,20 @@ export default function ProfileScreen() {
     try {
       const cachedRaw = await AsyncStorage.getItem('@whatslandlord_user');
       const cachedObj = cachedRaw ? JSON.parse(cachedRaw) : {};
+      const extraPayload =
+        role === 'owner'
+          ? {
+              entityName: ownerCompany.trim(),
+              taxId: ownerTaxId.trim(),
+              payoutBankAccount: ownerBank.trim(),
+            }
+          : {};
       const nextUser = {
         ...cachedObj,
         fullName: activeName.trim(),
         phone: activePhone.trim(),
         email: trimmedEmail,
+        ...extraPayload,
       };
       await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(nextUser));
 
@@ -130,6 +158,7 @@ export default function ProfileScreen() {
           fullName: activeName.trim(),
           phone: activePhone.trim(),
           email: trimmedEmail,
+          ...extraPayload,
         }),
       });
       if (!res.ok) {

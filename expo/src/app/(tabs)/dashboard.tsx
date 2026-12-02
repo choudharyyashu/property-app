@@ -352,11 +352,30 @@ function PropertyManagerDashboardView({
     totalCompanies: number;
     activeUsers: number;
     totalProperties: number;
+    totalUnits?: number;
+    occupiedUnits?: number;
     totalManagers: number;
     totalOwners: number;
     totalTenants: number;
+    openMaintenance?: number;
+    pendingInvoicesCount?: number;
     mrr: number;
     arr: number;
+    totalCollected?: number;
+    roleCounts?: {
+      superAdmins: number;
+      managers: number;
+      owners: number;
+      tenants: number;
+      staff: number;
+    };
+    recentProperties?: Array<{
+      id: string;
+      name: string;
+      city: string;
+      status: string;
+      unitCount: number;
+    }>;
     planDistribution?: { proPct: number; enterprisePct: number; starterPct: number };
   } | null>(null);
 
@@ -364,6 +383,7 @@ function PropertyManagerDashboardView({
     let active = true;
     (async () => {
       try {
+<<<<<<< HEAD
         const res = await apiFetch('/api/v1/properties');
         if (!res.ok || !active) return;
         const data = await res.json();
@@ -403,10 +423,42 @@ function PropertyManagerDashboardView({
         });
         setLiveProperties(mappedProps);
         setLiveUnits(mappedUnits);
+=======
+        const [propResult, saResult] = await Promise.allSettled([
+          apiFetch('/api/v1/properties'),
+          apiFetch('/api/v1/billing/superadmin-summary'),
+        ]);
+>>>>>>> d668496724953743bfb21a7e252166b96bd67950
 
-        const saRes = await apiFetch('/api/v1/billing/superadmin-summary');
-        if (saRes.ok && active) {
-          const saData = await saRes.json();
+        if (propResult.status === 'fulfilled' && propResult.value.ok && active) {
+          const data = await propResult.value.json();
+          if (Array.isArray(data) && active) {
+            const mappedProps = data.map((p: any) => ({
+              id: p.id,
+              name: p.name,
+              address: p.address || '',
+              revenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
+              monthlyRevenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
+            }));
+            const mappedUnits: any[] = [];
+            data.forEach((p: any) => {
+              (p.units || []).forEach((u: any) => {
+                mappedUnits.push({
+                  id: u.id,
+                  unitNumber: u.unitNumber,
+                  property: p.name,
+                  status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
+                  rent: Number(u.monthlyRent || 0),
+                });
+              });
+            });
+            setLiveProperties(mappedProps);
+            setLiveUnits(mappedUnits);
+          }
+        }
+
+        if (saResult.status === 'fulfilled' && saResult.value.ok && active) {
+          const saData = await saResult.value.json();
           if (saData && typeof saData.activeUsers === 'number') {
             setSuperAdminStats(saData);
           }
@@ -805,6 +857,143 @@ function PropertyManagerDashboardView({
               {/* STORAGE USED card removed per request */}
             </View>
 
+            {/* 2. Platform Operations & Revenue Summary */}
+            <View style={styles.premiumCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>Platform Operations & Revenue</Text>
+                <View style={styles.greenPill}>
+                  <Text style={styles.greenPillText}>Live DB</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>ACTIVE COMPANIES</Text>
+                  <Text style={{ fontSize: 20, color: '#0F172A', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {superAdminStats?.activeCompanies ?? 0} / {superAdminStats?.totalCompanies ?? 0}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>UNIT OCCUPANCY</Text>
+                  <Text style={{ fontSize: 20, color: '#2563EB', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {superAdminStats?.occupiedUnits ?? 0} / {superAdminStats?.totalUnits ?? 0}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>MONTHLY RENT (MRR)</Text>
+                  <Text style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {formatCurrency(superAdminStats?.mrr ?? 0)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>TOTAL COLLECTED</Text>
+                  <Text style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {formatCurrency(superAdminStats?.totalCollected ?? 0)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>OPEN MAINTENANCE</Text>
+                  <Text style={{ fontSize: 20, color: '#D97706', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {superAdminStats?.openMaintenance ?? 0}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>PENDING INVOICES</Text>
+                  <Text style={{ fontSize: 20, color: '#DC2626', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                    {superAdminStats?.pendingInvoicesCount ?? 0}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* 3. System Accounts Breakdown */}
+            <View style={styles.premiumCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>System Accounts Breakdown ({superAdminStats?.activeUsers ?? 0} Active)</Text>
+                <TouchableOpacity onPress={() => router.push('/settings' as any)}>
+                  <Text style={{ fontSize: 12.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>Manage Users →</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {[
+                  { label: 'Super Admins', count: superAdminStats?.roleCounts?.superAdmins ?? 0, color: '#7C3AED', bg: '#F5F3FF' },
+                  { label: 'Property Managers', count: superAdminStats?.roleCounts?.managers ?? 0, color: '#2563EB', bg: '#EFF6FF' },
+                  { label: 'Owners', count: superAdminStats?.roleCounts?.owners ?? 0, color: '#059669', bg: '#ECFDF5' },
+                  { label: 'Tenants', count: superAdminStats?.roleCounts?.tenants ?? 0, color: '#0284C7', bg: '#F0F9FF' },
+                  { label: 'Maintenance Staff', count: superAdminStats?.roleCounts?.staff ?? 0, color: '#D97706', bg: '#FFFBEB' },
+                ].map((item) => (
+                  <View key={item.label} style={{ flex: 1, minWidth: 130, backgroundColor: item.bg, borderRadius: 12, padding: 12 }}>
+                    <Text style={{ fontSize: 11, color: '#475569', fontFamily: 'Nohemi-Medium' }}>{item.label}</Text>
+                    <Text style={{ fontSize: 20, color: item.color, fontFamily: 'Nohemi-Bold', marginTop: 4 }}>{item.count}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* 4. Registered Properties & Quick Admin Actions */}
+            <View style={styles.premiumCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>Recent Properties & Quick Actions</Text>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/properties' as any)}>
+                  <Text style={{ fontSize: 12.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>View All →</Text>
+                </TouchableOpacity>
+              </View>
+              {(superAdminStats?.recentProperties?.length ?? 0) === 0 ? (
+                <Text style={{ fontSize: 12.5, color: '#64748B', paddingVertical: 8 }}>
+                  No properties registered yet. Add a property from the Properties tab.
+                </Text>
+              ) : (
+                <View style={{ gap: 8, marginBottom: 12 }}>
+                  {superAdminStats?.recentProperties?.map((prop) => (
+                    <View
+                      key={prop.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingVertical: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#F1F5F9',
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13.5, color: '#0F172A', fontFamily: 'Nohemi-SemiBold' }}>{prop.name}</Text>
+                        <Text style={{ fontSize: 11.5, color: '#64748B' }}>{prop.city} • {prop.unitCount} Units</Text>
+                      </View>
+                      <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+                        <Text style={{ fontSize: 11, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>{prop.status}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+                {[
+                  { label: 'Users & Roles', icon: 'people-outline', route: '/settings' },
+                  { label: 'Properties', icon: 'business-outline', route: '/(tabs)/properties' },
+                  { label: 'Reports', icon: 'bar-chart-outline', route: '/reports' },
+                  { label: 'Maintenance', icon: 'construct-outline', route: '/maintenance' },
+                ].map((act) => (
+                  <TouchableOpacity
+                    key={act.label}
+                    onPress={() => router.push(act.route as any)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      backgroundColor: '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: '#BFDBFE',
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Ionicons name={act.icon as any} size={15} color="#2563EB" />
+                    <Text style={{ fontSize: 12.5, color: '#1E40AF', fontFamily: 'Nohemi-SemiBold' }}>{act.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
                       </>
         ) : activeDashboard === 'property_manager' ? (
           /* ================================================================
@@ -1733,14 +1922,17 @@ const styles = StyleSheet.create({
   },
   cardHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   cardTitle: {
     color: '#142544',
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   cardSub: {
     color: '#64748B',

@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
+import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
 
 export interface NotificationAlertItem {
   id: string;
@@ -453,6 +454,7 @@ export function NotificationsModuleContent() {
 }
 
 export default function NotificationsScreen() {
+  const { displayName, roleLabel } = useActiveUserBadge();
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="dark" />
@@ -479,8 +481,8 @@ export default function NotificationsScreen() {
             <Ionicons name="person-outline" size={14} color="#3978E5" />
           </View>
           <View>
-            <Text style={styles.userName}>divine User</Text>
-            <Text style={styles.userRole}>PM</Text>
+            <Text style={styles.userName}>{displayName}</Text>
+            <Text style={styles.userRole}>{roleLabel}</Text>
           </View>
         </TouchableOpacity>
       </View>

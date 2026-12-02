@@ -21,7 +21,8 @@ import { roleStore, TenantPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { FontFamilies } from '@/constants/theme';
 import { i18nStore, t as i18nT, TranslationKey, TenantLangCode } from '@/utils/i18n';
-import { useTenants, useRentInvoices, useRentLedger, useUnits } from '@/store/pmStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTenants, useRentInvoices, useRentLedger, useUnits, pmStore } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { apiFetch } from '@/config/api';
 import {
@@ -598,13 +599,39 @@ export function TenantPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const [, invRes, payRes, , notifRes] = await Promise.all([
+        const cachedUserRaw = await AsyncStorage.getItem('@whatslandlord_user');
+        if (cachedUserRaw) {
+          setLoggedInUser(JSON.parse(cachedUserRaw));
+        }
+      } catch {
+        // Ignore cache read error
+      }
+
+      try {
+        const [, invRes, payRes, , notifRes, meRes, tenantsRes] = await Promise.all([
           apiFetch('/api/v1/leases'),
           apiFetch('/api/v1/invoices'),
           apiFetch('/api/v1/payments'),
           apiFetch('/api/v1/maintenance/requests'),
           apiFetch('/api/v1/notifications'),
+          apiFetch('/api/v1/auth/me'),
+          apiFetch('/api/v1/tenants'),
         ]);
+
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData) {
+            setLoggedInUser(meData);
+            AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(meData)).catch(() => {});
+          }
+        }
+
+        if (tenantsRes.ok) {
+          const tData = await tenantsRes.json();
+          if (Array.isArray(tData)) {
+            pmStore.setTenants(tData);
+          }
+        }
 
         if (notifRes.ok) {
           const notifs = await notifRes.json();
@@ -696,6 +723,13 @@ export function TenantPortalContent({
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [notifications, setNotifications] = useState<TenantNotification[]>([]);
+  const [loggedInUser, setLoggedInUser] = useState<{
+    id?: string;
+    email?: string;
+    fullName?: string;
+    phone?: string;
+    tenantProfile?: { id?: string } | null;
+  } | null>(null);
 
   // pmStore synchronization with strict tenant data isolation
   const [storeTenants] = useTenants();
@@ -704,10 +738,46 @@ export function TenantPortalContent({
   const [storeUnits] = useUnits();
 
   const activeTenant = React.useMemo(() => {
+    const userEmail = (loggedInUser?.email || '').trim().toLowerCase();
+    const profileId = loggedInUser?.tenantProfile?.id;
+
+    if (storeTenants && storeTenants.length > 0 && (userEmail || profileId)) {
+      const matched = storeTenants.find(
+        (t) =>
+          (profileId && t.id === profileId) ||
+          (userEmail && (t.email || '').trim().toLowerCase() === userEmail)
+      );
+      if (matched) return matched;
+    }
+
+    if (loggedInUser?.fullName || loggedInUser?.email) {
+      const fullName = (loggedInUser.fullName || 'Resident').trim();
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      const firstName = parts[0] || fullName;
+      const lastName = parts.slice(1).join(' ');
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : fullName.slice(0, 2).toUpperCase();
+
+      return {
+        id: profileId || loggedInUser.id || 'tenant-self',
+        firstName,
+        lastName,
+        fullName,
+        initials,
+        email: loggedInUser.email || '',
+        phone: loggedInUser.phone || '',
+        property: 'Unassigned',
+        unitNumber: 'N/A',
+        status: 'Active',
+      } as any;
+    }
+
     if (!storeTenants || storeTenants.length === 0) return null;
     const active = storeTenants.find((t) => t.status === 'Active' && t.property && t.unitNumber);
     return active || storeTenants[0];
-  }, [storeTenants]);
+  }, [storeTenants, loggedInUser]);
 
   const activeUnit = React.useMemo(() => {
     if (!activeTenant) return null;
@@ -1745,17 +1815,6 @@ export function TenantPortalContent({
                       <Text style={styles.heroNotifBadgeText}>{unreadNotifsCount}</Text>
                     </View>
                   )}
-                </TouchableOpacity>
-
-                {/* Language Selector Pill */}
-                <TouchableOpacity
-                  style={styles.heroLanguagePill}
-                  onPress={() => setShowLanguageModal(true)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={{ fontSize: 11 }}>{language === 'ES' ? '🇪🇸' : '🇺🇸'}</Text>
-                  <Text style={styles.heroLanguagePillText}>{language}</Text>
-                  <Ionicons name="chevron-down" size={11} color="#64748B" />
                 </TouchableOpacity>
 
                 {/* User Profile Avatar Circle */}

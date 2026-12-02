@@ -596,29 +596,32 @@ export function StaffPortalContent({
 
   // Notification Modal State
   const [showNotifModal, setShowNotifModal] = useState(false);
-  const [notifications, setNotifications] = useState([
-    {
-      id: 'sn-1',
-      title: '🚨 Emergency Ticket Assigned',
-      desc: 'WO-0048 (Circuit Breaker Tripping) has been assigned by Property Manager.',
-      time: '15 mins ago',
-      read: false,
-    },
-    {
-      id: 'sn-2',
-      title: '🔑 Unit Access Permission Granted',
-      desc: 'Tenant in Unit 101 approved staff entry without presence for AC repair.',
-      time: '1 hr ago',
-      read: false,
-    },
-    {
-      id: 'sn-3',
-      title: '💵 Repair Labor Reconciled',
-      desc: 'WO-0039 labor invoice of $45 approved for weekly technician payroll.',
-      time: 'Yesterday',
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<
+    { id: string; title: string; desc: string; time: string; read: boolean }[]
+  >([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/notifications');
+        if (res.ok) {
+          const data = await res.json();
+          const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+          setNotifications(
+            items.map((n: any) => ({
+              id: String(n.id),
+              title: String(n.title || 'Notification'),
+              desc: String(n.message || n.body || ''),
+              time: n.createdAt ? new Date(n.createdAt).toLocaleDateString() : 'Recent',
+              read: Boolean(n.read),
+            }))
+          );
+        }
+      } catch {
+        // Keep empty list when offline
+      }
+    })();
+  }, []);
 
   // Language State
   const [language, setLanguage] = useState<StaffLangCode>('EN');
@@ -2506,18 +2509,6 @@ export function StaffPortalContent({
               )}
             </TouchableOpacity>
 
-            {/* Language Switcher Pill */}
-            <TouchableOpacity
-              style={styles.headerLangPill}
-              onPress={() => setShowLanguageModal(true)}
-              activeOpacity={0.7}
-              accessibilityLabel="Toggle Language"
-            >
-              <Text style={styles.headerLangPillText}>
-                {language === 'ES' ? '🇪🇸 ES' : '🇺🇸 EN'}
-              </Text>
-            </TouchableOpacity>
-
             {/* Profile Avatar Circle */}
             <TouchableOpacity
               style={styles.headerAvatarCircle}
@@ -2697,7 +2688,18 @@ export function StaffPortalContent({
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
-              {notifications.map((n) => (
+              {notifications.length === 0 ? (
+                <View style={{ alignItems: 'center', paddingVertical: 28, gap: 6 }}>
+                  <Ionicons name="notifications-off-outline" size={28} color="#94A3B8" />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                    No notifications yet
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#64748B', textAlign: 'center' }}>
+                    You are all caught up on field alerts and work updates.
+                  </Text>
+                </View>
+              ) : (
+                notifications.map((n) => (
                 <View
                   key={n.id}
                   style={[
@@ -2709,7 +2711,8 @@ export function StaffPortalContent({
                   <Text style={styles.notifItemDesc}>{n.desc}</Text>
                   <Text style={styles.notifItemTime}>{n.time}</Text>
                 </View>
-              ))}
+                ))
+              )}
             </ScrollView>
 
             <View style={styles.modalFooterRow}>
@@ -2717,6 +2720,7 @@ export function StaffPortalContent({
                 style={styles.modalCancelBtn}
                 onPress={() => {
                   setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+                  apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' }).catch(() => {});
                 }}
               >
                 <Text style={styles.modalCancelBtnText}>{t('markAllRead')}</Text>

@@ -11,53 +11,42 @@ export const Typography = {
   // NOHEMI Regular (400) for body text, descriptions, table cells
   regular: {
     fontFamily: FontFamilies.regular,
-    fontWeight: '400' as const,
   },
   body: {
     fontFamily: FontFamilies.regular,
-    fontWeight: '400' as const,
   },
 
   // NOHEMI Medium (500) for labels and navigation, inputs, filter pills
   medium: {
     fontFamily: FontFamilies.medium,
-    fontWeight: '500' as const,
   },
   label: {
     fontFamily: FontFamilies.medium,
-    fontWeight: '500' as const,
   },
   nav: {
     fontFamily: FontFamilies.medium,
-    fontWeight: '500' as const,
   },
 
   // NOHEMI Semibold (600) for card titles and buttons, stat values
   semiBold: {
     fontFamily: FontFamilies.semiBold,
-    fontWeight: '600' as const,
   },
   cardTitle: {
     fontFamily: FontFamilies.semiBold,
-    fontWeight: '600' as const,
   },
   button: {
     fontFamily: FontFamilies.semiBold,
-    fontWeight: '600' as const,
   },
 
   // NOHEMI Bold (700) for page headings and dashboard titles
   bold: {
     fontFamily: FontFamilies.bold,
-    fontWeight: '700' as const,
   },
   heading: {
     fontFamily: FontFamilies.bold,
-    fontWeight: '700' as const,
   },
   dashboardTitle: {
     fontFamily: FontFamilies.bold,
-    fontWeight: '700' as const,
   },
 } as const;
 
@@ -114,12 +103,11 @@ export function resolveNohemiStyle<T extends Record<string, any>>(style: T): T {
     fontFamily,
   };
 
-  // On Android, combining a custom font file with fontWeight causes faux bolding and collapsed letter spacing
-  if (Platform.OS === 'android') {
-    delete enhanced.fontWeight;
-    if (typeof enhanced.letterSpacing === 'number' && enhanced.letterSpacing < 0) {
-      enhanced.letterSpacing = 0.2;
-    }
+  // Since each Nohemi weight is loaded as its own font file (Regular/Medium/SemiBold/Bold),
+  // keeping fontWeight causes synthetic/faux bolding on Web, iOS, and Android.
+  delete enhanced.fontWeight;
+  if (typeof enhanced.letterSpacing === 'number' && enhanced.letterSpacing < 0) {
+    enhanced.letterSpacing = Platform.OS === 'android' ? 0.2 : 0;
   }
 
   return enhanced;

@@ -71,13 +71,13 @@ export function GlobalNavigationDrawer() {
   };
 
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
-    owner: ['Overview', 'Properties', 'Owners', 'Documents', 'Reports'],
+    owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
-    staff: ['Overview', 'Maintenance', 'Properties'],
+    staff: ['Overview', 'Maintenance', 'Properties', 'Communications'],
   };
 
   const canViewDrawerItem = (id: string) => {
-    if (id === 'Settings') {
+    if (id === 'Settings' || id === 'Communications') {
       return true;
     }
     if (id === 'Owners') {

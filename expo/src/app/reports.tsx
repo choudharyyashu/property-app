@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { pmStore } from '@/store/pmStore';
 import { apiFetch } from '@/config/api';
+import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile, exportExcelFile, exportTablePdfFile } from '@/utils/exportFile';
 
@@ -1379,6 +1380,7 @@ export function ReportsModuleContent() {
 }
 
 export default function ReportsScreen() {
+  const { displayName, roleLabel } = useActiveUserBadge();
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="dark" />
@@ -1406,8 +1408,8 @@ export default function ReportsScreen() {
             <Ionicons name="person-outline" size={14} color="#1765F5" />
           </View>
           <View>
-            <Text style={styles.userName}>divine User</Text>
-            <Text style={styles.userRole}>PM</Text>
+            <Text style={styles.userName}>{displayName}</Text>
+            <Text style={styles.userRole}>{roleLabel}</Text>
           </View>
         </TouchableOpacity>
       </View>

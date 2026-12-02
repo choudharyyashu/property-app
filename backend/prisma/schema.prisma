@@ -142,8 +142,11 @@ model User {
   email           String    @unique @db.VarChar(255)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   fullName        String    @map("full_name") @db.VarChar(150)
-  phone           String?   @db.VarChar(50)
-  avatar          String?   @db.Text
+  phone             String?   @db.VarChar(50)
+  entityName        String?   @map("entity_name") @db.VarChar(150)
+  taxId             String?   @map("tax_id") @db.VarChar(50)
+  payoutBankAccount String?   @map("payout_bank_account") @db.VarChar(150)
+  avatar            String?   @db.Text
   role            UserRole  @default(PROPERTY_MANAGER)
   isVerified      Boolean   @default(true) @map("is_verified")
   twoFactorActive Boolean   @default(false) @map("two_factor_active")
@@ -559,6 +562,8 @@ model TenantScreening {
 model ChatConversation {
   id             String        @id @default(uuid()) @db.VarChar(36)
   companyId      String        @map("company_id") @db.VarChar(36)
+  participantAId String?       @map("participant_a_id") @db.VarChar(36)
+  participantBId String?       @map("participant_b_id") @db.VarChar(36)
   name           String        @db.VarChar(150)
   role           String        @db.VarChar(80)
   propertyUnit   String        @map("property_unit") @db.VarChar(200)
@@ -574,12 +579,14 @@ model ChatConversation {
   messages ChatMessage[]
 
   @@index([companyId, updatedAt])
+  @@index([companyId, participantAId, participantBId])
   @@map("chat_conversations")
 }
 
 model ChatMessage {
   id             String           @id @default(uuid()) @db.VarChar(36)
   conversationId String           @map("conversation_id") @db.VarChar(36)
+  senderUserId   String?          @map("sender_user_id") @db.VarChar(36)
   sender         String           @db.VarChar(20)
   text           String           @db.Text
   timestampLabel String           @map("timestamp_label") @db.VarChar(60)
