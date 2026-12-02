@@ -62,7 +62,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Office Manager',
     mainKaam: 'Properties, tenants, leases, accounting, repairs',
     primaryUrl: '/dashboard',
-    email: 'manager@skylineapartments.com',
+    email: 'propertymanager@gmail.com',
     icon: 'business',
     badgeColor: '#1765F5',
     badgeBg: '#EFF6FF',
@@ -84,7 +84,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Resident / Tenant',
     mainKaam: 'Pay rent online, view lease agreements, submit maintenance tickets',
     primaryUrl: '/tenant',
-    email: 'tenant@skylineapartments.com',
+    email: 'tenant@gmail.com',
     icon: 'key',
     badgeColor: '#0891B2',
     badgeBg: '#ECFEFF',
@@ -95,7 +95,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Maintenance Technician',
     mainKaam: 'View assigned work orders, update repair progress, log parts',
     primaryUrl: '/staff',
-    email: 'staff@skylineapartments.com',
+    email: 'staff@gmail.com',
     icon: 'construct',
     badgeColor: '#D97706',
     badgeBg: '#FFFBEB',
@@ -108,7 +108,7 @@ export default function LoginScreen() {
 
   // Initial State: Property Manager selected by default
   const [selectedRole, setSelectedRole] = useState<DemoLoginRole>('property_manager');
-  const [email, setEmail] = useState('manager@skylineapartments.com');
+  const [email, setEmail] = useState('propertymanager@gmail.com');
   const [password, setPassword] = useState('123456');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
@@ -278,7 +278,7 @@ export default function LoginScreen() {
               {/* 6 Portal Selection Header */}
               <View style={styles.rolesHeaderRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-                  <Text style={styles.rolesLabel}>SELECT DEMO PORTAL (6)</Text>
+                  <Text style={styles.rolesLabel}>SELECT DEMO PORTAL ({DEMO_ROLES.length})</Text>
                   <Ionicons name="arrow-forward" size={12} color="#1765F5" />
                 </View>
                 <View style={styles.roleSubBadgeWrap}>

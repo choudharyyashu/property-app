@@ -23,6 +23,7 @@ import {
   Alert,
   Modal,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -164,6 +165,8 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         }
       } catch {
         // Keep local defaults if offline
+      } finally {
+        setLoadingUsers(false);
       }
     })();
   }, []);
@@ -220,6 +223,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 
   // ── 4. Users & Roles ──────────────────────────────────────────────────────
   const [users, setUsers] = useState<StaffUser[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(true);
   const [uSearch, setUSearch] = useState('');
   const [uRoleFilter, setURoleFilter] = useState('All Roles');
   const [showAddUser, setShowAddUser] = useState(false);
@@ -590,15 +594,22 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           <View style={s.card}>
             <View style={s.row}>
               <Ionicons name="sparkles-outline" size={14} color="#60A5FA" />
-              <Text style={s.h}>Active System Accounts ({filteredUsers.length})</Text>
+              <Text style={s.h}>Active System Accounts ({loadingUsers ? '...' : filteredUsers.length})</Text>
             </View>
             <View style={[s.tr, { backgroundColor: '#F1F5F9' }]}>
               {['USER', 'ROLE', 'STATUS', 'ACTIONS'].map((c) => (
                 <Text key={c} style={[s.th, { flex: 1 }]}>{c}</Text>
               ))}
             </View>
-            {filteredUsers.length === 0 && <Text style={[s.mut, { textAlign: 'center', paddingVertical: 14 }]}>No users found.</Text>}
-            {filteredUsers.map((u) => (
+            {loadingUsers ? (
+              <View style={{ paddingVertical: 18, alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator size="small" color="#2563EB" />
+                <Text style={s.mut}>Loading system accounts...</Text>
+              </View>
+            ) : filteredUsers.length === 0 ? (
+              <Text style={[s.mut, { textAlign: 'center', paddingVertical: 14 }]}>No users found.</Text>
+            ) : null}
+            {!loadingUsers && filteredUsers.map((u) => (
               <TouchableOpacity key={u.id} style={s.tr} onPress={() => setViewingUser(u)}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.bold}>{u.name}</Text>

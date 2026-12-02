@@ -202,6 +202,19 @@ export class UsersService {
       },
     });
 
+    if (targetRole === UserRole.TENANT) {
+      await this.prisma.tenant.create({
+        data: {
+          companyId,
+          userId: created.id,
+          name: created.fullName,
+          email: created.email,
+          phone: created.phone || '',
+          status: 'Active',
+        },
+      });
+    }
+
     return {
       id: created.id,
       name: created.fullName,
@@ -262,6 +275,25 @@ export class UsersService {
         ...(nextRole !== undefined ? { role: nextRole } : {}),
       },
     });
+
+    if (updated.role === UserRole.TENANT) {
+      const existingTenant = await this.prisma.tenant.findUnique({
+        where: { userId: updated.id },
+        select: { id: true },
+      });
+      if (!existingTenant) {
+        await this.prisma.tenant.create({
+          data: {
+            companyId,
+            userId: updated.id,
+            name: updated.fullName,
+            email: updated.email,
+            phone: updated.phone || '',
+            status: 'Active',
+          },
+        });
+      }
+    }
 
     return {
       id: updated.id,
