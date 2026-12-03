@@ -37,7 +37,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.usersService.findById(payload.sub);
+    const user =
+      typeof this.usersService.findAuthUserById === 'function'
+        ? await this.usersService.findAuthUserById(payload.sub)
+        : await this.usersService.findById(payload.sub);
     if (!user) {
       throw new UnauthorizedException('User account no longer exists');
     }
@@ -54,7 +57,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       fullName: user.fullName,
       role: user.role,
       companyId: user.companyId,
-      company: (user as any).company,
     };
   }
 }

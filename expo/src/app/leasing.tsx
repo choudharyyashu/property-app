@@ -35,7 +35,7 @@ export default function LeasingScreen() {
             </TouchableOpacity>
             <View>
               <Text style={styles.headerTitle}>Leasing Suite</Text>
-              <Text style={styles.headerSubtitle}>Applications, Leads & Screenings</Text>
+              <Text style={styles.headerSubtitle}>Leads Pipeline & Lease Agreements</Text>
             </View>
           </View>
 

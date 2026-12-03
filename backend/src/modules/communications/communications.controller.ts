@@ -20,8 +20,9 @@ export class CommunicationsController {
     user?: { role?: string; companyId?: string | null },
     requestedCompanyId?: string,
   ): string | undefined {
-    if (user?.role?.toUpperCase() === 'SUPER_ADMIN') {
-      return requestedCompanyId || user?.companyId || undefined;
+    const normalizedRole = user?.role?.toUpperCase().replace(/\s+/g, '_');
+    if (normalizedRole === 'SUPER_ADMIN') {
+      return requestedCompanyId || undefined;
     }
     return user?.companyId || undefined;
   }
@@ -50,6 +51,7 @@ export class CommunicationsController {
       this.resolveCompanyId(user, companyId),
       body,
       user?.id,
+      user?.role,
     );
   }
 
@@ -66,6 +68,7 @@ export class CommunicationsController {
       id,
       body,
       user?.id,
+      user?.role,
     );
   }
 
@@ -76,11 +79,17 @@ export class CommunicationsController {
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.communicationsService.markConversationRead(
-      this.resolveCompanyId(user, companyId),
-      id,
-      user?.id,
-    );
+    const resolvedCompany = this.resolveCompanyId(user, companyId);
+    const normalizedRole = user?.role?.toUpperCase().replace(/\s+/g, '_');
+    if (normalizedRole === 'SUPER_ADMIN' || normalizedRole === 'OWNER') {
+      return this.communicationsService.markConversationRead(
+        resolvedCompany,
+        id,
+        user?.id,
+        user?.role,
+      );
+    }
+    return this.communicationsService.markConversationRead(resolvedCompany, id, user?.id);
   }
 
   @Roles('PROPERTY_MANAGER')

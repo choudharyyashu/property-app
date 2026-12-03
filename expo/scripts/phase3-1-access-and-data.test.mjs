@@ -61,12 +61,13 @@ const ALL_DRAWER_MENUS = [
   'Settings',
 ];
 
-test('Drawer permissions: SUPER_ADMIN sees only Overview, Owners, Settings (no Communications bypass)', () => {
+test('Drawer permissions: SUPER_ADMIN sees only Overview, Owners, Communications, Settings', () => {
   const visible = ALL_DRAWER_MENUS.filter((id) =>
     canViewDrawerMenu('super_admin', id, defaultMatrixPerm),
   );
-  assert.deepEqual(visible, ['Overview', 'Owners', 'Settings']);
-  assert.equal(canViewDrawerMenu('super_admin', 'Communications', defaultMatrixPerm), false);
+  assert.deepEqual(visible, ['Overview', 'Owners', 'Communications', 'Settings']);
+  assert.equal(canViewDrawerMenu('super_admin', 'Communications', defaultMatrixPerm), true);
+  assert.equal(canViewDrawerMenu('super_admin', 'Properties', defaultMatrixPerm), false);
 });
 
 test('Drawer permissions: OWNER sees only authorized owner menus (no Settings bypass)', () => {
@@ -179,12 +180,12 @@ test('Session-based route guards enforce five-role isolation for direct URLs', (
   assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/settings']), 'forbidden');
   assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/settings']), 'forbidden');
 
-  // /communications -> PM, OWNER, TENANT, STAFF (not SUPER_ADMIN)
+  // /communications -> SUPER_ADMIN (Owner-only), PM, OWNER, TENANT, STAFF
   assert.equal(evaluateRouteAccess(pmSession, ROUTE_ALLOWED_ROLES['/communications']), 'authorized');
   assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES['/communications']), 'authorized');
   assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/communications']), 'authorized');
   assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/communications']), 'authorized');
-  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/communications']), 'forbidden');
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/communications']), 'authorized');
 
   // /property/[id] -> SUPER_ADMIN, PM, OWNER
   assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/property/[id]']), 'authorized');

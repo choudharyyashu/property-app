@@ -22,7 +22,7 @@ export const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
  * Every role must be explicitly enumerated; no menu bypasses this map by label.
  */
 export const ROLE_ALLOWED_DRAWER_MENUS: Record<AppUserRole, readonly string[]> = {
-  super_admin: ['Overview', 'Owners', 'Settings'],
+  super_admin: ['Overview', 'Owners', 'Communications', 'Settings'],
   owner: ['Overview', 'Properties', 'Property Managers', 'Owners', 'Communications', 'Documents', 'Reports'],
   property_manager: [
     'Overview',
@@ -49,7 +49,7 @@ export const ROUTE_ALLOWED_ROLES = {
   '/documents': ['property_manager', 'owner', 'tenant'] as readonly AppUserRole[],
   '/reports': ['property_manager', 'owner'] as readonly AppUserRole[],
   '/settings': ['super_admin', 'property_manager'] as readonly AppUserRole[],
-  '/communications': ['property_manager', 'owner', 'tenant', 'staff'] as readonly AppUserRole[],
+  '/communications': ['super_admin', 'property_manager', 'owner', 'tenant', 'staff'] as readonly AppUserRole[],
   '/property/[id]': ['super_admin', 'property_manager', 'owner'] as readonly AppUserRole[],
   '/managers': ['owner'] as readonly AppUserRole[],
 } as const;

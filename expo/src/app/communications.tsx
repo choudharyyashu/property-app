@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { useAppRole } from '@/store/roleStore';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 interface BroadcastRecord {
@@ -55,9 +56,12 @@ interface ChatConversation {
 function CommunicationsScreenContent() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+  const [role] = useAppRole();
 
   const [activeTab, setActiveTab] = useState<'chat' | 'broadcast' | 'history'>('chat');
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [loadingHub, setLoadingHub] = useState(true);
+  const [hubError, setHubError] = useState<string | null>(null);
   const [selectedConvId, setSelectedConvId] = useState<string>('');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
@@ -79,32 +83,52 @@ function CommunicationsScreenContent() {
     (async () => {
       try {
         const res = await apiFetch('/api/v1/communications');
-        if (!res.ok || !active) return;
+        if (!active) return;
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setHubError(err?.message || `Failed to load chats (${res.status}).`);
+          return;
+        }
         const data = await res.json();
         if (!active) return;
+        setHubError(null);
         if (Array.isArray(data?.conversations)) {
-          setConversations(data.conversations);
+          const visibleConvs =
+            role === 'super_admin'
+              ? data.conversations.filter(
+                  (c: ChatConversation) => c.role.toLowerCase() === 'owner',
+                )
+              : data.conversations;
+          setConversations(visibleConvs);
           setSelectedConvId((prev) =>
-            data.conversations.some((c: ChatConversation) => c.id === prev)
+            visibleConvs.some((c: ChatConversation) => c.id === prev)
               ? prev
-              : data.conversations[0]?.id || ''
+              : visibleConvs[0]?.id || ''
           );
         }
         if (Array.isArray(data?.broadcasts)) {
           setHistory(data.broadcasts);
         }
       } catch {
-        // Keep fallback state if offline
+        if (active) setHubError('Could not reach server to load conversations.');
+      } finally {
+        if (active) setLoadingHub(false);
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [role]);
 
-  const selectedConversation = conversations.find((c) => c.id === selectedConvId) || conversations[0];
+  const roleFilteredConversations =
+    role === 'super_admin'
+      ? conversations.filter((c) => c.role.toLowerCase() === 'owner')
+      : conversations;
 
-  const filteredConversations = conversations.filter(
+  const selectedConversation =
+    roleFilteredConversations.find((c) => c.id === selectedConvId) || roleFilteredConversations[0];
+
+  const filteredConversations = roleFilteredConversations.filter(
     (c) =>
       c.name.toLowerCase().includes(chatSearch.toLowerCase()) ||
       c.role.toLowerCase().includes(chatSearch.toLowerCase()) ||
@@ -236,7 +260,9 @@ function CommunicationsScreenContent() {
           </TouchableOpacity>
           <View>
             <Text style={styles.headerTitle}>Communications Hub</Text>
-            <Text style={styles.headerSubtitle}>Direct Chat</Text>
+            <Text style={styles.headerSubtitle}>
+              {role === 'super_admin' ? 'Direct Owner Chat' : 'Direct Chat'}
+            </Text>
           </View>
         </View>
 
@@ -266,7 +292,11 @@ function CommunicationsScreenContent() {
                   <Ionicons name="search" size={16} color="#94A3B8" />
                   <TextInput
                     style={styles.searchBoxInput}
-                    placeholder="Search residents, owners, staff..."
+                    placeholder={
+                      role === 'super_admin'
+                        ? 'Search owners...'
+                        : 'Search residents, owners, staff...'
+                    }
                     placeholderTextColor="#94A3B8"
                     value={chatSearch}
                     onChangeText={setChatSearch}
@@ -279,6 +309,21 @@ function CommunicationsScreenContent() {
                 </View>
 
                 <ScrollView style={{ flex: 1 }}>
+                  {loadingHub ? (
+                    <Text style={{ padding: 16, fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+                      {role === 'super_admin' ? 'Loading active owners...' : 'Loading conversations...'}
+                    </Text>
+                  ) : hubError ? (
+                    <Text style={{ padding: 16, fontSize: 12.5, color: '#DC2626', textAlign: 'center' }}>
+                      {hubError}
+                    </Text>
+                  ) : filteredConversations.length === 0 ? (
+                    <Text style={{ padding: 16, fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+                      {role === 'super_admin'
+                        ? 'No active owners found.'
+                        : 'No conversations available.'}
+                    </Text>
+                  ) : null}
                   {filteredConversations.map((conv) => {
                     const isSelected = conv.id === selectedConvId;
                     return (
@@ -477,7 +522,9 @@ function CommunicationsScreenContent() {
                     <Ionicons name="chatbubbles-outline" size={48} color="#CBD5E1" />
                     <Text style={styles.emptyChatTitle}>No Conversation Selected</Text>
                     <Text style={styles.emptyChatSub}>
-                      Select a resident, owner, or vendor to start messaging.
+                      {role === 'super_admin'
+                        ? 'Select an active owner to start messaging.'
+                        : 'Select a resident, owner, or vendor to start messaging.'}
                     </Text>
                   </View>
                 )}
@@ -619,7 +666,11 @@ function CommunicationsScreenContent() {
                     <Ionicons name="search" size={16} color="#94A3B8" />
                     <TextInput
                       style={styles.searchBoxInput}
-                      placeholder="Search residents, owners, staff..."
+                      placeholder={
+                      role === 'super_admin'
+                        ? 'Search owners...'
+                        : 'Search residents, owners, staff...'
+                    }
                       placeholderTextColor="#94A3B8"
                       value={chatSearch}
                       onChangeText={setChatSearch}

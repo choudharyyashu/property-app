@@ -31,13 +31,6 @@ interface OwnerAccount {
   tenantsCount?: number;
 }
 
-interface OwnerPortfolioMetric {
-  ownerId: string;
-  propertiesCount?: number;
-  assignedManagersCount?: number;
-  tenantsCount?: number;
-}
-
 function showMessage(title: string, message: string) {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.alert(`${title}\n\n${message}`);
@@ -67,62 +60,66 @@ export default function OwnersScreen() {
   const [editPhone, setEditPhone] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const fetchOwnersList = useCallback(async (): Promise<OwnerAccount[] | null> => {
+    const usersRes = await apiFetch('/api/v1/users?role=OWNER');
+    if (!usersRes.ok) {
+      return null;
+    }
+    const rows = await usersRes.json();
+    if (!Array.isArray(rows)) {
+      return null;
+    }
+    return rows.map((u: any) => ({
+      id: String(u.id),
+      name: String(u.name || u.fullName || u.email || 'Owner'),
+      email: String(u.email || ''),
+      phone: String(u.phone || ''),
+      role: String(u.role || 'Owner'),
+      status:
+        u.status === 'Suspended' || u.status === 'Revoked'
+          ? u.status
+          : 'Active',
+      propertiesCount: Number(u.propertiesCount ?? 0),
+      assignedManagersCount: Number(u.assignedManagersCount ?? 0),
+      tenantsCount: Number(u.tenantsCount ?? 0),
+    }));
+  }, []);
+
   const loadOwners = useCallback(async () => {
     setLoading(true);
     try {
-      const [usersRes, summaryRes] = await Promise.all([
-        apiFetch('/api/v1/users?role=OWNER'),
-        apiFetch('/api/v1/billing/superadmin-summary'),
-      ]);
-
-      const portfolioByOwnerId = new Map<string, OwnerPortfolioMetric>();
-      if (summaryRes.ok) {
-        const summary = await summaryRes.json().catch(() => null);
-        if (Array.isArray(summary?.ownerPortfolios)) {
-          summary.ownerPortfolios.forEach((item: OwnerPortfolioMetric) => {
-            if (item?.ownerId) {
-              portfolioByOwnerId.set(String(item.ownerId), item);
-            }
-          });
-        }
-      }
-
-      if (usersRes.ok) {
-        const rows = await usersRes.json();
-        if (Array.isArray(rows)) {
-          setOwners(
-            rows.map((u: any) => {
-              const metrics = portfolioByOwnerId.get(String(u.id));
-              return {
-                id: String(u.id),
-                name: String(u.name || u.fullName || u.email || 'Owner'),
-                email: String(u.email || ''),
-                phone: String(u.phone || ''),
-                role: String(u.role || 'Owner'),
-                status:
-                  u.status === 'Suspended' || u.status === 'Revoked'
-                    ? u.status
-                    : 'Active',
-                propertiesCount: metrics?.propertiesCount ?? 0,
-                assignedManagersCount: metrics?.assignedManagersCount ?? 0,
-                tenantsCount: metrics?.tenantsCount ?? 0,
-              };
-            }),
-          );
-        }
+      const nextOwners = await fetchOwnersList();
+      if (nextOwners) {
+        setOwners(nextOwners);
       }
     } catch {
       // Keep current list on transient network errors
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchOwnersList]);
 
   useEffect(() => {
-    if (role === 'super_admin') {
-      void loadOwners();
-    }
-  }, [role, loadOwners]);
+    if (role !== 'super_admin') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const nextOwners = await fetchOwnersList();
+        if (!cancelled && nextOwners) {
+          setOwners(nextOwners);
+        }
+      } catch {
+        // Keep current list on transient network errors
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [role, fetchOwnersList]);
 
   const filteredOwners = useMemo(() => {
     const q = search.trim().toLowerCase();

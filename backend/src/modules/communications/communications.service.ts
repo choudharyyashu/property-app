@@ -34,16 +34,20 @@ export class CommunicationsService {
     return `${date} ${time}`;
   }
 
+  private normalizeRole(role?: string | null): string {
+    return (role || '').toUpperCase().replace(/\s+/g, '_');
+  }
+
   private getAllowedChatRoles(viewerRole?: string): string[] | null {
-    const r = (viewerRole || '').toUpperCase();
+    const r = this.normalizeRole(viewerRole);
     if (r === 'SUPER_ADMIN') {
-      return ['Property Manager', 'Owner', 'Tenant', 'Maintenance Staff'];
+      return ['Owner'];
     }
     if (r === 'PROPERTY_MANAGER') {
       return ['Owner', 'Tenant', 'Maintenance Staff'];
     }
     if (r === 'OWNER') {
-      return ['Property Manager', 'Tenant', 'Maintenance Staff'];
+      return ['Super Admin', 'Property Manager', 'Tenant', 'Maintenance Staff'];
     }
     if (r === 'TENANT' || r === 'STAFF') {
       return ['Property Manager'];
@@ -52,12 +56,22 @@ export class CommunicationsService {
   }
 
   async getHubData(companyId?: string | null, viewerRole?: string, currentUserId?: string) {
-    const resolvedCompanyId = this.requireCompanyId(companyId);
+    const normalizedViewerRole = this.normalizeRole(viewerRole);
+    const isSuperAdmin = normalizedViewerRole === 'SUPER_ADMIN';
+    const resolvedCompanyId = isSuperAdmin
+      ? companyId || undefined
+      : this.requireCompanyId(companyId);
 
     // Remove legacy shared/unscoped conversations so each chat is strictly private per user pair
-    await this.prisma.chatConversation.deleteMany({
-      where: { companyId: resolvedCompanyId, participantAId: null },
-    });
+    if (resolvedCompanyId) {
+      await this.prisma.chatConversation.deleteMany({
+        where: { companyId: resolvedCompanyId, participantAId: null },
+      });
+    } else if (isSuperAdmin) {
+      await this.prisma.chatConversation.deleteMany({
+        where: { participantAId: null },
+      });
+    }
 
     const allowedRoles = this.getAllowedChatRoles(viewerRole);
     const roleMeta = (role: string) => {
@@ -77,96 +91,96 @@ export class CommunicationsService {
       }
     };
 
-    const normalizedViewerRole = (viewerRole || '').toUpperCase().replace(/\s+/g, '_');
     const roleScopedFilter: Record<string, unknown> =
-      normalizedViewerRole === 'OWNER' && currentUserId
-        ? {
-            OR: [
-              { role: 'SUPER_ADMIN' },
-              {
-                role: 'PROPERTY_MANAGER',
-                managedProperties: { some: { ownerId: currentUserId } },
-              },
-              {
-                role: 'STAFF',
-                OR: [
-                  { staffAssignments: { some: { property: { ownerId: currentUserId } } } },
-                  { assignedTasks: { some: { request: { property: { ownerId: currentUserId } } } } },
-                ],
-              },
-              {
-                role: 'TENANT',
-                tenantProfile: {
-                  leases: { some: { unit: { property: { ownerId: currentUserId } } } },
-                },
-              },
-            ],
-          }
-        : normalizedViewerRole === 'PROPERTY_MANAGER' && currentUserId
+      normalizedViewerRole === 'SUPER_ADMIN'
+        ? { role: 'OWNER' }
+        : normalizedViewerRole === 'OWNER' && currentUserId
           ? {
               OR: [
                 { role: 'SUPER_ADMIN' },
                 {
-                  role: 'OWNER',
-                  ownedProperties: { some: { managerId: currentUserId } },
+                  role: 'PROPERTY_MANAGER',
+                  managedProperties: { some: { ownerId: currentUserId } },
                 },
                 {
                   role: 'STAFF',
                   OR: [
-                    { staffAssignments: { some: { property: { managerId: currentUserId } } } },
-                    { assignedTasks: { some: { request: { property: { managerId: currentUserId } } } } },
+                    { staffAssignments: { some: { property: { ownerId: currentUserId } } } },
+                    { assignedTasks: { some: { request: { property: { ownerId: currentUserId } } } } },
                   ],
                 },
                 {
                   role: 'TENANT',
                   tenantProfile: {
-                    leases: { some: { unit: { property: { managerId: currentUserId } } } },
+                    leases: { some: { unit: { property: { ownerId: currentUserId } } } },
                   },
                 },
               ],
             }
-          : normalizedViewerRole === 'TENANT' && currentUserId
+          : normalizedViewerRole === 'PROPERTY_MANAGER' && currentUserId
             ? {
-                role: 'PROPERTY_MANAGER',
-                managedProperties: {
-                  some: {
-                    units: {
-                      some: {
-                        leases: { some: { tenant: { userId: currentUserId } } },
-                      },
+                OR: [
+                  {
+                    role: 'OWNER',
+                    ownedProperties: { some: { managerId: currentUserId } },
+                  },
+                  {
+                    role: 'STAFF',
+                    OR: [
+                      { staffAssignments: { some: { property: { managerId: currentUserId } } } },
+                      { assignedTasks: { some: { request: { property: { managerId: currentUserId } } } } },
+                    ],
+                  },
+                  {
+                    role: 'TENANT',
+                    tenantProfile: {
+                      leases: { some: { unit: { property: { managerId: currentUserId } } } },
                     },
                   },
-                },
+                ],
               }
-            : normalizedViewerRole === 'STAFF' && currentUserId
+            : normalizedViewerRole === 'TENANT' && currentUserId
               ? {
                   role: 'PROPERTY_MANAGER',
-                  OR: [
-                    {
-                      managedProperties: {
+                  managedProperties: {
+                    some: {
+                      units: {
                         some: {
-                          staffAssignments: { some: { staffId: currentUserId } },
+                          leases: { some: { tenant: { userId: currentUserId } } },
                         },
                       },
                     },
-                    {
-                      managedProperties: {
-                        some: {
-                          maintenanceRequests: {
-                            some: {
-                              workOrders: { some: { assignedUserId: currentUserId } },
+                  },
+                }
+              : normalizedViewerRole === 'STAFF' && currentUserId
+                ? {
+                    role: 'PROPERTY_MANAGER',
+                    OR: [
+                      {
+                        managedProperties: {
+                          some: {
+                            staffAssignments: { some: { staffId: currentUserId } },
+                          },
+                        },
+                      },
+                      {
+                        managedProperties: {
+                          some: {
+                            maintenanceRequests: {
+                              some: {
+                                workOrders: { some: { assignedUserId: currentUserId } },
+                              },
                             },
                           },
                         },
                       },
-                    },
-                  ],
-                }
-              : { role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] } };
+                    ],
+                  }
+                : { role: { in: ['OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] } };
 
-    const realUsers = await this.prisma.user.findMany({
+    const scopedUsers = await this.prisma.user.findMany({
       where: {
-        companyId: resolvedCompanyId,
+        ...(resolvedCompanyId && !isSuperAdmin ? { companyId: resolvedCompanyId } : {}),
         isVerified: true,
         ...roleScopedFilter,
         ...(currentUserId ? { id: { not: currentUserId } } : {}),
@@ -176,8 +190,32 @@ export class CommunicationsService {
         fullName: true,
         email: true,
         role: true,
+        companyId: true,
       },
     });
+
+    // Ensure Owners can also converse with platform Super Admins regardless of companyId
+    let realUsers = scopedUsers;
+    if (normalizedViewerRole === 'OWNER') {
+      const superAdmins = await this.prisma.user.findMany({
+        where: {
+          role: 'SUPER_ADMIN',
+          isVerified: true,
+          ...(currentUserId ? { id: { not: currentUserId } } : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          companyId: true,
+        },
+      });
+      if (Array.isArray(superAdmins) && superAdmins.length > 0) {
+        const seen = new Set(realUsers.map((u) => u.id));
+        realUsers = [...realUsers, ...superAdmins.filter((sa) => !seen.has(sa.id))];
+      }
+    }
 
     const userById = new Map(realUsers.map((u) => [u.id, u]));
     const allowedUsers = realUsers.filter((u) => {
@@ -188,7 +226,9 @@ export class CommunicationsService {
     if (currentUserId) {
       const existingPairConvs = await this.prisma.chatConversation.findMany({
         where: {
-          companyId: resolvedCompanyId,
+          ...(resolvedCompanyId && !isSuperAdmin && normalizedViewerRole !== 'OWNER'
+            ? { companyId: resolvedCompanyId }
+            : {}),
           OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
         },
         select: { participantAId: true, participantBId: true },
@@ -212,7 +252,10 @@ export class CommunicationsService {
 
         await this.prisma.chatConversation.create({
           data: {
-            companyId: resolvedCompanyId,
+            companyId:
+              (other as { companyId?: string | null }).companyId ||
+              resolvedCompanyId ||
+              'platform-super-admin',
             participantAId: pA,
             participantBId: pB,
             name: cleanName,
@@ -233,7 +276,9 @@ export class CommunicationsService {
     const [conversations, broadcasts] = await Promise.all([
       this.prisma.chatConversation.findMany({
         where: {
-          companyId: resolvedCompanyId,
+          ...(resolvedCompanyId && !isSuperAdmin && normalizedViewerRole !== 'OWNER'
+            ? { companyId: resolvedCompanyId }
+            : {}),
           ...(currentUserId
             ? { OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }] }
             : {}),
@@ -245,10 +290,12 @@ export class CommunicationsService {
           },
         },
       }),
-      this.prisma.broadcastRecord.findMany({
-        where: { companyId: resolvedCompanyId },
-        orderBy: { createdAt: 'desc' },
-      }),
+      resolvedCompanyId
+        ? this.prisma.broadcastRecord.findMany({
+            where: { companyId: resolvedCompanyId },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
     ]);
 
     const allowedUserIds = new Set(allowedUsers.map((u) => u.id));
@@ -318,8 +365,17 @@ export class CommunicationsService {
     companyId: string | null | undefined,
     dto: CreateConversationDto,
     currentUserId?: string,
+    actorRole?: string,
   ) {
-    const resolvedCompanyId = this.requireCompanyId(companyId);
+    const normalizedActor = this.normalizeRole(actorRole);
+    const isSuperAdmin = normalizedActor === 'SUPER_ADMIN';
+    if (isSuperAdmin && !/^owner$/i.test((dto.role || '').trim())) {
+      throw new ForbiddenException('Super Admin can only start conversations with Owners');
+    }
+
+    const resolvedCompanyId = isSuperAdmin
+      ? companyId || 'platform-super-admin'
+      : this.requireCompanyId(companyId);
     const trimmedName = dto.name.trim();
     const parts = trimmedName.split(/\s+/).filter(Boolean);
     const initials =
@@ -332,7 +388,7 @@ export class CommunicationsService {
         companyId: resolvedCompanyId,
         participantAId: currentUserId || null,
         name: trimmedName,
-        role: dto.role?.trim() || 'Tenant',
+        role: isSuperAdmin ? 'Owner' : dto.role?.trim() || 'Tenant',
         propertyUnit: dto.propertyUnit?.trim() || 'General Inquiry',
         avatarInitials: initials || 'CH',
         avatarColor: '#1765F5',
@@ -364,12 +420,18 @@ export class CommunicationsService {
     conversationId: string,
     dto: SendMessageDto,
     currentUserId?: string,
+    actorRole?: string,
   ) {
-    const resolvedCompanyId = this.requireCompanyId(companyId);
+    const normalizedActor = this.normalizeRole(actorRole);
+    const isSuperAdmin = normalizedActor === 'SUPER_ADMIN';
+    const resolvedCompanyId = isSuperAdmin ? companyId || undefined : this.requireCompanyId(companyId);
+
     const conv = await this.prisma.chatConversation.findFirst({
       where: {
         id: conversationId,
-        companyId: resolvedCompanyId,
+        ...(isSuperAdmin || normalizedActor === 'OWNER'
+          ? {}
+          : { companyId: resolvedCompanyId }),
         ...(currentUserId
           ? {
               OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
@@ -380,6 +442,37 @@ export class CommunicationsService {
 
     if (!conv) {
       throw new NotFoundException('Conversation not found');
+    }
+
+    const otherParticipantId =
+      currentUserId && conv.participantAId === currentUserId
+        ? conv.participantBId
+        : conv.participantAId;
+
+    if (isSuperAdmin) {
+      const otherUser = otherParticipantId
+        ? await this.prisma.user.findUnique({
+            where: { id: otherParticipantId },
+            select: { role: true },
+          })
+        : null;
+      const isTargetOwner = otherUser ? otherUser.role === 'OWNER' : /^owner$/i.test(conv.role);
+      if (!isTargetOwner) {
+        throw new ForbiddenException('Super Admin can only message Owner accounts');
+      }
+    } else if (normalizedActor === 'OWNER' && conv.companyId !== resolvedCompanyId) {
+      const otherUser = otherParticipantId
+        ? await this.prisma.user.findUnique({
+            where: { id: otherParticipantId },
+            select: { role: true },
+          })
+        : null;
+      const isCounterpartySuperAdmin = otherUser
+        ? otherUser.role === 'SUPER_ADMIN'
+        : conv.role === 'Super Admin';
+      if (!isCounterpartySuperAdmin) {
+        throw new NotFoundException('Conversation not found');
+      }
     }
 
     const text = dto.text.trim();
@@ -417,12 +510,18 @@ export class CommunicationsService {
     companyId: string | null | undefined,
     conversationId: string,
     currentUserId?: string,
+    actorRole?: string,
   ) {
-    const resolvedCompanyId = this.requireCompanyId(companyId);
+    const normalizedActor = this.normalizeRole(actorRole);
+    const isSuperAdmin = normalizedActor === 'SUPER_ADMIN';
+    const resolvedCompanyId = isSuperAdmin ? companyId || undefined : this.requireCompanyId(companyId);
+
     const conv = await this.prisma.chatConversation.findFirst({
       where: {
         id: conversationId,
-        companyId: resolvedCompanyId,
+        ...(isSuperAdmin || normalizedActor === 'OWNER'
+          ? {}
+          : { companyId: resolvedCompanyId }),
         ...(currentUserId
           ? {
               OR: [{ participantAId: currentUserId }, { participantBId: currentUserId }],
@@ -433,6 +532,24 @@ export class CommunicationsService {
 
     if (!conv) {
       throw new NotFoundException('Conversation not found');
+    }
+    if (normalizedActor === 'OWNER' && conv.companyId !== resolvedCompanyId) {
+      const otherParticipantId =
+        currentUserId && conv.participantAId === currentUserId
+          ? conv.participantBId
+          : conv.participantAId;
+      const otherUser = otherParticipantId
+        ? await this.prisma.user.findUnique({
+            where: { id: otherParticipantId },
+            select: { role: true },
+          })
+        : null;
+      const isCounterpartySuperAdmin = otherUser
+        ? otherUser.role === 'SUPER_ADMIN'
+        : conv.role === 'Super Admin';
+      if (!isCounterpartySuperAdmin) {
+        throw new NotFoundException('Conversation not found');
+      }
     }
 
     await this.prisma.chatConversation.update({

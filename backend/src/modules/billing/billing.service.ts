@@ -35,8 +35,6 @@ export class BillingService {
       totalProperties,
       totalUnits,
       occupiedUnits,
-      totalManagers,
-      totalOwners,
       totalTenants,
       openMaintenance,
       pendingInvoicesCount,
@@ -45,6 +43,7 @@ export class BillingService {
       companies,
       roleGroups,
       recentProperties,
+      ownerUsers,
     ] = await Promise.all([
       this.prisma.company.count({ where: { status: 'ACTIVE' } }),
       this.prisma.company.count(),
@@ -52,8 +51,6 @@ export class BillingService {
       this.prisma.property.count(),
       this.prisma.propertyUnit.count(),
       this.prisma.propertyUnit.count({ where: { status: 'OCCUPIED' } }),
-      this.prisma.user.count({ where: { role: 'PROPERTY_MANAGER' } }),
-      this.prisma.user.count({ where: { role: 'OWNER' } }),
       this.prisma.tenant.count(),
       this.prisma.workOrder.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS', 'SCHEDULED'] } } }),
       this.prisma.rentInvoice.count({ where: { status: { in: ['PENDING', 'OVERDUE'] } } }),
@@ -78,6 +75,33 @@ export class BillingService {
           _count: { select: { units: true } },
         },
       }),
+      this.prisma.user.findMany
+        ? this.prisma.user.findMany({
+            where: { role: 'OWNER' },
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              companyId: true,
+              isVerified: true,
+              ownedProperties: {
+                select: {
+                  id: true,
+                  managerId: true,
+                  units: {
+                    select: {
+                      leases: {
+                        where: { status: 'ACTIVE' },
+                        select: { tenantId: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
     ]);
 
     const mrr = Number(leaseAgg._sum.monthlyRent || 0);
@@ -89,38 +113,12 @@ export class BillingService {
       roleMap[String(g.role)] = g._count;
     });
 
+    const totalManagers = roleMap['PROPERTY_MANAGER'] || 0;
+    const totalOwners = roleMap['OWNER'] ?? ownerUsers.length;
     const total = companies.length || 1;
     const proCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('PRO')).length;
     const entCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('ENTERPRISE')).length;
     const starterCount = Math.max(0, companies.length - proCount - entCount);
-
-    const ownerUsers = this.prisma.user.findMany
-      ? await this.prisma.user.findMany({
-          where: { role: 'OWNER' },
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            companyId: true,
-            isVerified: true,
-            ownedProperties: {
-              select: {
-                id: true,
-                managerId: true,
-                units: {
-                  select: {
-                    leases: {
-                      where: { status: 'ACTIVE' },
-                      select: { tenantId: true },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [];
 
     const ownerPortfolios = ownerUsers.map((o) => {
       const props = o.ownedProperties || [];

@@ -590,5 +590,85 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       );
       expect(prisma.user.create).toHaveBeenCalled();
     });
+
+    it('CommunicationsService restricts SUPER_ADMIN to OWNER-only messaging across platform', async () => {
+      const prisma: any = {
+        user: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'u-owner-1', fullName: 'Owner One', email: 'o1@example.com', role: UserRole.OWNER, companyId: 'comp-2' },
+            { id: 'u-pm-1', fullName: 'PM One', email: 'pm1@example.com', role: UserRole.PROPERTY_MANAGER, companyId: 'comp-2' },
+          ]),
+          findUnique: jest.fn().mockResolvedValue({ role: UserRole.TENANT }),
+        },
+        chatConversation: {
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+          findMany: jest
+            .fn()
+            .mockResolvedValueOnce([{ participantAId: 'sa-1', participantBId: 'u-owner-1' }])
+            .mockResolvedValueOnce([
+              {
+                id: 'conv-owner',
+                companyId: 'comp-2',
+                name: 'Owner One',
+                role: 'Owner',
+                propertyUnit: 'o1@example.com',
+                avatarInitials: 'OO',
+                avatarColor: '#8B5CF6',
+                onlineStatus: 'online',
+                unreadCount: 0,
+                lastMessage: '',
+                lastTime: '',
+                participantAId: 'sa-1',
+                participantBId: 'u-owner-1',
+                messages: [],
+              },
+              {
+                id: 'conv-pm',
+                companyId: 'comp-2',
+                name: 'PM One',
+                role: 'Property Manager',
+                propertyUnit: 'pm1@example.com',
+                avatarInitials: 'PO',
+                avatarColor: '#2563EB',
+                onlineStatus: 'online',
+                unreadCount: 0,
+                lastMessage: '',
+                lastTime: '',
+                participantAId: 'sa-1',
+                participantBId: 'u-pm-1',
+                messages: [],
+              },
+            ]),
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'conv-ten',
+            companyId: 'comp-2',
+            role: 'Tenant',
+            participantAId: 'sa-1',
+            participantBId: 'u-ten-1',
+          }),
+          create: jest.fn(),
+        },
+        broadcastRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const service = new CommunicationsService(prisma);
+
+      const hub = await service.getHubData('comp-default', 'SUPER_ADMIN', 'sa-1');
+      expect(hub.conversations.map((c: any) => c.id)).toEqual(['conv-owner']);
+      expect(prisma.user.findMany.mock.calls[0][0].where.companyId).toBeUndefined();
+      expect(prisma.user.findMany.mock.calls[0][0].where.role).toBe('OWNER');
+
+      await expect(
+        service.createConversation(
+          null,
+          { name: 'PM One', role: 'Property Manager' } as any,
+          'sa-1',
+          'SUPER_ADMIN',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        service.sendMessage(null, 'conv-ten', { text: 'Hello' }, 'sa-1', 'SUPER_ADMIN'),
+      ).rejects.toThrow(ForbiddenException);
+    });
   });
 });

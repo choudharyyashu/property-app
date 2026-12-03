@@ -13,6 +13,23 @@ export class UsersService {
     });
   }
 
+  async findAuthUserById(id: string): Promise<Pick<
+    User,
+    'id' | 'email' | 'fullName' | 'role' | 'companyId' | 'isVerified'
+  > | null> {
+    return this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        companyId: true,
+        isVerified: true,
+      },
+    });
+  }
+
   async findById(id: string): Promise<Omit<User, 'passwordHash'> | null> {
     const user = await this.prisma.user.findUnique({
       where: { id },
@@ -283,26 +300,124 @@ export class UsersService {
     const where: Prisma.UserWhereInput =
       clauses.length === 0 ? {} : clauses.length === 1 ? clauses[0] : { AND: clauses };
 
-    const users = await this.prisma.user.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        phone: true,
-        role: true,
-        isVerified: true,
-      },
+    const includeOwnerPortfolioCounts =
+      normalizedActor === 'SUPER_ADMIN' &&
+      Boolean(roleFilter && roleFilter.trim()) &&
+      this.mapRoleInput(roleFilter) === UserRole.OWNER;
+
+    const canUseRawPortfolioQuery =
+      includeOwnerPortfolioCounts && typeof this.prisma.$queryRaw === 'function';
+
+    const [users, rawPortfolioRows] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          role: true,
+          isVerified: true,
+          ...(includeOwnerPortfolioCounts && !canUseRawPortfolioQuery
+            ? {
+                ownedProperties: {
+                  select: {
+                    id: true,
+                    managerId: true,
+                    units: {
+                      select: {
+                        leases: {
+                          where: { status: 'ACTIVE' },
+                          select: { tenantId: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              }
+            : {}),
+        },
+      }),
+      canUseRawPortfolioQuery
+        ? this.prisma.$queryRaw<
+            Array<{
+              ownerId: string;
+              propertiesCount: bigint | number;
+              assignedManagersCount: bigint | number;
+              tenantsCount: bigint | number;
+            }>
+          >`
+            SELECT
+              p.owner_id AS ownerId,
+              COUNT(DISTINCT p.id) AS propertiesCount,
+              COUNT(DISTINCT p.manager_id) AS assignedManagersCount,
+              COUNT(DISTINCT l.tenant_id) AS tenantsCount
+            FROM properties p
+            LEFT JOIN property_units u ON u.property_id = p.id
+            LEFT JOIN leases l ON l.unit_id = u.id AND l.status = 'ACTIVE'
+            WHERE p.owner_id IS NOT NULL
+            GROUP BY p.owner_id
+          `
+        : Promise.resolve([]),
+    ]);
+
+    const portfolioByOwner = new Map<
+      string,
+      { propertiesCount: number; assignedManagersCount: number; tenantsCount: number }
+    >();
+    if (Array.isArray(rawPortfolioRows)) {
+      for (const row of rawPortfolioRows) {
+        if (row?.ownerId) {
+          portfolioByOwner.set(String(row.ownerId), {
+            propertiesCount: Number(row.propertiesCount ?? 0),
+            assignedManagersCount: Number(row.assignedManagersCount ?? 0),
+            tenantsCount: Number(row.tenantsCount ?? 0),
+          });
+        }
+      }
+    }
+
+    return users.map((u: any) => {
+      const base = {
+        id: u.id,
+        name: u.fullName,
+        email: u.email,
+        phone: u.phone || '',
+        role: this.formatRoleLabel(u.role),
+        status: u.isVerified ? 'Active' : 'Suspended',
+      };
+      if (!includeOwnerPortfolioCounts) {
+        return base;
+      }
+      if (canUseRawPortfolioQuery) {
+        const counts = portfolioByOwner.get(String(u.id));
+        return {
+          ...base,
+          propertiesCount: counts?.propertiesCount ?? 0,
+          assignedManagersCount: counts?.assignedManagersCount ?? 0,
+          tenantsCount: counts?.tenantsCount ?? 0,
+        };
+      }
+      const props = u.ownedProperties || [];
+      const managerIds = new Set(
+        props.map((p: any) => p.managerId).filter((id: any): id is string => Boolean(id)),
+      );
+      const tenantIds = new Set<string>();
+      for (const p of props) {
+        for (const unit of p.units || []) {
+          for (const lease of unit.leases || []) {
+            if (lease.tenantId) tenantIds.add(lease.tenantId);
+          }
+        }
+      }
+      return {
+        ...base,
+        propertiesCount: props.length,
+        assignedManagersCount: managerIds.size,
+        tenantsCount: tenantIds.size,
+      };
     });
-    return users.map((u) => ({
-      id: u.id,
-      name: u.fullName,
-      email: u.email,
-      phone: u.phone || '',
-      role: this.formatRoleLabel(u.role),
-      status: u.isVerified ? 'Active' : 'Suspended',
-    }));
   }
 
   async createForCompany(

@@ -309,8 +309,6 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [showWorkOrderDetailModal, setShowWorkOrderDetailModal] = useState(false);
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null);
 
-  const [showLifecycleModal, setShowLifecycleModal] = useState(false);
-
   // Form States: New Service Ticket
   const [newTicketTitle, setNewTicketTitle] = useState('');
   const [newTicketDesc, setNewTicketDesc] = useState('');
@@ -721,31 +719,11 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   function renderDashboard() {
     return (
       <View style={{ gap: 14 }}>
-        {/* 4 Top Action Buttons */}
+        {/* Top Action Button */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
           <TouchableOpacity style={s.topActionBtnPrimary} activeOpacity={0.8} onPress={() => setShowCreateRequestModal(true)}>
             <Ionicons name="add" size={15} color="#FFFFFF" />
             <Text style={s.topActionBtnPrimaryText}>Create Request</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={s.topActionBtnSecondary} activeOpacity={0.8} onPress={() => setShowCreateWorkOrderModal(true)}>
-            <Ionicons name="add" size={15} color="#1E293B" />
-            <Text style={s.topActionBtnSecondaryText}>Create Work Order</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={s.topActionBtnSecondary} activeOpacity={0.8} onPress={() => setShowScheduleInspectionModal(true)}>
-            <Ionicons name="add" size={15} color="#1E293B" />
-            <Text style={s.topActionBtnSecondaryText}>Schedule Inspection</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={s.topActionBtnSecondary} activeOpacity={0.8} onPress={() => setShowAddStaffModal(true)}>
-            <Ionicons name="add" size={15} color="#1E293B" />
-            <Text style={s.topActionBtnSecondaryText}>Add Vendor / Staff</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[s.topActionBtnSecondary, { borderColor: '#8B5CF6' }]} activeOpacity={0.8} onPress={() => setShowLifecycleModal(true)}>
-            <Ionicons name="git-network-outline" size={15} color="#7C3AED" />
-            <Text style={[s.topActionBtnSecondaryText, { color: '#7C3AED' }]}>End-to-End Lifecycle</Text>
           </TouchableOpacity>
         </ScrollView>
 
@@ -1570,8 +1548,6 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         showBack
         title="Maintenance"
         subtitle="Work Orders, Requests & Crew"
-        rightActionIcon="git-network-outline"
-        onRightAction={() => setShowLifecycleModal(true)}
       />
 
       {/* 5 Main Sub-Menus Tabs */}
@@ -1976,84 +1952,6 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   <Text style={s.dialogCancelBtnText}>Close</Text>
                 </TouchableOpacity>
               )}
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ====================================================================
-          MODAL 6: END-TO-END MAINTENANCE DISPATCH LIFECYCLE (SECTION 4)
-          ==================================================================== */}
-      <Modal visible={showLifecycleModal} transparent animationType="fade" onRequestClose={() => setShowLifecycleModal(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.dialogCard}>
-            <View style={s.dialogHeader}>
-              <View>
-                <Text style={s.dialogTitle}>🔄 End-to-End Maintenance Dispatch</Text>
-                <Text style={s.dialogSub}>Complete workflow from Tenant ➔ Admin ➔ Staff ➔ Owner</Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowLifecycleModal(false)}>
-                <Ionicons name="close-circle" size={22} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-            <View style={s.cardDivider} />
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-              <View style={{ gap: 14 }}>
-                <View style={s.lifecycleStepItem}>
-                  <View style={s.lifecycleStepNum}><Text style={s.lifecycleStepNumText}>1</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.lifecycleStepTitle}>Tenant Raises Request</Text>
-                    <Text style={s.lifecycleStepDesc}>
-                      Resident logs in at /tenant and submits ticket (e.g. Water leak). AI DIY tips offered to resolve simple issues.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={s.lifecycleStepItem}>
-                  <View style={s.lifecycleStepNum}><Text style={s.lifecycleStepNumText}>2</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.lifecycleStepTitle}>Admin / Manager Dispatch</Text>
-                    <Text style={s.lifecycleStepDesc}>
-                      Manager audits request priority, matches specialty trade (Plumber), and dispatches official Work Order #WO.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={s.lifecycleStepItem}>
-                  <View style={s.lifecycleStepNum}><Text style={s.lifecycleStepNumText}>3</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.lifecycleStepTitle}>Field Crew Receives Job</Text>
-                    <Text style={s.lifecycleStepDesc}>
-                      Technician receives instant alert in Staff Portal (/staff), accepts job assignment, and transitions status to In Progress.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={s.lifecycleStepItem}>
-                  <View style={s.lifecycleStepNum}><Text style={s.lifecycleStepNumText}>4</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.lifecycleStepTitle}>Repair & Cost Logging</Text>
-                    <Text style={s.lifecycleStepDesc}>
-                      Technician completes repair, takes photo proof, and records labor hours ($120) and materials ($60).
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={s.lifecycleStepItem}>
-                  <View style={[s.lifecycleStepNum, { backgroundColor: '#059669' }]}><Text style={s.lifecycleStepNumText}>5</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.lifecycleStepTitle}>Owner Ledger Deduction & Close</Text>
-                    <Text style={s.lifecycleStepDesc}>
-                      Total ($180) auto-deducted from Owner Payout Statement. Tenant notified via WhatsApp/SMS of completed resolution.
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </ScrollView>
-            <View style={s.dialogFooter}>
-              <TouchableOpacity style={s.dialogSaveBtn} onPress={() => setShowLifecycleModal(false)}>
-                <Text style={s.dialogSaveBtnText}>Got it, Close Walkthrough</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>

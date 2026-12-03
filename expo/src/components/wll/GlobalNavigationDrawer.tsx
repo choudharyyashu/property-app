@@ -214,26 +214,6 @@ export function GlobalNavigationDrawer() {
       },
       subItems: [
         {
-          id: 'Leasing - Leases',
-          label: 'All Leases',
-          action: () => {
-            router.push({
-              pathname: '/leasing',
-              params: { tab: 'Leases' },
-            } as any);
-          },
-        },
-        {
-          id: 'Leasing - Applications',
-          label: 'Lease Applications',
-          action: () => {
-            router.push({
-              pathname: '/leasing',
-              params: { tab: 'Applications' },
-            } as any);
-          },
-        },
-        {
           id: 'Leasing - Leads',
           label: 'Leads Pipeline',
           action: () => {
@@ -244,12 +224,12 @@ export function GlobalNavigationDrawer() {
           },
         },
         {
-          id: 'Leasing - Screening',
-          label: 'Tenant Screening',
+          id: 'Leasing - Leases',
+          label: 'All Leases',
           action: () => {
             router.push({
               pathname: '/leasing',
-              params: { tab: 'Tenant Screening' },
+              params: { tab: 'Leases' },
             } as any);
           },
         },
