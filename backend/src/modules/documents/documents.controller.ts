@@ -67,7 +67,7 @@ export class DocumentsController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get()
   findAll(
     @Query('companyId') companyId?: string,
@@ -76,7 +76,7 @@ export class DocumentsController {
     return this.documentsService.findAll(this.resolveCompanyId(user, companyId), user);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Post('upload')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -116,7 +116,7 @@ export class DocumentsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get(':id/download')
   async download(
     @Param('id') id: string,
@@ -141,7 +141,7 @@ export class DocumentsController {
     return new StreamableFile(stream);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Post()
   create(
     @Body() body: CreateDocumentDto,
@@ -157,7 +157,7 @@ export class DocumentsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
   remove(
     @Param('id') id: string,

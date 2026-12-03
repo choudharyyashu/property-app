@@ -26,7 +26,7 @@ export class CommunicationsController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Get()
   getHubData(
     @Query('companyId') companyId?: string,
@@ -39,7 +39,7 @@ export class CommunicationsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Post('conversations')
   createConversation(
     @Body() body: CreateConversationDto,
@@ -53,7 +53,7 @@ export class CommunicationsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Post('conversations/:id/messages')
   sendMessage(
     @Param('id') id: string,
@@ -69,7 +69,7 @@ export class CommunicationsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Patch('conversations/:id/read')
   markAsRead(
     @Param('id') id: string,
@@ -83,7 +83,7 @@ export class CommunicationsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Post('broadcasts')
   createBroadcast(
     @Body() body: CreateBroadcastDto,

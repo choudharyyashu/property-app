@@ -1683,7 +1683,7 @@ export default function DashboardScreen() {
   const authRole = getAuthenticatedRoleSync();
   const effectiveRole = authRole || (params.role as any) || role;
   const [activeDashboard, setActiveDashboard] = useState<DashboardId>(
-    (effectiveRole === 'admin' ? 'property_manager' : (effectiveRole as DashboardId)) || 'owner'
+    (effectiveRole as DashboardId) || 'owner'
   );
 
   const [ownerMenu] = useOwnerMenu();
@@ -1693,8 +1693,7 @@ export default function DashboardScreen() {
   useEffect(() => {
     const lockedRole = getAuthenticatedRoleSync();
     if (lockedRole) {
-      const lockedDashboard: DashboardId =
-        lockedRole === 'admin' ? 'property_manager' : (lockedRole as DashboardId);
+      const lockedDashboard: DashboardId = lockedRole as DashboardId;
       setActiveDashboard(lockedDashboard);
       if (role !== lockedRole) {
         setRole(lockedRole);
@@ -1702,8 +1701,7 @@ export default function DashboardScreen() {
       return;
     }
     if (params.role) {
-      const resolvedDashboard: DashboardId =
-        params.role === 'admin' ? 'property_manager' : (params.role as DashboardId);
+      const resolvedDashboard: DashboardId = params.role as DashboardId;
       setActiveDashboard(resolvedDashboard);
       setRole(params.role as any);
     }

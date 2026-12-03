@@ -99,7 +99,9 @@ export class UsersService {
   private mapRoleInput(role?: string): UserRole {
     const r = (role || '').toUpperCase().replace(/\s+/g, '_');
     if (r.includes('SUPER')) return UserRole.SUPER_ADMIN;
-    if (r.includes('ADMIN')) return UserRole.ADMIN;
+    if (r === 'ADMIN' || r === 'COMPANY_ADMIN' || r.includes('COLLECTION')) {
+      throw new ForbiddenException('The requested role is not supported');
+    }
     if (r.includes('OWNER')) return UserRole.OWNER;
     if (r.includes('TENANT')) return UserRole.TENANT;
     if (r.includes('MAINTENANCE') || r.includes('INSPECTION') || r.includes('STAFF')) {
@@ -116,8 +118,8 @@ export class UsersService {
     if (targetRole === UserRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only SUPER_ADMIN can manage SUPER_ADMIN accounts');
     }
-    if (targetRole === UserRole.ADMIN && actor !== 'ADMIN') {
-      throw new ForbiddenException('Only ADMIN or SUPER_ADMIN can manage ADMIN accounts');
+    if (targetRole === UserRole.OWNER) {
+      throw new ForbiddenException('Only SUPER_ADMIN can manage OWNER accounts');
     }
   }
 
@@ -133,8 +135,6 @@ export class UsersService {
         return 'Owner';
       case UserRole.TENANT:
         return 'Tenant';
-      case UserRole.ADMIN:
-        return 'Admin';
       default:
         return 'Staff';
     }

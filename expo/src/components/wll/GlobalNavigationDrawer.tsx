@@ -483,8 +483,6 @@ export function GlobalNavigationDrawer() {
                     ? 'Tenant'
                     : role === 'super_admin'
                     ? 'Super Admin'
-                    : role === 'admin'
-                    ? 'Admin'
                     : role === 'staff'
                     ? 'Maintenance Staff'
                     : role === 'owner'

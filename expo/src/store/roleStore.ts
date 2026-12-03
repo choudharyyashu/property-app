@@ -6,8 +6,7 @@ export type AppUserRole =
   | 'property_manager'
   | 'owner'
   | 'tenant'
-  | 'staff'
-  | 'admin';
+  | 'staff';
 
 export type OwnerPortalMenu =
   | 'dashboard'
@@ -40,7 +39,6 @@ export type TenantPortalMenu =
 export function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
   const r = (raw || '').toUpperCase();
   if (r.includes('SUPER')) return 'super_admin';
-  if (r === 'ADMIN') return 'admin';
   if (r.includes('OWNER')) return 'owner';
   if (r.includes('TENANT')) return 'tenant';
   if (r.includes('STAFF') || r.includes('MAINT')) return 'staff';

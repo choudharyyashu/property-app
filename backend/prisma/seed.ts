@@ -31,14 +31,6 @@ async function main() {
   // 2. Demo Users matching frontend DEMO_ROLES in login.tsx
   const demoUsers = [
     {
-      id: 'usr-admin-001',
-      email: 'admin@gmail.com',
-      fullName: 'System Administrator',
-      role: UserRole.SUPER_ADMIN,
-      companyId: company.id,
-      phone: '(555) 000-0001',
-    },
-    {
       id: 'usr-superadmin-001',
       email: 'superadmin@whatslandlord.com',
       fullName: 'Platform Master',

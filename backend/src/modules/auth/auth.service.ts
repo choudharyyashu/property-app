@@ -20,6 +20,14 @@ const ALLOWED_PUBLIC_REGISTRATION_ROLES = new Set<UserRole>([
   UserRole.TENANT,
 ]);
 
+const ACTIVE_USER_ROLES = new Set<string>([
+  'SUPER_ADMIN',
+  'OWNER',
+  'PROPERTY_MANAGER',
+  'STAFF',
+  'TENANT',
+]);
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -40,6 +48,10 @@ export class AuthService {
     if (isMatch) {
       if (!user.isVerified) {
         throw new UnauthorizedException('Account is suspended or inactive');
+      }
+      const normalizedRole = String(user.role || '').toUpperCase().replace(/\s+/g, '_');
+      if (!ACTIVE_USER_ROLES.has(normalizedRole)) {
+        throw new UnauthorizedException('User role is no longer supported; please contact a Super Admin');
       }
       const { passwordHash: _passwordHash, ...result } = user;
       return result;

@@ -274,7 +274,7 @@ export class CommunicationsService {
 
   private getAllowedChatRoles(viewerRole?: string): string[] | null {
     const r = (viewerRole || '').toUpperCase();
-    if (r === 'SUPER_ADMIN' || r === 'ADMIN') {
+    if (r === 'SUPER_ADMIN') {
       return ['Property Manager', 'Owner', 'Tenant', 'Maintenance Staff'];
     }
     if (r === 'PROPERTY_MANAGER') {
@@ -309,7 +309,6 @@ export class CommunicationsService {
         case 'STAFF':
           return { label: 'Maintenance Staff', color: '#F59E0B' };
         case 'SUPER_ADMIN':
-        case 'ADMIN':
           return { label: 'Super Admin', color: '#7C3AED' };
         default:
           return { label: role, color: '#64748B' };
@@ -320,7 +319,7 @@ export class CommunicationsService {
       where: {
         companyId: resolvedCompanyId,
         isVerified: true,
-        role: { in: ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
+        role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
         ...(currentUserId ? { id: { not: currentUserId } } : {}),
       },
       select: {
@@ -595,7 +594,7 @@ export class CommunicationsService {
   ) {
     if (actorRole) {
       const normalized = actorRole.toUpperCase().replace(/\s+/g, '_');
-      if (!['SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER'].includes(normalized)) {
+      if (!['SUPER_ADMIN', 'PROPERTY_MANAGER'].includes(normalized)) {
         throw new ForbiddenException('You do not have permission to send broadcasts');
       }
     }

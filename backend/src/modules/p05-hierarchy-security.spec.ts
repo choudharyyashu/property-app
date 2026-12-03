@@ -9,7 +9,7 @@ import { TenantsService } from './tenants/tenants.service';
 import { MaintenanceService } from './maintenance/maintenance.service';
 import { UsersService } from './users/users.service';
 
-describe('P0.5 Property Hierarchy — ADMIN / OWNER -> PROPERTY_MANAGER -> TENANTS + STAFF', () => {
+describe('P0.5 Property Hierarchy — SUPER_ADMIN / OWNER -> PROPERTY_MANAGER -> TENANTS + STAFF', () => {
   const createMockPrisma = () =>
     ({
       property: {
@@ -42,7 +42,7 @@ describe('P0.5 Property Hierarchy — ADMIN / OWNER -> PROPERTY_MANAGER -> TENAN
       },
     }) as any;
 
-  describe('ADMIN / OWNER property creation & manager assignment', () => {
+  describe('SUPER_ADMIN / OWNER property creation & manager assignment', () => {
     it('locks ownerId to authenticated OWNER on create and rejects cross-owner creation', async () => {
       const prisma = createMockPrisma();
       const service = new PropertiesService(prisma);

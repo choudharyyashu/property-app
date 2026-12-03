@@ -22,7 +22,7 @@ export class BillingController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get('invoices')
   findAllInvoices(
     @Query('companyId') companyId?: string,
@@ -40,7 +40,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Post('invoices')
   createInvoice(
     @Body() body: { leaseId: string; invoiceNo?: string; amount: number; dueDate: string },
@@ -50,7 +50,7 @@ export class BillingController {
     return this.billingService.createInvoice(body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Get('invoices/:id/late-fee-preview')
   previewLateFee(
     @Param('id') id: string,
@@ -60,7 +60,7 @@ export class BillingController {
     return this.billingService.previewLateFee(id, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get('payments')
   findAllPayments(
     @Query('companyId') companyId?: string,
@@ -78,13 +78,13 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'TENANT')
   @Post('payments/quote')
   quotePayment(@Body() body: { amount: number; method?: PaymentMethod }) {
     return this.billingService.quotePayment(body.amount, body.method);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Post('payments')
   recordPayment(
     @Body()
@@ -109,7 +109,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('billing/owner-summary')
   getOwnerSummary(
     @Query('companyId') companyId?: string,
@@ -122,7 +122,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('billing/dashboard')
   getDashboardStats(
     @Query('companyId') companyId?: string,
@@ -144,7 +144,7 @@ export class BillingController {
     return this.billingService.getSuperAdminSummary(user?.role);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('billing/audit-ledger')
   getAuditLedger(
     @Query('companyId') companyId?: string,
@@ -160,7 +160,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('billing/monthly-rent')
   getMonthlyRentSummary(
     @Query('companyId') companyId?: string,
@@ -176,7 +176,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('billing/monthly-expenses')
   getMonthlyExpensesSummary(
     @Query('companyId') companyId?: string,
@@ -185,7 +185,7 @@ export class BillingController {
     return this.billingService.getMonthlyExpensesSummary(this.resolveCompanyId(user, companyId));
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get('invoices/:id')
   getInvoice(
     @Param('id') id: string,
@@ -205,7 +205,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Patch('invoices/:id')
   updateInvoice(
     @Param('id') id: string,
@@ -216,7 +216,7 @@ export class BillingController {
     return this.billingService.updateInvoice(id, body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Delete('invoices/:id')
   deleteInvoice(
     @Param('id') id: string,
@@ -226,7 +226,7 @@ export class BillingController {
     return this.billingService.deleteInvoice(id, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get('payments/:id')
   getPayment(
     @Param('id') id: string,

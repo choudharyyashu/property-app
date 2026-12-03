@@ -291,8 +291,9 @@ export class PropertiesService {
     dto: CreateUnitDto,
     companyId?: string,
     managerId?: string,
+    ownerId?: string,
   ) {
-    const property = await this.findOne(propertyId, companyId, managerId);
+    const property = await this.findOne(propertyId, companyId, managerId, ownerId);
 
     const unit = await this.prisma.propertyUnit.create({
       data: {
@@ -335,10 +336,12 @@ export class PropertiesService {
     dto: Partial<CreateUnitDto>,
     companyId?: string,
     managerId?: string,
+    ownerId?: string,
   ) {
     const propFilter: any = {};
     if (companyId) propFilter.companyId = companyId;
     if (managerId) propFilter.managerId = managerId;
+    if (ownerId) propFilter.ownerId = ownerId;
     const existing = await this.prisma.propertyUnit.findFirst({
       where: Object.keys(propFilter).length > 0 ? { id: unitId, property: propFilter } : { id: unitId },
     });
@@ -359,10 +362,11 @@ export class PropertiesService {
     });
   }
 
-  async deleteUnit(unitId: string, companyId?: string, managerId?: string) {
+  async deleteUnit(unitId: string, companyId?: string, managerId?: string, ownerId?: string) {
     const propFilter: any = {};
     if (companyId) propFilter.companyId = companyId;
     if (managerId) propFilter.managerId = managerId;
+    if (ownerId) propFilter.ownerId = ownerId;
     const existing = await this.prisma.propertyUnit.findFirst({
       where: Object.keys(propFilter).length > 0 ? { id: unitId, property: propFilter } : { id: unitId },
     });

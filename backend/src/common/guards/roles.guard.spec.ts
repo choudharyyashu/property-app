@@ -38,7 +38,7 @@ describe('RolesGuard', () => {
   });
 
   it('rejects unauthorized role with 403 ForbiddenException', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN', 'PROPERTY_MANAGER']);
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['OWNER', 'PROPERTY_MANAGER']);
     expect(() => guard.canActivate(mockContext({ role: 'TENANT' }))).toThrow(ForbiddenException);
   });
 

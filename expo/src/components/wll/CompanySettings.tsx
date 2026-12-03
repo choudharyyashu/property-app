@@ -89,7 +89,7 @@ interface StaffUser {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
   const [role] = useAppRole();
-  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'admin';
+  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'owner';
   const [tab, setTab] = useState<SettingsTab>(initialTab || 'Company Profile');
 
   // ── 1. Company Profile ─────────────────────────────────────────────────────
@@ -761,7 +761,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Select
               label="ROLE"
               v={editRole}
-              opts={Array.from(new Set([editRole, 'Property Manager', 'Owner', 'Tenant', 'Maintenance Staff', 'Admin', 'Staff']))}
+              opts={Array.from(new Set([editRole, 'Property Manager', 'Owner', 'Tenant', 'Maintenance Staff', 'Staff']))}
               set={setEditRole}
             />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>

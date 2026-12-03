@@ -24,7 +24,6 @@ enum UserRole {
   OWNER
   TENANT
   STAFF
-  ADMIN
 }
 
 enum PropertyType {

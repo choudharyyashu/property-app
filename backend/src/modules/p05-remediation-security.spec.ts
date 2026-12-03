@@ -173,10 +173,10 @@ describe('P0.5 Remediation — Tenant Unit Assignment, PropertyStaff & Work Orde
       prisma.property.findFirst.mockResolvedValue({ id: 'prop-1', companyId: 'comp-a', name: 'P1' });
       prisma.user.findFirst.mockResolvedValue(null);
       await expect(
-        service.assignStaffToProperty({ propertyId: 'prop-1', staffId: 'admin-or-other-co' }, 'comp-a', 'mgr-1'),
+        service.assignStaffToProperty({ propertyId: 'prop-1', staffId: 'non-staff-or-other-co' }, 'comp-a', 'mgr-1'),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.user.findFirst).toHaveBeenCalledWith({
-        where: { id: 'admin-or-other-co', companyId: 'comp-a', role: UserRole.STAFF },
+        where: { id: 'non-staff-or-other-co', companyId: 'comp-a', role: UserRole.STAFF },
         select: { id: true, fullName: true, email: true },
       });
 
@@ -257,7 +257,7 @@ describe('P0.5 Remediation — Tenant Unit Assignment, PropertyStaff & Work Orde
       expect(prisma.__tx.workOrder.create).not.toHaveBeenCalled();
     });
 
-    it('preserves ADMIN / SUPER_ADMIN dispatch without managerId filter', async () => {
+    it('preserves SUPER_ADMIN dispatch without managerId filter', async () => {
       const prisma = createMockPrisma();
       prisma.maintenanceRequest.findFirst.mockResolvedValue({
         id: 'req-1',

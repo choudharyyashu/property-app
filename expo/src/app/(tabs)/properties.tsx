@@ -111,7 +111,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       .then((list) => {
         if (Array.isArray(list)) {
           setManagersList(
-            list.filter((u) => (u.role || '').toLowerCase().includes('manager') || (u.role || '').toLowerCase().includes('admin'))
+            list.filter((u) => (u.role || '').toLowerCase().includes('manager'))
           );
           setOwnersList(
             list.filter((u) => (u.role || '').toLowerCase().includes('owner'))

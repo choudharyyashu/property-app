@@ -31,7 +31,7 @@ export class UsersController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Get()
   listUsers(
     @Query('companyId') companyId?: string,
@@ -41,7 +41,7 @@ export class UsersController {
     return this.usersService.listForCompany(this.resolveCompanyId(user, companyId), role);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Post()
   createUser(
     @Body()
@@ -62,7 +62,7 @@ export class UsersController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Patch(':id')
   updateUser(
     @Param('id') id: string,
@@ -85,7 +85,7 @@ export class UsersController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,
@@ -102,7 +102,7 @@ export class UsersController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Delete(':id')
   deleteUser(
     @Param('id') id: string,

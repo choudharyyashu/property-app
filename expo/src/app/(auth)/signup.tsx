@@ -54,7 +54,6 @@ export default function SignupScreen() {
 
     const backendRoleMap: Record<AppUserRole, string> = {
       super_admin: 'SUPER_ADMIN',
-      admin: 'ADMIN',
       property_manager: 'PROPERTY_MANAGER',
       owner: 'OWNER',
       tenant: 'TENANT',
