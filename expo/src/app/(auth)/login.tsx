@@ -491,14 +491,14 @@ export default function LoginScreen() {
                 )}
               </TouchableOpacity>
 
-              {/* Secondary Action Button — only for self-registrable roles */}
-              {['owner', 'property_manager', 'tenant'].includes(selectedRole) && (
+              {/* Secondary Action Button — public self-registration strictly limited to Tenant accounts */}
+              {selectedRole === 'tenant' ? (
                 <TouchableOpacity
                   style={styles.secondaryButton}
                   onPress={() =>
                     router.push({
                       pathname: '/(auth)/signup',
-                      params: { role: selectedRole },
+                      params: { role: 'tenant' },
                     } as any)
                   }
                   activeOpacity={0.85}
@@ -507,6 +507,16 @@ export default function LoginScreen() {
                     Create New Account for {currentRoleItem.portalName}
                   </Text>
                 </TouchableOpacity>
+              ) : (
+                <Text style={{ fontSize: 11, color: '#64748B', textAlign: 'center', marginTop: 10, lineHeight: 16 }}>
+                  {selectedRole === 'owner'
+                    ? 'Owner accounts are provisioned by your Platform Super Admin.'
+                    : selectedRole === 'property_manager'
+                    ? 'Property Manager accounts are provisioned by your Portfolio Owner.'
+                    : selectedRole === 'staff'
+                    ? 'Maintenance Staff accounts are provisioned by your Property Manager.'
+                    : 'Super Admin access is pre-provisioned by platform security.'}
+                </Text>
               )}
             </View>
 

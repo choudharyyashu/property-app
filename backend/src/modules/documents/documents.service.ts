@@ -196,6 +196,18 @@ export class DocumentsService {
     });
   }
 
+  private cleanupOrphanedFile(file?: UploadedMulterFile) {
+    if (!file?.filename) return;
+    const diskPath = join(DOCUMENTS_UPLOAD_DIR, file.filename);
+    if (existsSync(diskPath)) {
+      try {
+        unlinkSync(diskPath);
+      } catch {
+        // Ignore cleanup errors for transient files
+      }
+    }
+  }
+
   async uploadFile(
     file: UploadedMulterFile,
     dto: UploadDocumentDto,
@@ -204,42 +216,49 @@ export class DocumentsService {
     actorRole?: string,
   ) {
     if (!companyId) {
+      this.cleanupOrphanedFile(file);
       throw new ForbiddenException('Verified company context is required to upload a document');
     }
     if (!file) {
       throw new BadRequestException('A file is required');
     }
-    const { resolvedTenantId } = await this.validateDocumentRefs(
-      companyId,
-      dto,
-      uploadedByUserId,
-      actorRole,
-    );
 
-    const sizeKb = Math.max(1, Math.round(file.size / 1024));
-    const formattedSize = sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
-
-    const created = await this.prisma.storedDocument.create({
-      data: {
+    try {
+      const { resolvedTenantId } = await this.validateDocumentRefs(
         companyId,
-        propertyId: dto.propertyId || null,
-        tenantId: resolvedTenantId,
-        leaseId: dto.leaseId || null,
-        uploadedByUserId: uploadedByUserId || null,
-        name: dto.name?.trim() || file.originalname,
-        category: dto.category?.trim() || 'General',
-        propertyName: dto.propertyName || null,
-        fileUrl: '',
-        storageKey: file.filename,
-        mimeType: file.mimetype || 'application/pdf',
-        fileSize: formattedSize,
-      },
-    });
+        dto,
+        uploadedByUserId,
+        actorRole,
+      );
 
-    return this.prisma.storedDocument.update({
-      where: { id: created.id },
-      data: { fileUrl: `/api/v1/documents/${created.id}/download` },
-    });
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      const formattedSize = sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
+
+      const created = await this.prisma.storedDocument.create({
+        data: {
+          companyId,
+          propertyId: dto.propertyId || null,
+          tenantId: resolvedTenantId,
+          leaseId: dto.leaseId || null,
+          uploadedByUserId: uploadedByUserId || null,
+          name: dto.name?.trim() || file.originalname,
+          category: dto.category?.trim() || 'General',
+          propertyName: dto.propertyName || null,
+          fileUrl: '',
+          storageKey: file.filename,
+          mimeType: file.mimetype || 'application/pdf',
+          fileSize: formattedSize,
+        },
+      });
+
+      return await this.prisma.storedDocument.update({
+        where: { id: created.id },
+        data: { fileUrl: `/api/v1/documents/${created.id}/download` },
+      });
+    } catch (error) {
+      this.cleanupOrphanedFile(file);
+      throw error;
+    }
   }
 
   async getDownloadStream(

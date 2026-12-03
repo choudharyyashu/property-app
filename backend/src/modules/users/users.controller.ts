@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { CreateUserDto, UpdateUserDto, UpdateUserStatusDto } from './dto/users.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -49,14 +50,7 @@ export class UsersController {
   @Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
   @Post()
   createUser(
-    @Body()
-    body: {
-      fullName: string;
-      email: string;
-      phone?: string;
-      role?: string;
-      password?: string;
-    },
+    @Body() body: CreateUserDto,
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
@@ -71,13 +65,7 @@ export class UsersController {
   @Patch(':id')
   updateUser(
     @Param('id') id: string,
-    @Body()
-    body: {
-      fullName?: string;
-      email?: string;
-      phone?: string;
-      role?: string;
-    },
+    @Body() body: UpdateUserDto,
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
@@ -94,7 +82,7 @@ export class UsersController {
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,
-    @Body() body: { status: 'Active' | 'Suspended' | 'Revoked' },
+    @Body() body: UpdateUserStatusDto,
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {

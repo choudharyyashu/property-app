@@ -751,7 +751,7 @@ export const pmStore = {
     notifyListeners();
   },
 
-  // Reset helper for testing
+  // Reset helper for logout / user session cleanup
   resetToDefaults: () => {
     properties = [...INITIAL_PROPERTIES];
     units = [...INITIAL_UNITS];
@@ -759,6 +759,22 @@ export const pmStore = {
     invoices = [];
     ledgerEntries = [...INITIAL_LEDGER_ENTRIES];
     notifyListeners();
+  },
+
+  clearSessionCache: async () => {
+    properties = [...INITIAL_PROPERTIES];
+    units = [...INITIAL_UNITS];
+    tenants = [...INITIAL_TENANTS];
+    invoices = [];
+    ledgerEntries = [...INITIAL_LEDGER_ENTRIES];
+    listeners.forEach((listener) => {
+      try {
+        listener();
+      } catch {
+        // Ignore listener error on reset
+      }
+    });
+    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   },
 };
 

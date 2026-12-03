@@ -138,6 +138,13 @@ export const permissionsStore = {
     await AsyncStorage.setItem(STORAGE_KEY_RBAC, JSON.stringify(next)).catch(() => {});
   },
 
+  reset: async () => {
+    matrixState = buildDefaultRbacMatrix();
+    initialized = false;
+    notify();
+    await AsyncStorage.removeItem(STORAGE_KEY_RBAC).catch(() => {});
+  },
+
   hasPermission: (roleInput: string | null | undefined, moduleName: RbacModule, action: RbacAction = 'VIEW'): boolean => {
     const role = normalizeRoleLabel(roleInput);
     if (role === 'Super Admin') return true;

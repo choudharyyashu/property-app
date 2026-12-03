@@ -3,9 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   calculateConvenienceFee,
   calculateLateFee,
@@ -17,7 +19,10 @@ import {
 
 @Injectable()
 export class BillingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {}
 
   async getSuperAdminSummary(actorRole?: string) {
     if (actorRole && actorRole.toUpperCase().replace(/\s+/g, '_') !== 'SUPER_ADMIN') {
@@ -388,7 +393,8 @@ export class BillingService {
     const method = dto.method || PaymentMethod.ACH_BANK_TRANSFER;
     const convenienceFee = calculateConvenienceFee(normalizedAmount, method);
 
-    return this.prisma.$transaction(async (tx) => {
+    let recipientUserId: string | null = null;
+    const result = await this.prisma.$transaction(async (tx) => {
       const tenantWhere: Prisma.TenantWhereInput = { id: dto.tenantId };
       if (managerId) {
         tenantWhere.leases = {
@@ -414,6 +420,7 @@ export class BillingService {
 
       const tenant = await tx.tenant.findFirst({ where: tenantWhere });
       if (!tenant) throw new NotFoundException('Tenant not found');
+      recipientUserId = tenant.userId || null;
 
       if (dto.invoiceId) {
         const ownedInvoice = await tx.rentInvoice.findFirst({
@@ -511,6 +518,22 @@ export class BillingService {
         creditBalance: allocation.creditBalance,
       };
     });
+
+    if (recipientUserId && this.notificationsService) {
+      try {
+        await this.notificationsService.createNotification({
+          userId: recipientUserId,
+          type: 'RENT_PAYMENT_RECORDED',
+          title: 'Rent Payment Recorded',
+          message: `Payment of $${normalizedAmount.toFixed(2)} confirmed (Ref: ${result.payment.referenceNo}).`,
+          actionRoute: '/(tabs)/rent',
+        });
+      } catch {
+        // Non-fatal notification delivery failure
+      }
+    }
+
+    return result;
   }
 
   async previewLateFee(invoiceId: string, companyId?: string, managerId?: string) {

@@ -23,13 +23,11 @@ const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
 export default function SignupScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
-  const rawRole = (params.role as AppUserRole) || 'tenant';
-  const signupRole: AppUserRole =
-    rawRole === 'owner' || rawRole === 'property_manager' || rawRole === 'tenant'
-      ? rawRole
-      : 'tenant';
-  const isOwner = signupRole === 'owner';
-  const isPropertyManager = signupRole === 'property_manager';
+  const requestedRole = String(params.role || 'tenant').toLowerCase();
+  const isPrivilegedRoleRequest = requestedRole !== 'tenant';
+  const signupRole: AppUserRole = 'tenant';
+  const isOwner = false;
+  const isPropertyManager = false;
 
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -90,8 +88,7 @@ export default function SignupScreen() {
           fullName: fullName.trim(),
           email: email.trim().toLowerCase(),
           password,
-          role: backendRoleMap[signupRole] || 'TENANT',
-          companyName: companyName.trim() || undefined,
+          role: 'TENANT',
           phone: phone.trim() || undefined,
         }),
       });
@@ -172,10 +169,8 @@ export default function SignupScreen() {
             <View style={styles.cardHeaderBox}>
               <Text style={styles.cardTitle}>Signup for {roleLabel}</Text>
               <Text style={styles.cardSubtitle}>
-                {isPropertyManager
-                  ? 'Create your verified enterprise property management account to oversee properties, units & tenants'
-                  : isOwner
-                  ? 'Create your verified property owner portal account to monitor investments & payouts'
+                {isPrivilegedRoleRequest
+                  ? 'Public registration is strictly limited to Resident / Tenant accounts. Privileged Owner, Property Manager, and Staff accounts are provisioned internally.'
                   : 'Create your verified resident portal account for rent & maintenance'}
               </Text>
             </View>

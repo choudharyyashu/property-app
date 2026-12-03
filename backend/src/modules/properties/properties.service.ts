@@ -99,7 +99,17 @@ export class PropertiesService {
           include: {
             leases: {
               where: { status: 'ACTIVE' },
-              include: { tenant: true },
+              include: {
+                tenant: {
+                  select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    phone: true,
+                    status: true,
+                  },
+                },
+              },
             },
           },
         },
@@ -111,7 +121,28 @@ export class PropertiesService {
       throw new NotFoundException(`Property with ID ${id} not found`);
     }
 
-    return property;
+    const sanitizedUnits = (property.units || []).map((unit: any) => ({
+      ...unit,
+      leases: (unit.leases || []).map((lease: any) => {
+        if (!lease?.tenant) return lease;
+        const t = lease.tenant;
+        return {
+          ...lease,
+          tenant: {
+            id: t.id,
+            name: t.name,
+            email: t.email,
+            phone: t.phone,
+            status: t.status,
+          },
+        };
+      }),
+    }));
+
+    return {
+      ...property,
+      units: sanitizedUnits,
+    };
   }
 
   private mapPropertyType(type?: string): PropertyType {

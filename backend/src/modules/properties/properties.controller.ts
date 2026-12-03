@@ -14,6 +14,11 @@ import {
 import { PropertiesService } from './properties.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
+import {
+  AssignManagerDto,
+  UpdatePropertyDto,
+  UpdateUnitDto,
+} from './dto/update-property.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -76,7 +81,7 @@ export class PropertiesController {
   @Patch('units/:unitId')
   async updateUnit(
     @Param('unitId') unitId: string,
-    @Body() updateUnitDto: Partial<CreateUnitDto>,
+    @Body() updateUnitDto: UpdateUnitDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.propertiesService.updateUnit(
@@ -151,7 +156,7 @@ export class PropertiesController {
   @Patch(':id')
   async update(
     @Param('id') id: string,
-    @Body() updateDto: Partial<CreatePropertyDto>,
+    @Body() updateDto: UpdatePropertyDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.propertiesService.update(
@@ -167,7 +172,7 @@ export class PropertiesController {
   @Patch(':id/assign-manager')
   async assignManager(
     @Param('id') id: string,
-    @Body() body: { managerId?: string | null },
+    @Body() body: AssignManagerDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     return this.propertiesService.assignManager(

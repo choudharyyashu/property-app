@@ -1,6 +1,22 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { i18nStore, TenantLangCode } from '@/utils/i18n';
+import { pmStore } from './pmStore';
+import { permissionsStore } from './permissionsStore';
+
+export const SESSION_STORAGE_KEYS_TO_CLEAR = [
+  '@whatslandlord_access_token',
+  '@whatslandlord_user',
+  '@wll_pm_store_v2',
+  '@whatslandlord_company_profile_v1',
+  '@whatslandlord_rbac_matrix_v1',
+] as const;
+
+export const PRESERVED_PREFERENCE_KEYS = [
+  '@whatslandlord_language',
+  '@whatslandlord_currency_v1',
+  '@whatslandlord_fx_rates_v1',
+] as const;
 
 export type AppUserRole =
   | 'super_admin'
@@ -131,18 +147,21 @@ export const roleStore = {
 
   logout: async () => {
     try {
-      await AsyncStorage.multiRemove(['@whatslandlord_access_token', '@whatslandlord_user']);
+      await AsyncStorage.multiRemove([...SESSION_STORAGE_KEYS_TO_CLEAR]);
     } catch {
       // Ignore AsyncStorage cleanup errors
     }
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.removeItem('@whatslandlord_access_token');
-        window.localStorage.removeItem('@whatslandlord_user');
+        for (const key of SESSION_STORAGE_KEYS_TO_CLEAR) {
+          window.localStorage.removeItem(key);
+        }
       }
     } catch {
       // Ignore localStorage cleanup errors
     }
+    await pmStore.clearSessionCache().catch(() => {});
+    await permissionsStore.reset().catch(() => {});
     currentOwnerMenu = 'dashboard';
     currentStaffMenu = 'dashboard';
     currentTenantMenu = 'dashboard';

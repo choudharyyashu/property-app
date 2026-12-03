@@ -1,11 +1,15 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException, Optional } from '@nestjs/common';
 import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {}
 
   async findAll(
     companyId?: string,
@@ -226,8 +230,8 @@ export class MaintenanceService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const workOrder = await tx.workOrder.create({
+    const workOrder = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.workOrder.create({
         data: {
           requestId,
           assignedUserId: dto.assignedUserId || null,
@@ -242,8 +246,24 @@ export class MaintenanceService {
         data: { status: MaintenanceStatus.SCHEDULED },
       });
 
-      return workOrder;
+      return created;
     });
+
+    if (dto.assignedUserId && this.notificationsService) {
+      try {
+        await this.notificationsService.createNotification({
+          userId: dto.assignedUserId,
+          type: 'WORK_ORDER_ASSIGNED',
+          title: 'New Work Order Assigned',
+          message: request.title || 'A maintenance work order has been assigned to you.',
+          actionRoute: '/(tabs)/maintenance',
+        });
+      } catch {
+        // Non-fatal notification delivery failure
+      }
+    }
+
+    return workOrder;
   }
 
   async getOverview(
