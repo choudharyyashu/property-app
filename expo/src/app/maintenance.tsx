@@ -368,6 +368,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     const target = effectiveSubMenu || activeDrawerMenu;
     if (target === 'Work Orders' || target === 'Maintenance - Work Orders') return 'Work Orders';
     if (target === 'Service Requests' || target === 'Maintenance - Requests') return 'Service Requests';
+    if (target === 'Violations & Code' || target === 'Maintenance - Violations') return 'Violations & Code';
     if (target === 'Maintenance Staff' || target === 'Maintenance - Staff') return 'Maintenance Staff';
     if (target === 'Violations & Code') return 'Violations & Code';
     return 'Dashboard';
@@ -609,6 +610,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       setActiveTab('Work Orders');
     } else if (activeDrawerMenu === 'Maintenance - Requests') {
       setActiveTab('Service Requests');
+    } else if (activeDrawerMenu === 'Maintenance - Violations') {
+      setActiveTab('Violations & Code');
     } else if (activeDrawerMenu === 'Maintenance - Staff') {
       setActiveTab('Maintenance Staff');
     } else if (activeDrawerMenu === 'Maintenance - Dashboard') {

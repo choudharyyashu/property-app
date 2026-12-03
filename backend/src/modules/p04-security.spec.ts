@@ -4,7 +4,6 @@ jest.mock('../common/guards/jwt-auth.guard', () => ({
 
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UserRole } from '@prisma/client';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { MaintenanceController } from './maintenance/maintenance.controller';
 import { MaintenanceService } from './maintenance/maintenance.service';

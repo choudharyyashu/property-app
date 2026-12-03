@@ -11,9 +11,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { OwnerPortalContent } from '../OwnerPortal';
 import { StaffPortalContent } from '../StaffPortal';
 import { TenantPortalContent } from '../TenantPortal';
-import { TenantDashboardView } from '../TenantDashboard';
-
-export { TenantDashboardView };
 
 // ============================================================================
 // DASHBOARD TYPES & DEFINITIONS (5 CORE APPLICATION DASHBOARDS)

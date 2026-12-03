@@ -56,7 +56,6 @@ export function GlobalNavigationDrawer() {
 
   const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
     Overview: 'Dashboard',
-    'AI Assistant': 'AI Assistant',
     Properties: 'Properties',
     Tenants: 'Tenants',
     Owners: 'Owners (Owner Payouts)',
@@ -139,15 +138,6 @@ export function GlobalNavigationDrawer() {
         router.replace('/(tabs)/dashboard' as any);
       },
     },
-    /* {
-      id: 'AI Assistant',
-      label: 'AI Assistant',
-      icon: 'sparkles-outline',
-      badge: 'PRO',
-      action: () => {
-        router.push('/ai-assistant' as any);
-      },
-    }, */
     {
       id: 'Properties',
       label: 'Properties',
@@ -340,6 +330,18 @@ export function GlobalNavigationDrawer() {
           },
         },
         {
+          id: 'Maintenance - Violations',
+          label: 'Violations & Code',
+          action: () => {
+            drawerStore.setActiveMenu('Maintenance - Violations');
+            try { router.setParams({ subMenu: 'Violations & Code' }); } catch (e) {}
+            router.push({
+              pathname: '/maintenance',
+              params: { subMenu: 'Violations & Code' },
+            } as any);
+          },
+        },
+        {
           id: 'Maintenance - Staff',
           label: 'Staff & Techs',
           action: () => {
@@ -403,6 +405,14 @@ export function GlobalNavigationDrawer() {
           },
         },
       ],
+    },
+    {
+      id: 'Accounting',
+      label: 'Expenses & Bills',
+      icon: 'receipt-outline',
+      action: () => {
+        router.push('/expenses' as any);
+      },
     },
     {
       id: 'Communications',

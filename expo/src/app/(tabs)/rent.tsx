@@ -52,17 +52,6 @@ interface InvoiceLineItem {
 }
 
 
-const RESIDENT_OPTIONS = [
-  {
-    label: 'Select Resident...',
-    unitLocation: 'Select Unit...',
-    monthlyRent: 1500,
-    phone: '+1 (555) 000-0000',
-    graceDays: 5,
-    lateFeeFlat: 50,
-  },
-];
-
 const PAYMENT_CHANNEL_OPTIONS = [
   'ACH Direct',
   'Check',
@@ -71,8 +60,6 @@ const PAYMENT_CHANNEL_OPTIONS = [
   'Wire Transfer',
   'Zelle',
 ];
-
-const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 
 function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   const { displayName, roleLabel } = useActiveUserBadge();

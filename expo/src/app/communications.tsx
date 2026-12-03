@@ -50,161 +50,13 @@ interface ChatConversation {
   messages: ChatMessage[];
 }
 
-const INITIAL_CONVERSATIONS: ChatConversation[] = [
-  {
-    id: 'conv-1',
-    name: 'Sarah Jenkins',
-    role: 'Tenant',
-    propertyUnit: 'Skyline Heights • Unit 101',
-    avatarInitials: 'SJ',
-    avatarColor: '#3B82F6',
-    onlineStatus: 'online',
-    lastMessage: 'When will the maintenance technician arrive today?',
-    lastTime: '10:42 AM',
-    unreadCount: 2,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'contact',
-        text: 'Good morning! Quick question regarding the water leak in my kitchen.',
-        timestamp: '10:30 AM',
-      },
-      {
-        id: 'm2',
-        sender: 'user',
-        text: 'Hello Sarah, maintenance order WO-8842 has been dispatched to Apex Plumbing.',
-        timestamp: '10:35 AM',
-        status: 'read',
-      },
-      {
-        id: 'm3',
-        sender: 'contact',
-        text: 'When will the maintenance technician arrive today?',
-        timestamp: '10:42 AM',
-      },
-    ],
-  },
-  {
-    id: 'conv-2',
-    name: 'Carlos Rodriguez',
-    role: 'Tenant',
-    propertyUnit: 'Parkview Condos • Unit 204',
-    avatarInitials: 'CR',
-    avatarColor: '#10B981',
-    onlineStatus: 'away',
-    lastMessage: 'I submitted the November rent payment confirmation.',
-    lastTime: 'Yesterday',
-    unreadCount: 0,
-    messages: [
-      {
-        id: 'm201',
-        sender: 'user',
-        text: 'Hi Carlos, friendly reminder that rent assessment is due on the 1st.',
-        timestamp: 'Nov 11, 2:00 PM',
-        status: 'read',
-      },
-      {
-        id: 'm202',
-        sender: 'contact',
-        text: 'I submitted the November rent payment confirmation.',
-        timestamp: 'Yesterday, 4:15 PM',
-      },
-      {
-        id: 'm203',
-        sender: 'user',
-        text: 'Received and verified in the collection ledger. Thank you!',
-        timestamp: 'Yesterday, 4:30 PM',
-        status: 'read',
-      },
-    ],
-  },
-  {
-    id: 'conv-3',
-    name: 'Robert Miller',
-    role: 'Property Owner',
-    propertyUnit: 'Portfolio: 4 Properties (12 Units)',
-    avatarInitials: 'RM',
-    avatarColor: '#8B5CF6',
-    onlineStatus: 'online',
-    lastMessage: 'Please review the quarterly net distribution statement.',
-    lastTime: 'Nov 11',
-    unreadCount: 1,
-    messages: [
-      {
-        id: 'm301',
-        sender: 'contact',
-        text: 'Hi, have the October owner distribution payouts cleared the bank?',
-        timestamp: 'Nov 11, 11:20 AM',
-      },
-      {
-        id: 'm302',
-        sender: 'contact',
-        text: 'Please review the quarterly net distribution statement.',
-        timestamp: 'Nov 11, 11:22 AM',
-      },
-    ],
-  },
-  {
-    id: 'conv-4',
-    name: 'Apex Plumbing Services',
-    role: 'Vendor / Contractor',
-    propertyUnit: 'HVAC & Plumbing Partner',
-    avatarInitials: 'AP',
-    avatarColor: '#F59E0B',
-    onlineStatus: 'offline',
-    lastMessage: 'Invoice #INV-9921 for Unit 101 boiler repair attached.',
-    lastTime: 'Nov 09',
-    unreadCount: 0,
-    messages: [
-      {
-        id: 'm401',
-        sender: 'contact',
-        text: 'Inspection completed at Skyline Heights Unit 101. Replaced pressure valve.',
-        timestamp: 'Nov 09, 3:10 PM',
-      },
-      {
-        id: 'm402',
-        sender: 'contact',
-        text: 'Invoice #INV-9921 for Unit 101 boiler repair attached.',
-        timestamp: 'Nov 09, 3:15 PM',
-      },
-    ],
-  },
-  {
-    id: 'conv-5',
-    name: 'Elena Rostova',
-    role: 'Leasing Applicant',
-    propertyUnit: 'Lead • Unit 302 Showing',
-    avatarInitials: 'ER',
-    avatarColor: '#EC4899',
-    onlineStatus: 'online',
-    lastMessage: 'Is the move-in date for Dec 1st still confirmed?',
-    lastTime: 'Nov 08',
-    unreadCount: 0,
-    messages: [
-      {
-        id: 'm501',
-        sender: 'contact',
-        text: 'Hello! I completed my tenant pre-screening application.',
-        timestamp: 'Nov 08, 1:00 PM',
-      },
-      {
-        id: 'm502',
-        sender: 'contact',
-        text: 'Is the move-in date for Dec 1st still confirmed?',
-        timestamp: 'Nov 08, 1:05 PM',
-      },
-    ],
-  },
-];
-
 export default function CommunicationsScreen() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
   const [activeTab, setActiveTab] = useState<'chat' | 'broadcast' | 'history'>('chat');
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
-  const [selectedConvId, setSelectedConvId] = useState<string>('conv-1');
+  const [selectedConvId, setSelectedConvId] = useState<string>('');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
   const [messageText, setMessageText] = useState('');
@@ -228,12 +80,12 @@ export default function CommunicationsScreen() {
         if (!res.ok || !active) return;
         const data = await res.json();
         if (!active) return;
-        if (Array.isArray(data?.conversations) && data.conversations.length > 0) {
+        if (Array.isArray(data?.conversations)) {
           setConversations(data.conversations);
           setSelectedConvId((prev) =>
             data.conversations.some((c: ChatConversation) => c.id === prev)
               ? prev
-              : data.conversations[0].id
+              : data.conversations[0]?.id || ''
           );
         }
         if (Array.isArray(data?.broadcasts)) {

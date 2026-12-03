@@ -17,126 +17,19 @@ import {
   DashboardsHub,
   DashboardId,
   ALL_DASHBOARDS,
-  TenantDashboardView,
 } from '@/components/wll/dashboards/AllDashboards';
-import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, roleStore, getAuthenticatedRoleSync } from '@/store/roleStore';
+import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, getAuthenticatedRoleSync } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { useCurrency } from '@/store/currencyStore';
 import { apiFetch } from '@/config/api';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
-import { useProperties, useUnits, pmStore } from '@/store/pmStore';
-
-// ============================================================================
-// PART 1 DATA: SUPER ADMIN (SAAS PLATFORM LEVEL)
-// ============================================================================
-interface SaasCompanyRecord {
-  id: string;
-  name: string;
-  legalEntity: string;
-  code: string;
-  contactName: string;
-  email: string;
-  phone: string;
-  plan: 'Starter' | 'Pro' | 'Enterprise';
-  mrr: string;
-  propertiesCount: number;
-  unitsCount: number;
-  status: 'Active' | 'Suspended';
-}
-
-const INITIAL_SAAS_COMPANIES: SaasCompanyRecord[] = [
-  {
-    id: 'comp-1',
-    name: 'Divine Real Estate Group',
-    legalEntity: 'Divine Holdings LLC',
-    code: 'WLL-DIV-01',
-    contactName: 'divine User',
-    email: 'admin@divinerealestate.com',
-    phone: '(512) 555-0192',
-    plan: 'Enterprise',
-    mrr: '$499/mo',
-    propertiesCount: 4,
-    unitsCount: 42,
-    status: 'Active',
-  },
-  {
-    id: 'comp-2',
-    name: 'Skyline Metro Properties',
-    legalEntity: 'Skyline Metro Inc.',
-    code: 'WLL-SKY-02',
-    contactName: 'Marcus Vance',
-    email: 'm.vance@skylinemetro.io',
-    phone: '(212) 555-0148',
-    plan: 'Pro',
-    mrr: '$199/mo',
-    propertiesCount: 2,
-    unitsCount: 18,
-    status: 'Active',
-  },
-  {
-    id: 'comp-3',
-    name: 'Oakridge Residential Mgmt',
-    legalEntity: 'Oakridge Partners LP',
-    code: 'WLL-OAK-03',
-    contactName: 'Elena Rostova',
-    email: 'elena@oakridgemgmt.com',
-    phone: '(305) 555-0174',
-    plan: 'Starter',
-    mrr: '$79/mo',
-    propertiesCount: 1,
-    unitsCount: 6,
-    status: 'Active',
-  },
-];
+import { useProperties, useUnits } from '@/store/pmStore';
 
 // ============================================================================
 // PART 2 DATA: PROPERTY MANAGER / COMPANY ADMIN (OPERATIONAL LEVEL)
 // ============================================================================
-const HERO_METRICS = [
-  {
-    id: 'rev',
-    label: 'MONTHLY REVENUE',
-    value: '$4,000',
-    badge: 'Active Lease Rent',
-    badgeColor: '#10B981',
-    icon: 'cash-outline',
-    iconColor: '#10B981',
-    drilldownKey: 'revenue',
-  },
-  {
-    id: 'exp',
-    label: 'EXPENSES',
-    value: '$1,250',
-    badge: 'Paid this month',
-    badgeColor: '#64748B',
-    icon: 'receipt-outline',
-    iconColor: '#EF4444',
-    drilldownKey: 'expenses',
-  },
-  {
-    id: 'props',
-    label: 'TOTAL PROPERTIES',
-    value: '1',
-    badge: 'Active Portfolio',
-    badgeColor: '#3B82F6',
-    icon: 'business-outline',
-    iconColor: '#3B82F6',
-    drilldownKey: 'properties',
-  },
-  {
-    id: 'units',
-    label: 'TOTAL UNITS',
-    value: '2',
-    badge: 'Across all assets',
-    badgeColor: '#64748B',
-    icon: 'home-outline',
-    iconColor: '#38BDF8',
-    drilldownKey: 'occupied',
-  },
-];
-
 const INCOME_EXPENSE_DATA = [
   { month: 'May', income: 0, expense: 0 },
   { month: 'Jun', income: 0, expense: 0 },
@@ -471,85 +364,6 @@ function PropertyManagerDashboardView({
     null
   );
   const [drilldownSearch, setDrilldownSearch] = useState('');
-
-  // Part 1 (Super Admin) States
-  const [companiesList, setCompaniesList] = useState<SaasCompanyRecord[]>(
-    INITIAL_SAAS_COMPANIES
-  );
-  const [showAddCompanyModal, setShowAddCompanyModal] = useState(false);
-  const [newCompName, setNewCompName] = useState('');
-  const [newCompEntity, setNewCompEntity] = useState('');
-  const [newCompCode, setNewCompCode] = useState('');
-  const [newCompAdminName, setNewCompAdminName] = useState('');
-  const [newCompEmail, setNewCompEmail] = useState('');
-  const [newCompPassword, setNewCompPassword] = useState('12345678');
-  const [newCompPhone, setNewCompPhone] = useState('');
-  const [newCompPlan, setNewCompPlan] = useState<
-    'Starter' | 'Pro' | 'Enterprise'
-  >('Pro');
-
-  const handleCreateCompany = () => {
-    const cName = newCompName.trim() || 'Horizon Estates LLC';
-    const cEntity = newCompEntity.trim() || `${cName} Holdings`;
-    const cCode =
-      newCompCode.trim() ||
-      `WLL-${cName.slice(0, 3).toUpperCase()}-0${companiesList.length + 1}`;
-    const cAdmin = newCompAdminName.trim() || 'Alex Morgan';
-    const cEmail = newCompEmail.trim() || 'admin@horizonestates.com';
-    const cPhone = newCompPhone.trim() || '(415) 555-0188';
-    const mrrMap = {
-      Starter: '$79/mo',
-      Pro: '$199/mo',
-      Enterprise: '$499/mo',
-    };
-
-    const created: SaasCompanyRecord = {
-      id: `comp-${Date.now()}`,
-      name: cName,
-      legalEntity: cEntity,
-      code: cCode,
-      contactName: cAdmin,
-      email: cEmail,
-      phone: cPhone,
-      plan: newCompPlan,
-      mrr: mrrMap[newCompPlan],
-      propertiesCount: 1,
-      unitsCount: 10,
-      status: 'Active',
-    };
-
-    setCompaniesList((prev) => [created, ...prev]);
-    setNewCompName('');
-    setNewCompEntity('');
-    setNewCompCode('');
-    setNewCompAdminName('');
-    setNewCompEmail('');
-    setNewCompPhone('');
-    setShowAddCompanyModal(false);
-
-    Alert.alert(
-      'Client Company Onboarded',
-      `✓ Organization "${cName}" (${cCode}) created\n✓ Property Manager login auto-created for ${cEmail}\n✓ ${newCompPlan} Plan (${mrrMap[newCompPlan]}) invoice generated.`
-    );
-  };
-
-  const toggleCompanyStatus = (id: string) => {
-    setCompaniesList((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, status: c.status === 'Active' ? 'Suspended' : 'Active' }
-          : c
-      )
-    );
-  };
-
-  const handleCascadeDeleteCompany = (comp: SaasCompanyRecord) => {
-    setCompaniesList((prev) => prev.filter((c) => c.id !== comp.id));
-    Alert.alert(
-      'Cascaded Cleanup Complete',
-      `Deleted "${comp.name}" along with its linked properties, units, leases, and tenant records.`
-    );
-  };
 
   useEffect(() => {
     let active = true;
@@ -905,8 +719,8 @@ function PropertyManagerDashboardView({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {[
                   { label: 'Super Admins', count: superAdminStats?.roleCounts?.superAdmins ?? 0, color: '#7C3AED', bg: '#F5F3FF' },
-                  { label: 'Property Managers', count: superAdminStats?.roleCounts?.managers ?? 0, color: '#2563EB', bg: '#EFF6FF' },
                   { label: 'Owners', count: superAdminStats?.roleCounts?.owners ?? 0, color: '#059669', bg: '#ECFDF5' },
+                  { label: 'Property Managers', count: superAdminStats?.roleCounts?.managers ?? 0, color: '#2563EB', bg: '#EFF6FF' },
                   { label: 'Tenants', count: superAdminStats?.roleCounts?.tenants ?? 0, color: '#0284C7', bg: '#F0F9FF' },
                   { label: 'Maintenance Staff', count: superAdminStats?.roleCounts?.staff ?? 0, color: '#D97706', bg: '#FFFBEB' },
                 ].map((item) => (
@@ -977,14 +791,11 @@ function PropertyManagerDashboardView({
 
             <View style={styles.premiumCard}>
               <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardTitle}>Recent Properties & Quick Actions</Text>
-                <TouchableOpacity onPress={() => router.push('/(tabs)/properties' as any)}>
-                  <Text style={{ fontSize: 12.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>View All →</Text>
-                </TouchableOpacity>
+                <Text style={styles.cardTitle}>Recent Properties & Portfolios</Text>
               </View>
               {(superAdminStats?.recentProperties?.length ?? 0) === 0 ? (
                 <Text style={{ fontSize: 12.5, color: '#64748B', paddingVertical: 8 }}>
-                  No properties registered yet. Add a property from the Properties tab.
+                  No properties registered across owner portfolios yet.
                 </Text>
               ) : (
                 <View style={{ gap: 8, marginBottom: 12 }}>
@@ -1596,167 +1407,6 @@ function PropertyManagerDashboardView({
                   <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>View Rent Ledger →</Text>
                 </TouchableOpacity>
               )}
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================
-          SUPER ADMIN: + ADD COMPANY MODAL (Client Onboarding)
-          ================================================================ */}
-      <Modal
-        visible={showAddCompanyModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAddCompanyModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeaderRow}>
-              <View>
-                <Text style={styles.modalTitle}>Onboard Client Company</Text>
-                <Text style={styles.modalSubtitle}>
-                  Creates Org + Property Manager Login + SaaS Subscription
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowAddCompanyModal(false)}>
-                <Ionicons name="close" size={20} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              style={{ maxHeight: 420 }}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Text style={styles.inputLabel}>COMPANY NAME *</Text>
-              <TextInput
-                value={newCompName}
-                onChangeText={setNewCompName}
-                placeholder="e.g. Horizon Estates LLC"
-                placeholderTextColor="#64748B"
-                style={styles.modalInput}
-              />
-
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>LEGAL ENTITY NAME</Text>
-                  <TextInput
-                    value={newCompEntity}
-                    onChangeText={setNewCompEntity}
-                    placeholder="Horizon Holdings Inc"
-                    placeholderTextColor="#64748B"
-                    style={styles.modalInput}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>COMPANY CODE</Text>
-                  <TextInput
-                    value={newCompCode}
-                    onChangeText={setNewCompCode}
-                    placeholder="WLL-HOR-04"
-                    placeholderTextColor="#64748B"
-                    style={styles.modalInput}
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>MANAGER CONTACT NAME *</Text>
-              <TextInput
-                value={newCompAdminName}
-                onChangeText={setNewCompAdminName}
-                placeholder="e.g. Alex Morgan"
-                placeholderTextColor="#64748B"
-                style={styles.modalInput}
-              />
-
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>MANAGER EMAIL *</Text>
-                  <TextInput
-                    value={newCompEmail}
-                    onChangeText={setNewCompEmail}
-                    placeholder="manager@company.com"
-                    placeholderTextColor="#64748B"
-                    autoCapitalize="none"
-                    style={styles.modalInput}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>PHONE</Text>
-                  <TextInput
-                    value={newCompPhone}
-                    onChangeText={setNewCompPhone}
-                    placeholder="(415) 555-0188"
-                    placeholderTextColor="#64748B"
-                    style={styles.modalInput}
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>INITIAL PASSWORD</Text>
-              <TextInput
-                value={newCompPassword}
-                onChangeText={setNewCompPassword}
-                placeholder="••••••••"
-                placeholderTextColor="#64748B"
-                style={styles.modalInput}
-              />
-
-              <Text style={styles.inputLabel}>SELECT SAAS PLAN</Text>
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-                {(['Starter', 'Pro', 'Enterprise'] as const).map((pl) => {
-                  const selected = newCompPlan === pl;
-                  return (
-                    <TouchableOpacity
-                      key={pl}
-                      onPress={() => setNewCompPlan(pl)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 9,
-                        borderRadius: 8,
-                        alignItems: 'center',
-                        backgroundColor: selected ? '#1765F5' : '#F8FAFF',
-                        borderWidth: 1,
-                        borderColor: selected ? '#1765F5' : '#DCE6F5',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: selected ? '#FFFFFF' : '#64748B',
-                          fontSize: 11.5,
-                          fontWeight: '800',
-                        }}
-                      >
-                        {pl}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'flex-end',
-                gap: 10,
-                marginTop: 8,
-              }}
-            >
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setShowAddCompanyModal(false)}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.addCompanyBtn}
-                onPress={handleCreateCompany}
-              >
-                <Text style={styles.addCompanyBtnText}>Create Company</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>

@@ -22,7 +22,6 @@ export const RBAC_MODULES = [
   'Reports',
   'Communication',
   'Notifications',
-  'AI Assistant',
 ] as const;
 
 export const RBAC_ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'APPROVE', 'EXPORT'] as const;

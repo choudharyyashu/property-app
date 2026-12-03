@@ -5,13 +5,6 @@ import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { useAppRole } from '@/store/roleStore';
 import { router } from 'expo-router';
-import {
-  usePermissions,
-  RBAC_ROLES,
-  RBAC_MODULES as MODULES,
-  RBAC_ACTIONS as ACTIONS,
-} from '@/store/permissionsStore';
-import { SafeAreaView } from 'react-native';
 
 const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 import {
@@ -21,9 +14,7 @@ import {
   TouchableOpacity,
   TextInput,
   Alert,
-  Modal,
   StyleSheet,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -42,32 +33,6 @@ const TIMEZONES = [
   'UTC (Coordinated Universal Time)',
 ];
 const CURRENCIES = ['USD ($)', 'EUR (\u20AC)', 'GBP (\u00A3)', 'INR (\u20B9)'];
-const SAAS_PLANS = [
-  { name: 'Starter', price: 49, props: 10, units: 100, desc: 'Up to 10 properties & 100 units' },
-  { name: 'Pro', price: 149, props: 50, units: 500, desc: 'Up to 50 properties & 500 units' },
-  { name: 'Enterprise', price: 299, props: 9999, units: 99999, desc: 'Unlimited properties, custom API access' },
-];
-const TIER_FEATURES = [
-  'PROPERTY MANAGEMENT',
-  'TENANT MANAGEMENT',
-  'RENT & PAYMENTS',
-  'MAINTENANCE MANAGEMENT',
-  'VENDOR MANAGEMENT',
-  'COMMUNICATION',
-  'PAYMENTS MADE EASY',
-];
-const TIERS = [
-  { name: 'Monthly Plan', price: 15, per: '/ month' },
-  { name: 'Yearly Plan', price: 120, per: '/ year ($10/mo)' },
-  { name: 'Pro Plan', price: 49, per: '/ month' },
-];
-const APPS = [
-  { id: 'twilio', name: 'Twilio SMS', cat: 'Communications', icon: 'chatbubble-outline' as const, color: '#F59E0B', desc: 'Configure Twilio to send tenant notices, announcements, and booking alerts via SMS.' },
-  { id: 'whatsapp', name: 'WhatsApp Business (Meta API)', cat: 'Communications', icon: 'logo-whatsapp' as const, color: '#10B981', desc: 'Configure Meta Cloud API to broadcast automated messages directly to tenant WhatsApp accounts.' },
-  { id: 'stripe', name: 'Stripe Payments', cat: 'Payments', icon: 'card-outline' as const, color: '#6366F1', desc: 'Connect Stripe to accept credit cards, debit cards, and Apple Pay from tenants directly.' },
-  { id: 'authnet', name: 'Authorize.Net Merchant', cat: 'Payments', icon: 'lock-closed-outline' as const, color: '#3B82F6', desc: 'Configure Authorize.Net to process credit cards and electronic checks (eChecks) safely.' },
-  { id: 'razorpay', name: 'Razorpay Gateway', cat: 'Payments', icon: 'flash-outline' as const, color: '#F43F5E', desc: 'Integrate Razorpay to accept UPI, netbanking, credit cards, and wallets from tenants.' },
-];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
@@ -84,29 +49,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const [helpPhone, setHelpPhone] = useState('+1 (800) 555-0199');
   const [tz, setTz] = useState(TIMEZONES[0]);
   const [cur, setCur] = useState(CURRENCIES[0]);
-
-  // ── 2. Asset & Portfolio Deletion ─────────────────────────────────────────
-  const [delTab, setDelTab] = useState<'Properties Deletion' | 'Units Deletion'>('Properties Deletion');
-  const [propList, setPropList] = useState([
-    { name: 'Property 1', activeLease: true },
-    { name: 'Skyline Heights', activeLease: false },
-  ]);
-  const [unitList, setUnitList] = useState([
-    { name: 'Property 1 — Room1', activeLease: true },
-    { name: 'Property 1 — R2', activeLease: false },
-  ]);
-  const [selProp, setSelProp] = useState('');
-  const [selUnit, setSelUnit] = useState('');
-  const [pwOpen, setPwOpen] = useState(false);
-  const [pw, setPw] = useState('');
-  const [pwVisible, setPwVisible] = useState(false);
-
-  // ── 3. Late Fee Policy ────────────────────────────────────────────────────
-  const [editPolicy, setEditPolicy] = useState(false);
-  const [grace, setGrace] = useState('10');
-  const [feeAmt, setFeeAmt] = useState('50');
-  const [feeType, setFeeType] = useState('Flat Fee ($)');
-  const [autoStatus, setAutoStatus] = useState('Active (Auto-Apply)');
 
   useEffect(() => {
     (async () => {
@@ -135,16 +77,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         if (res && res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
-          if (data?.gracePeriodDays !== undefined) setGrace(String(data.gracePeriodDays));
-          if (data?.lateFeeAmount !== undefined) setFeeAmt(String(data.lateFeeAmount));
-          if (data?.lateFeeType) {
-            const feeTypeUpper = String(data.lateFeeType).toUpperCase();
-            setFeeType(
-              feeTypeUpper === 'FLAT' || feeTypeUpper === 'FIXED'
-                ? 'Flat Fee ($)'
-                : 'Percentage (%)',
-            );
-          }
         }
       } catch {
         // Keep local defaults if offline
@@ -185,97 +117,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       Alert.alert('Save Warning', 'Saved locally, but could not reach the server.');
       setEditProfile(false);
     }
-  };
-
-  const persistLateFeePolicy = async () => {
-    try {
-      await apiFetch('/api/v1/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          lateFeeType: feeType.startsWith('Flat') ? 'FIXED' : 'PERCENTAGE',
-          lateFeeAmount: Number(feeAmt) || 0,
-          gracePeriodDays: parseInt(grace, 10) || 5,
-        }),
-      });
-    } catch {
-      // Ignore if offline
-    }
-  };
-
-  // ── 5. Roles & Permissions ────────────────────────────────────────────────
-  const [selRbacRole, setSelRbacRole] = useState('Property Manager');
-  const { matrix: storedMatrix, setMatrix: saveStoredMatrix } = usePermissions();
-  const [draftMatrix, setDraftMatrix] = useState(storedMatrix);
-
-  useEffect(() => {
-    setDraftMatrix(storedMatrix);
-  }, [storedMatrix]);
-
-  const matrix = draftMatrix;
-  const setMatrix = setDraftMatrix;
-
-  // ── 6. Payment Settings ───────────────────────────────────────────────────
-  const [editPolicy6, setEditPolicy6] = useState(false);
-  const [envMode, setEnvMode] = useState('Sandbox Test Mode');
-  const [merchantId, setMerchantId] = useState('merch_19A019X88b');
-  const [secretKey, setSecretKey] = useState('\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022');
-  const [showSecret, setShowSecret] = useState(false);
-  const [webhook, setWebhook] = useState('https://app.whatslandlord.com/api/v');
-  const [sendEmail, setSendEmail] = useState(true);
-  const [sendSms, setSendSms] = useState(true);
-  const [feeBearer, setFeeBearer] = useState('Tenant');
-
-  // ── 7. Subscription & Billing ─────────────────────────────────────────────
-  const [saasplan, setSaasPlan] = useState('Pro');
-  const [bCycle, setBCycle] = useState('Monthly');
-  const curSaasPlan = SAAS_PLANS.find((p) => p.name === saasplan) ?? SAAS_PLANS[1];
-  const saasPrice = bCycle === 'Yearly' ? Math.round(curSaasPlan.price * 12 * 0.85) : curSaasPlan.price;
-
-  // ── 8. Integrations ───────────────────────────────────────────────────────
-  const [intFilter, setIntFilter] = useState('All');
-  const [connectedApps, setConnectedApps] = useState<Record<string, boolean>>({ twilio: true, stripe: true });
-  const [connectApp, setConnectApp] = useState<string | null>(null);
-  const [apiKeyIn, setApiKeyIn] = useState('');
-  // Per-app credentials
-  const [twilioSid, setTwilioSid] = useState('');
-  const [twilioToken, setTwilioToken] = useState('');
-  const [waPid, setWaPid] = useState('');
-  const [waToken, setWaToken] = useState('');
-  const [sgKey, setSgKey] = useState('');
-
-  // ── 9. QuickBooks ─────────────────────────────────────────────────────────
-  const [qb, setQb] = useState(false);
-  const [qbSyncing, setQbSyncing] = useState(false);
-  const [qbSyncMsg, setQbSyncMsg] = useState<string | null>(null);
-
-  // ── Derived ───────────────────────────────────────────────────────────────
-  const mx = matrix[selRbacRole] || {};
-
-  // ── Deletion handler ──────────────────────────────────────────────────────
-  const authorizeDelete = () => {
-    const isProp = delTab === 'Properties Deletion';
-    const name = isProp ? selProp : selUnit;
-    const list = isProp ? propList : unitList;
-    const item = list.find((x) => x.name === name);
-    if (!item) return;
-    if (item.activeLease) {
-      Alert.alert('Active Lease Detected', `${name} still has an active resident lease. Terminate the lease before deleting.`);
-      return;
-    }
-    if (pw.length < 4) {
-      Alert.alert('Master Password Required', 'Enter your master admin password to authorize this deletion.');
-      return;
-    }
-    if (isProp) {
-      setPropList((p) => p.filter((x) => x.name !== name));
-      setSelProp('');
-    } else {
-      setUnitList((p) => p.filter((x) => x.name !== name));
-      setSelUnit('');
-    }
-    setPw('');
-    setPwOpen(false);
-    Alert.alert('Deleted', `${name} removed after master authorization. Cascading cleanup performed.`);
   };
 
   // ── Inner layout helpers ──────────────────────────────────────────────────
@@ -422,34 +263,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           </View>
         </View>
       )}
-
-      {/* ══ Master password modal (for deletion) ══ */}
-      <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={() => setPwOpen(false)}>
-        <View style={s.backdrop}>
-          <View style={s.modal}>
-            <View style={s.row}>
-              <Ionicons name="shield-half-outline" size={18} color="#F43F5E" />
-              <Text style={s.dangerTitle}>Master Authorization Required</Text>
-            </View>
-            <Text style={s.help}>Enter your account password to confirm deletion. This action is irreversible.</Text>
-            <View style={s.div} />
-            <Text style={s.lbl}>MASTER PASSWORD</Text>
-            <View style={[s.input, s.between]}>
-              <TextInput value={pw} onChangeText={setPw} secureTextEntry={!pwVisible} placeholder="Master password" placeholderTextColor="#64748B" style={{ flex: 1, color: '#0F172A' }} />
-              <TouchableOpacity onPress={() => setPwVisible(!pwVisible)}>
-                <Ionicons name={pwVisible ? 'eye-off-outline' : 'eye-outline'} size={16} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity style={s.dangerBtn} onPress={authorizeDelete}>
-              <Ionicons name="trash-outline" size={14} color="#FCA5A5" />
-              <Text style={s.dangerBtnTxt}>Verify & Delete</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => { setPwOpen(false); setPw(''); }}>
-              <Text style={[s.link, { textAlign: 'center' }]}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -510,17 +323,6 @@ function Select({ label, v, opts, set, off, placeholder }: {
           ))}
         </View>
       )}
-    </View>
-  );
-}
-
-function Usage({ label, pct }: { label: string; pct: number }) {
-  return (
-    <View>
-      <Text style={s.mut}>{label}</Text>
-      <View style={s.track}>
-        <View style={[s.fill, { width: `${Math.max(3, Math.min(100, pct))}%` }]} />
-      </View>
     </View>
   );
 }
