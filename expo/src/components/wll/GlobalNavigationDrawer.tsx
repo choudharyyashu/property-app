@@ -269,30 +269,6 @@ export function GlobalNavigationDrawer() {
           },
         },
         {
-          id: 'Maintenance - Work Orders',
-          label: 'Work Orders',
-          action: () => {
-            drawerStore.setActiveMenu('Maintenance - Work Orders');
-            try { router.setParams({ subMenu: 'Work Orders' }); } catch (e) {}
-            router.push({
-              pathname: '/maintenance',
-              params: { subMenu: 'Work Orders' },
-            } as any);
-          },
-        },
-        {
-          id: 'Maintenance - Violations',
-          label: 'Violations & Code',
-          action: () => {
-            drawerStore.setActiveMenu('Maintenance - Violations');
-            try { router.setParams({ subMenu: 'Violations & Code' }); } catch (e) {}
-            router.push({
-              pathname: '/maintenance',
-              params: { subMenu: 'Violations & Code' },
-            } as any);
-          },
-        },
-        {
           id: 'Maintenance - Staff',
           label: 'Staff & Techs',
           action: () => {

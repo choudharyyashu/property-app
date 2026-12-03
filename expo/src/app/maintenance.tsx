@@ -32,15 +32,11 @@ import { exportCsvFile } from '@/utils/exportFile';
 export type MaintenanceTab =
   | 'Dashboard'
   | 'Service Requests'
-  | 'Work Orders'
-  | 'Violations & Code'
   | 'Maintenance Staff';
 
 export const MAINTENANCE_TABS: MaintenanceTab[] = [
   'Dashboard',
   'Service Requests',
-  'Work Orders',
-  'Violations & Code',
   'Maintenance Staff',
 ];
 
@@ -122,11 +118,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
   const getInitialTab = (): MaintenanceTab => {
     const target = effectiveSubMenu || activeDrawerMenu;
-    if (target === 'Work Orders' || target === 'Maintenance - Work Orders') return 'Work Orders';
     if (target === 'Service Requests' || target === 'Maintenance - Requests') return 'Service Requests';
-    if (target === 'Violations & Code' || target === 'Maintenance - Violations') return 'Violations & Code';
     if (target === 'Maintenance Staff' || target === 'Maintenance - Staff') return 'Maintenance Staff';
-    if (target === 'Violations & Code') return 'Violations & Code';
     return 'Dashboard';
   };
 
@@ -345,12 +338,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
   useEffect(() => {
     const target = effectiveSubMenu;
-    if (target === 'Work Orders') {
-      setActiveTab('Work Orders');
-    } else if (target === 'Service Requests') {
+    if (target === 'Service Requests') {
       setActiveTab('Service Requests');
-    } else if (target === 'Violations & Code') {
-      setActiveTab('Violations & Code');
     } else if (target === 'Maintenance Staff') {
       setActiveTab('Maintenance Staff');
     } else if (target === 'Dashboard') {
@@ -359,12 +348,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   }, [effectiveSubMenu]);
 
   useEffect(() => {
-    if (activeDrawerMenu === 'Maintenance - Work Orders') {
-      setActiveTab('Work Orders');
-    } else if (activeDrawerMenu === 'Maintenance - Requests') {
+    if (activeDrawerMenu === 'Maintenance - Requests') {
       setActiveTab('Service Requests');
-    } else if (activeDrawerMenu === 'Maintenance - Violations') {
-      setActiveTab('Violations & Code');
     } else if (activeDrawerMenu === 'Maintenance - Staff') {
       setActiveTab('Maintenance Staff');
     } else if (activeDrawerMenu === 'Maintenance - Dashboard') {
@@ -375,6 +360,55 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   // ============================================================================
   // SUPERADMIN ACTIONS (SUSPEND / ACTIVATE / CREATE / TRANSFER)
   // ============================================================================
+
+  const handleDeleteTicket = (tkt: ServiceTicket) => {
+    const doDelete = async () => {
+      try {
+        const res = await apiFetch(`/api/v1/maintenance/${tkt.id}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = Array.isArray(data?.message)
+            ? data.message[0]
+            : data?.error?.message || data?.message || `Could not delete ticket (${res.status}).`;
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            window.alert(String(msg));
+          } else {
+            Alert.alert('Delete Failed', String(msg));
+          }
+          return;
+        }
+        setTickets((prev) => prev.filter((x) => x.id !== tkt.id));
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.alert(`Ticket ${tkt.requestNo} deleted.`);
+        } else {
+          Alert.alert('Ticket Deleted', `${tkt.requestNo} has been removed.`);
+        }
+      } catch {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.alert('Network error while deleting ticket.');
+        } else {
+          Alert.alert('Network Error', 'Could not reach server to delete ticket.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm(`Delete ticket ${tkt.requestNo} ("${tkt.title}")?`)
+      ) {
+        void doDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Delete Ticket', `Remove ${tkt.requestNo}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void doDelete() },
+    ]);
+  };
 
   const handleToggleStaffStatus = (staffId: string) => {
     setStaffUsers((prev) =>
@@ -750,7 +784,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           <TouchableOpacity
             style={s.metricCard}
             activeOpacity={0.8}
-            onPress={() => setActiveTab('Work Orders')}
+            onPress={() => setActiveTab('Service Requests')}
           >
             <Text style={s.metricCardLabel}>WORK ORDERS IN PROGRESS</Text>
             <Text style={[s.metricCardValue, { color: '#D97706' }]}>
@@ -763,7 +797,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           <TouchableOpacity
             style={s.metricCard}
             activeOpacity={0.8}
-            onPress={() => setActiveTab('Work Orders')}
+            onPress={() => setActiveTab('Service Requests')}
           >
             <Text style={s.metricCardLabel}>COMPLETED THIS MONTH</Text>
             <Text style={[s.metricCardValue, { color: '#059669' }]}>
@@ -778,7 +812,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           <TouchableOpacity
             style={s.metricCard}
             activeOpacity={0.8}
-            onPress={() => setActiveTab('Work Orders')}
+            onPress={() => setActiveTab('Service Requests')}
           >
             <Text style={s.metricCardLabel}>TOTAL MAINTENANCE COST</Text>
             <Text style={[s.metricCardValue, { color: '#DC2626' }]}>
@@ -1034,12 +1068,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={s.actionTrashBtn}
-                      onPress={() => {
-                        Alert.alert('Delete Ticket', `Remove ${tkt.requestNo}?`, [
-                          { text: 'Cancel' },
-                          { text: 'Delete', style: 'destructive', onPress: () => setTickets(tickets.filter((x) => x.id !== tkt.id)) },
-                        ]);
-                      }}
+                      onPress={() => handleDeleteTicket(tkt)}
                     >
                       <Ionicons name="trash-outline" size={16} color="#EF4444" />
                     </TouchableOpacity>
@@ -1531,10 +1560,10 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       <BrandHeader
         showBack
         title="Maintenance"
-        subtitle="Work Orders, Requests & Crew"
+        subtitle="Service Requests & Crew"
       />
 
-      {/* 5 Main Sub-Menus Tabs */}
+      {/* Maintenance Sub-Menu Tabs */}
       <View style={s.tabsHeaderWrapper}>
         <ScrollView
           horizontal
@@ -1563,8 +1592,6 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       <ScrollView contentContainerStyle={s.pageBody} showsVerticalScrollIndicator={false}>
         {activeTab === 'Dashboard' && renderDashboard()}
         {activeTab === 'Service Requests' && renderServiceRequests()}
-        {activeTab === 'Work Orders' && renderWorkOrders()}
-        {activeTab === 'Violations & Code' && renderViolations()}
         {activeTab === 'Maintenance Staff' && renderMaintenanceStaff()}
       </ScrollView>
 

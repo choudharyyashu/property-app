@@ -99,6 +99,8 @@ test('Portals and i18n remove hardcoded dummy records and fallback demo datasets
   assert.equal(staffSrc.includes('const INITIAL_STAFF_TASKS'), false);
   assert.equal(maintSrc.includes('const INITIAL_SERVICE_TICKETS'), false);
   assert.equal(maintSrc.includes('const INITIAL_WORK_ORDERS'), false);
+  assert.equal(maintSrc.includes('/api/v1/maintenance/${tkt.id}'), true);
+  assert.equal(maintSrc.includes('window.confirm'), true);
   for (const forbiddenMaint of [
     'Apex Property Management',
     'Divine Real Estate Group',
