@@ -378,17 +378,29 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [violations, setViolations] = useState<CodeViolation[]>([]);
   const [staffUsers, setStaffUsers] = useState<PlatformStaffUser[]>([]);
+  const [assignedProps, setAssignedProps] = useState<{ id: string; name: string }[]>([]);
+  const [selectedAssignPropId, setSelectedAssignPropId] = useState<string>('');
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [reqRes, woRes, staffRes] = await Promise.all([
+        const [reqRes, woRes, staffRes, propsRes] = await Promise.all([
           apiFetch('/api/v1/maintenance'),
           apiFetch('/api/v1/maintenance/work-orders'),
           apiFetch('/api/v1/maintenance/staff'),
+          apiFetch('/api/v1/properties'),
         ]);
         if (!active) return;
+
+        if (propsRes.ok) {
+          const propRows = (await propsRes.json()) as Array<Record<string, any>>;
+          if (Array.isArray(propRows)) {
+            setAssignedProps(
+              propRows.map((p) => ({ id: String(p.id), name: String(p.name || 'Property') })),
+            );
+          }
+        }
 
         if (reqRes.ok) {
           const rows = (await reqRes.json()) as Array<Record<string, any>>;
@@ -449,7 +461,13 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                 assignedCompany: 'Company Staff',
                 trade: 'General',
                 tradeIcon: 'construct-outline',
-                assignedProperties: ['All Properties'],
+                assignedProperties:
+                  Array.isArray(s.staffAssignments) && s.staffAssignments.length > 0
+                    ? s.staffAssignments
+                        .map((a: any) => a?.property?.name)
+                        .filter(Boolean)
+                        .join(', ')
+                    : 'Unassigned',
                 activeJobs: 0,
                 completedJobs: 0,
                 hourlyRate: 45,
@@ -658,25 +676,54 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     }
   };
 
-  const handleSaveStaffConfig = () => {
+  const handleSaveStaffConfig = async () => {
     if (!selectedStaffUser) return;
+    let nextAssignedProps = editStaffProps;
+
+    if (selectedAssignPropId) {
+      try {
+        const res = await apiFetch('/api/v1/maintenance/staff/assign', {
+          method: 'POST',
+          body: JSON.stringify({
+            propertyId: selectedAssignPropId,
+            staffId: selectedStaffUser.id,
+          }),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { message?: string };
+          Alert.alert('Assignment Failed', err.message || `Could not assign property (${res.status})`);
+          return;
+        }
+        const propName =
+          assignedProps.find((p) => p.id === selectedAssignPropId)?.name || editStaffProps;
+        nextAssignedProps =
+          selectedStaffUser.assignedProperties && selectedStaffUser.assignedProperties !== 'Unassigned'
+            ? `${selectedStaffUser.assignedProperties}, ${propName}`
+            : propName;
+      } catch {
+        Alert.alert('Network Error', 'Failed to assign staff member to property.');
+        return;
+      }
+    }
+
     setStaffUsers((prev) =>
-      prev.map((s) =>
-        s.id === selectedStaffUser.id
+      prev.map((st) =>
+        st.id === selectedStaffUser.id
           ? {
-              ...s,
+              ...st,
               trade: editStaffTrade,
-              assignedProperties: editStaffProps,
-              hourlyRate: Number(editStaffHourly) || s.hourlyRate,
-              emergencyRate: Number(editStaffEmergency) || s.emergencyRate,
+              assignedProperties: nextAssignedProps,
+              hourlyRate: Number(editStaffHourly) || st.hourlyRate,
+              emergencyRate: Number(editStaffEmergency) || st.emergencyRate,
             }
-          : s
+          : st
       )
     );
+    setSelectedAssignPropId('');
     setShowEditStaffModal(false);
     Alert.alert(
       'Staff Configuration Saved 🛠️',
-      `Technician: ${selectedStaffUser.name}\nTrade Specialty: ${editStaffTrade}\nAssigned Buildings: ${editStaffProps}\nHourly Rate: $${editStaffHourly}/hr`
+      `Technician: ${selectedStaffUser.name}\nTrade Specialty: ${editStaffTrade}\nAssigned Buildings: ${nextAssignedProps}\nHourly Rate: $${editStaffHourly}/hr`
     );
   };
 
@@ -1998,6 +2045,24 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   </View>
                 </View>
                 <View>
+                  <Text style={s.inputLabel}>ASSIGN TO PROPERTY (BACKEND)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {assignedProps.map((prop) => {
+                      const active = selectedAssignPropId === prop.id;
+                      return (
+                        <TouchableOpacity
+                          key={prop.id}
+                          style={[s.miniPill, active && s.miniPillActive]}
+                          onPress={() => {
+                            setSelectedAssignPropId(active ? '' : prop.id);
+                            if (!active) setEditStaffProps(prop.name);
+                          }}
+                        >
+                          <Text style={[s.miniPillText, active && s.miniPillTextActive]}>{prop.name}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                   <Text style={s.inputLabel}>PROPERTY ASSIGNMENTS (JURISDICTION)</Text>
                   <TextInput
                     style={s.dialogTextInput}
