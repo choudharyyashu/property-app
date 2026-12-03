@@ -2,17 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Local Backend URL (Active)
-const DEFAULT_API_PORT = 3000;
+// Local Backend URL (Commented Out)
+// const DEFAULT_API_PORT = 3000;
 
-// Live Railway Backend URL (Commented Out)
-// const LIVE_API_BASE_URL = 'https://property-app-backend-yashwant-production.up.railway.app';
+// Live Railway Backend URL (Active)
+const LIVE_API_BASE_URL = 'https://property-app-backend-yashwant-production.up.railway.app';
 const ACCESS_TOKEN_KEY = '@whatslandlord_access_token';
 
 /**
  * Resolves the backend API base URL:
  * 1. Explicit EXPO_PUBLIC_API_URL environment variable (if provided)
- * 2. Local backend fallback (10.0.2.2:3000 on Android, localhost:3000 on Web/iOS)
+ * 2. Live Railway backend fallback (with local fallback commented out)
  */
 export function getApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -20,11 +20,13 @@ export function getApiBaseUrl(): string {
     return envUrl.replace(/\/+$/, '');
   }
 
-  if (Platform.OS === 'android') {
-    return `http://10.0.2.2:${DEFAULT_API_PORT}`;
-  }
+  return LIVE_API_BASE_URL;
 
-  return `http://localhost:${DEFAULT_API_PORT}`;
+  // Local Backend Fallback (Commented Out)
+  // if (Platform.OS === 'android') {
+  //   return `http://10.0.2.2:${DEFAULT_API_PORT}`;
+  // }
+  // return `http://localhost:${DEFAULT_API_PORT}`;
 }
 
 export const API_BASE_URL = getApiBaseUrl();
