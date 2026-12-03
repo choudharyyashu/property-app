@@ -1609,13 +1609,16 @@ export function TenantPortalContent({
     } else if (q.includes('late') || q.includes('due') || q.includes('policy')) {
       reply = 'Rent is due on the 1st of every month. You receive a 5-day grace period until the 5th at 11:59 PM. On the 6th, a standard $50 late fee is automatically assessed.';
     } else if (q.includes('package') || q.includes('parcel') || q.includes('locker')) {
-      reply = `You have ${waitingPackageCount} package awaiting pickup in Smart Parcel Locker #14. Your one-time access code is 8821.`;
+      reply =
+        waitingPackageCount > 0 && packages[0]
+          ? `You have ${waitingPackageCount} package(s) awaiting pickup (${packages[0].lockerNumber}${packages[0].pinCode ? ` • PIN ${packages[0].pinCode}` : ''}).`
+          : 'You currently have 0 waiting packages.';
     } else if (q.includes('visitor') || q.includes('parking') || q.includes('guest')) {
-      reply = 'Guest parking spaces are located on Level P1 (spots marked G1-G20). Visitor passes are valid for 24 hours. Tap "Active Visitor Passes" on your dashboard to generate a gate PIN.';
+      reply = 'Guest parking and visitor passes can be viewed or managed from the Active Visitor Passes section on your dashboard.';
     } else if (q.includes('maintenance') || q.includes('emergency') || q.includes('repair')) {
-      reply = 'For emergency repairs (gas leak, flooding, electrical fire), please call the 24/7 on-call dispatcher at (555) 911-3829 immediately. For standard repairs, tap "Submit Repair Request" on your dashboard.';
+      reply = 'For urgent repairs, please contact your Property Manager immediately or submit a Maintenance Request from your dashboard.';
     } else {
-      reply = `Thank you for your question about "${query}". I have logged this request with your property manager Alex Rivera, and someone will follow up via in-app Messages shortly!`;
+      reply = `Thank you for your question about "${query}". Please send an in-app message to your Property Management Office for unit-specific assistance.`;
     }
 
     const aiMsg = { sender: 'ai' as const, text: reply, time: 'Just now' };
@@ -2964,7 +2967,7 @@ export function TenantPortalContent({
                       onPress={() =>
                         Alert.alert(
                           'WhatsApp Dispatch 🟢',
-                          `Launching WhatsApp chat with on-duty technician Marcus Vance for Ticket #${selectedTicketForDetail.id}.`
+                          `Opening technician contact for Ticket #${selectedTicketForDetail.id} (${selectedTicketForDetail.techName || 'Assigned Technician'}).`
                         )
                       }
                     >

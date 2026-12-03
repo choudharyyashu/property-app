@@ -6758,15 +6758,14 @@ export function OwnerPortalContent({
   // ==========================================================================
   function renderReportsPage() {
     const grossNum = Number(ownerSummary?.grossCollected ?? 0);
-    const expNum = Number(ownerSummary?.totalExpenses ?? 0) + Number(ownerSummary?.managementFee ?? 0);
-    const netNum = Number(ownerSummary?.netCashFlow ?? Math.max(0, grossNum - expNum));
-    const occNum = propertiesList.length > 0
-      ? Math.round(
-          (propertiesList.reduce((s, p) => s + Number(p.occupiedUnits || 0), 0) /
-            Math.max(1, propertiesList.reduce((s, p) => s + Number(p.totalUnits || 0), 0))) *
-            100,
-        )
-      : 0;
+    const expNum = Number(ownerSummary?.actualExpenses ?? 0) + Number(ownerSummary?.mgmtFee ?? 0);
+    const netNum = Number(ownerSummary?.netPayout ?? Math.max(0, grossNum - expNum));
+    const totalOwnedUnits = propertiesList.reduce((s, p) => s + (p.units?.length || 0), 0);
+    const occupiedOwnedUnits = propertiesList.reduce(
+      (s, p) => s + (p.units?.filter((u) => u.status === 'Occupied').length || 0),
+      0,
+    );
+    const occNum = totalOwnedUnits > 0 ? Math.round((occupiedOwnedUnits / totalOwnedUnits) * 100) : 0;
     const isCurrentYear = reportYear === '2026';
     const currentYearData = {
       operatingIncome: formatCurrency(isCurrentYear ? grossNum : 0),
@@ -6819,12 +6818,17 @@ export function OwnerPortalContent({
           taxYear: reportYear,
           status: 'Live DB',
           generatedDate: new Date().toISOString().slice(0, 10),
-          items: propertiesList.map((p) => ({
-            label: p.name,
-            sub: `${p.occupiedUnits}/${p.totalUnits} units occupied`,
-            category: p.type || 'Property',
-            amount: formatCurrency(p.monthlyRevenue || 0),
-          })),
+          items: propertiesList.map((p) => {
+            const pUnits = p.units || [];
+            const pOcc = pUnits.filter((u) => u.status === 'Occupied').length;
+            const pRev = pUnits.reduce((uSum, u) => uSum + Number(u.rent || 0), 0);
+            return {
+              label: p.name,
+              sub: `${pOcc}/${pUnits.length} units occupied`,
+              category: p.type || 'Property',
+              amount: formatCurrency(pRev),
+            };
+          }),
           totalLabel: `PORTFOLIO OCCUPANCY: ${occNum}% • NET CASH FLOW`,
           totalAmount: formatCurrency(isCurrentYear ? netNum : 0),
           notes: 'Derived strictly from live backend property records.',
@@ -7216,8 +7220,8 @@ export function OwnerPortalContent({
         {
           id: 'Property Manager',
           title: 'Property Manager',
-          person: 'Alex Rivera',
-          role: 'Senior Property Manager',
+          person: 'Property Manager',
+          role: 'Portfolio Property Management',
           icon: 'business-outline',
           description: 'Maintenance updates, tenant approval, lease renewals, property decisions.',
           badgeText: 'Online',
@@ -7225,17 +7229,17 @@ export function OwnerPortalContent({
         {
           id: 'Accountant',
           title: 'Accountant',
-          person: 'Elena Rostova',
-          role: 'Portfolio CPA & Controller',
+          person: 'Accounting Office',
+          role: 'Billing & Statements Desk',
           icon: 'calculator-outline',
-          description: 'Payouts delay, monthly P&L statements, tax deductions, 1099 forms.',
+          description: 'Payouts, monthly P&L statements, tax deductions, 1099 forms.',
           badgeText: 'Available',
         },
         {
           id: 'Leasing Lead',
           title: 'Leasing Lead',
-          person: 'Marcus Smith',
-          role: 'Director of Leasing & Marketing',
+          person: 'Leasing Team',
+          role: 'Leasing & Renewals Desk',
           icon: 'key-outline',
           description: 'Vacant units marketing, tenant screening status, rent rates.',
           badgeText: 'Available',
@@ -7243,8 +7247,8 @@ export function OwnerPortalContent({
         {
           id: 'Resident Representative',
           title: 'Resident Representative',
-          person: 'Sarah Jenkins',
-          role: 'Resident Relations Lead',
+          person: 'Resident Support',
+          role: 'Resident Relations Desk',
           icon: 'heart-outline',
           description: 'Tenant complaints, feedback, and community relations.',
           badgeText: 'Active',

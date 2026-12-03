@@ -2722,8 +2722,8 @@ export function StaffPortalContent({
                 <Ionicons name="shield-checkmark" size={20} color="#15803D" />
                 <Text style={styles.receiptSealText}>
                   {language === 'ES'
-                    ? 'Verificado digitalmente por Marcus Vance (Técnico #TECH-4402). Asignado al libro de cuentas del propietario.'
-                    : 'Digitally verified by Marcus Vance (Field Technician ID #TECH-4402). Reconciled in Owner Ledger.'}
+                    ? `Verificado digitalmente por ${techProfile.name || 'Personal de Mantenimiento'}. Registrado en el sistema.`
+                    : `Digitally verified by ${techProfile.name || 'Maintenance Staff'}. Recorded in backend work order ledger.`}
                 </Text>
               </View>
             </ScrollView>
