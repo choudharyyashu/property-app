@@ -2431,6 +2431,18 @@ export function OwnerPortalContent({
               </View>
               <Text style={styles.ownerQuickActionText} numberOfLines={1}>Tax Docs</Text>
             </TouchableOpacity>
+
+            {/* Shortcut 5: Property Managers */}
+            <TouchableOpacity
+              style={styles.ownerQuickActionItem}
+              onPress={() => router.push('/managers' as any)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.ownerQuickActionIconBox, { backgroundColor: '#EFF6FF' }]}>
+                <Ionicons name="people-circle" size={20} color="#1765F5" />
+              </View>
+              <Text style={styles.ownerQuickActionText} numberOfLines={1}>Manage PMs</Text>
+            </TouchableOpacity>
           </View>
         </View>
 

@@ -102,3 +102,13 @@ test('Portals and i18n remove hardcoded dummy records and fallback demo datasets
   assert.equal(ownerSrc.includes('Divyansh Pal 2'), false);
 });
 
+test('Owner Property Managers route (/managers) is restricted exclusively to owner role and wired to backend /users API', () => {
+  const managersSrc = readExpo('src/app/managers.tsx');
+  const drawerSrc = readExpo('src/components/wll/GlobalNavigationDrawer.tsx');
+  assert.equal(managersSrc.includes("ROUTE_ALLOWED_ROLES['/managers']"), true);
+  assert.equal(managersSrc.includes("role: 'PROPERTY_MANAGER'"), true);
+  assert.equal(managersSrc.includes('/api/v1/users?role=PROPERTY_MANAGER'), true);
+  assert.equal(managersSrc.includes('/assign-manager'), true);
+  assert.equal(drawerSrc.includes("router.push('/managers'"), true);
+});
+
