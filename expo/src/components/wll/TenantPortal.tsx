@@ -148,365 +148,19 @@ export interface TenantDoc {
 }
 
 // Initial Mock Datasets
-const INITIAL_NOTIFICATIONS: TenantNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'Upcoming Rent Payment Due',
-    body: 'Your monthly rent of $1,850.00 for Unit 202 is due on the 1st of next month.',
-    time: '2026-10-28 09:00 AM',
-    read: false,
-    type: 'rent',
-    statusBadge: 'Warning',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-  {
-    id: 'notif-2',
-    title: 'Package Delivered to Smart Locker #14',
-    body: 'FedEx delivered 1 parcel. Use PIN code 8821 to retrieve your parcel.',
-    time: 'Today 11:30 AM',
-    read: false,
-    type: 'package',
-    statusBadge: 'Info',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-  {
-    id: 'notif-3',
-    title: 'Upcoming Water Line Maintenance',
-    body: 'Scheduled preventive water valve inspection on Thursday between 10 AM - 1 PM. Please ensure taps are closed.',
-    time: '2026-10-27 02:15 PM',
-    read: false,
-    type: 'maintenance',
-    statusBadge: 'Urgent',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-  {
-    id: 'notif-4',
-    title: 'ACH Rent Payment Cleared & Settled',
-    body: 'Official payment receipt #RCP-847291-ZTR confirmed for October 2026 rent ($1,850.00). Balance is $0.00.',
-    time: '2026-10-01 09:30 AM',
-    read: true,
-    type: 'rent',
-    statusBadge: 'Success',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-  {
-    id: 'notif-5',
-    title: 'Rooftop Pool & Lounge Extended Hours',
-    body: 'The outdoor rooftop pool and fitness center are now open until 10:00 PM on weekends for all residents.',
-    time: '2026-10-20 11:00 AM',
-    read: true,
-    type: 'community',
-    statusBadge: 'Info',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-  {
-    id: 'notif-6',
-    title: 'Lease Renewal Option Available',
-    body: 'Your 12-month lock-in renewal rate for Unit 202 is ready. Review your contract addendum under Lease.',
-    time: '2026-10-25 04:00 PM',
-    read: false,
-    type: 'lease',
-    statusBadge: 'Info',
-    targetUnit: '202',
-    targetResident: 'Divyansh Pal',
-  },
-];
+const INITIAL_NOTIFICATIONS: TenantNotification[] = [];
 
-const INITIAL_TICKETS: MaintenanceTicketItem[] = [
-  {
-    id: 'REQ-5021',
-    title: 'test new fan',
-    category: 'Electrical',
-    priority: 'Medium',
-    status: 'In Progress',
-    preferredWindow: 'Mon/Wed Morning',
-    date: '2026-10-31',
-    desc: 'Testing high-speed ceiling fan installation, motor balance, and wall regulator wiring.',
-    techName: 'Marcus Vance (Senior Maintenance Specialist)',
-    eta: 'Today, 2:00 PM – 4:00 PM',
-    location: 'Stark 007 • Unit Room2',
-    comments: [
-      {
-        id: 'tc-fan-1',
-        sender: 'manager',
-        senderName: 'Property Manager',
-        text: 'Request accepted. Technician Marcus Vance scheduled for ceiling fan testing today.',
-        time: '2026-10-31 09:30 AM',
-      },
-      {
-        id: 'tc-fan-2',
-        sender: 'tech',
-        senderName: 'Marcus Vance (Senior Maintenance Specialist)',
-        text: 'Arriving at Unit Room2 with test meter and blade balancing kit at 2:00 PM.',
-        time: '2026-10-31 11:15 AM',
-      },
-      {
-        id: 'tc-fan-3',
-        sender: 'tenant',
-        senderName: 'Divyansh Pal (Resident)',
-        text: 'Sounds great Marcus! The apartment will be open.',
-        time: '2026-10-31 11:30 AM',
-      },
-    ],
-    urgency: 'Standard',
-    stage: 'in_progress',
-  },
-  {
-    id: 'REQ-5018',
-    title: 'Fan fitt',
-    category: 'Electrical',
-    priority: 'Medium',
-    status: 'Completed',
-    preferredWindow: 'Monday (Morning 8am - 12pm)',
-    date: '2026-10-31',
-    desc: 'Ceiling fan mounting bracket and electrical wiring installation for bedroom 2.',
-    techName: 'Alex Morgan (Maintenance Tech)',
-    eta: 'Completed 2026-10-31',
-    location: 'Stark 007 • Unit Room2',
-    resolutionNotes: 'Installed ceiling fan bracket securely, balanced fan blades, connected speed controller, and verified silent oscillation.',
-    comments: [
-      {
-        id: 'tc-fit-1',
-        sender: 'tech',
-        senderName: 'Alex Morgan (Maintenance Tech)',
-        text: 'Ceiling fan mounting and wiring completed. Verified rotation speed and noise levels.',
-        time: '2026-10-31 03:30 PM',
-      },
-      {
-        id: 'tc-fit-2',
-        sender: 'tenant',
-        senderName: 'Divyansh Pal (Resident)',
-        text: 'Thank you Alex! Working smoothly and quiet.',
-        time: '2026-10-31 03:45 PM',
-      },
-    ],
-    urgency: 'Standard',
-    stage: 'resolved',
-  },
-  {
-    id: 'REQ-4402',
-    title: 'Kitchen sink pipe leaking under counter',
-    category: 'Plumbing',
-    priority: 'Urgent',
-    status: 'In Progress',
-    preferredWindow: 'Monday (Morning 8am - 12pm)',
-    date: '2026-10-28',
-    desc: 'Since yesterday evening, cold water pipe is dripping heavily and filling up a bucket under the counter. Needs urgent P-trap or washer replacement.',
-    techName: 'Marcus Vance (Senior Maintenance Specialist)',
-    eta: 'Today, 2:00 PM – 4:00 PM',
-    location: 'Unit 202 - Apt 4B • Skyline Metro Apartments',
-    comments: [
-      {
-        id: 'tc-1',
-        sender: 'manager',
-        senderName: 'Alex Rivera (Property Manager)',
-        text: 'Hi Divyansh, Marcus Vance has been assigned to your ticket and dispatched with plumbing spares.',
-        time: 'Oct 28 10:30 AM',
-      },
-      {
-        id: 'tc-2',
-        sender: 'tenant',
-        senderName: 'Divyansh Pal (Resident)',
-        text: 'Thanks! I placed a bucket underneath. Please knock first as I work from home.',
-        time: 'Oct 28 10:45 AM',
-      },
-      {
-        id: 'tc-3',
-        sender: 'tech',
-        senderName: 'Marcus Vance (Senior Maintenance Specialist)',
-        text: 'Understood Divyansh. ETA is around 2:15 PM today with P-trap replacement parts.',
-        time: 'Oct 28 11:20 AM',
-      },
-    ],
-    urgency: 'Urgent',
-    stage: 'in_progress',
-  },
-  {
-    id: 'REQ-4389',
-    title: 'Living Room AC Cooling Failure & Low Airflow',
-    category: 'HVAC',
-    priority: 'High',
-    status: 'Assigned',
-    preferredWindow: 'Tuesday (Afternoon 12pm - 5pm)',
-    date: '2026-10-24',
-    desc: 'AC unit turns on and blower runs, but blowing ambient air without cooling. Temperature staying at 78°F.',
-    techName: 'David Chen (HVAC Certified Specialist)',
-    eta: 'Tomorrow, 1:00 PM – 3:30 PM',
-    location: 'Unit 202 - Apt 4B • Skyline Metro Apartments',
-    comments: [
-      {
-        id: 'tc-4',
-        sender: 'manager',
-        senderName: 'Alex Rivera (Property Manager)',
-        text: 'HVAC specialist David Chen assigned. Checking refrigerant levels and rooftop compressor.',
-        time: 'Oct 24 02:00 PM',
-      },
-    ],
-    urgency: 'Standard',
-    stage: 'in_progress',
-  },
-  {
-    id: 'REQ-4310',
-    title: 'Smoke detector periodic chirp in master bedroom',
-    category: 'Electrical',
-    priority: 'Medium',
-    status: 'Completed',
-    preferredWindow: 'Anytime / Emergency',
-    date: '2026-10-14',
-    desc: 'Ceiling detector chirps every 45 seconds indicating low 9V battery voltage.',
-    techName: 'Alex Morgan (Maintenance Tech)',
-    eta: 'Completed Oct 14',
-    location: 'Unit 202 - Apt 4B • Skyline Metro Apartments',
-    resolutionNotes: 'Replaced the 9V backup lithium battery and tested audio decibel levels. Smoke sensor calibrated and operational.',
-    comments: [
-      {
-        id: 'tc-5',
-        sender: 'tech',
-        senderName: 'Alex Morgan',
-        text: 'Battery replaced and sensor passed fire safety test successfully.',
-        time: 'Oct 14 04:15 PM',
-      },
-      {
-        id: 'tc-6',
-        sender: 'tenant',
-        senderName: 'Divyansh Pal (Resident)',
-        text: 'All quiet now, thank you for the quick resolution!',
-        time: 'Oct 14 04:30 PM',
-      },
-    ],
-    urgency: 'Standard',
-    stage: 'resolved',
-  },
-  {
-    id: 'REQ-4450',
-    title: 'Patio sliding glass door latch loose',
-    category: 'Carpentry',
-    priority: 'Low',
-    status: 'New',
-    preferredWindow: 'Weekend (Flexible)',
-    date: '2026-10-29',
-    desc: 'Sliding patio glass door lock mechanism requires jiggling to lock properly from inside.',
-    techName: 'Pending Dispatch',
-    eta: 'Scheduled for weekend inspection',
-    location: 'Unit 202 - Apt 4B • Skyline Metro Apartments',
-    comments: [
-      {
-        id: 'tc-7',
-        sender: 'manager',
-        senderName: 'Alex Rivera (Property Manager)',
-        text: 'Request registered. Reviewing weekend maintenance team schedule.',
-        time: 'Oct 29 09:10 AM',
-      },
-    ],
-    urgency: 'Standard',
-    stage: 'submitted',
-  },
-];
+const INITIAL_TICKETS: MaintenanceTicketItem[] = [];
 
-const INITIAL_RECEIPTS: PaymentReceipt[] = [
-  { id: 'pay-01', date: '2026-10-01', amount: '$1,850.00', method: 'Visa ending in 4242', status: 'Paid', refNumber: 'WLL-PAY-88910', period: 'October 2026 Rent' },
-  { id: 'pay-02', date: '2026-09-01', amount: '$1,850.00', method: 'Chase ACH (****9182)', status: 'Paid', refNumber: 'WLL-PAY-77124', period: 'September 2026 Rent' },
-  { id: 'pay-03', date: '2026-08-01', amount: '$1,850.00', method: 'Visa ending in 4242', status: 'Paid', refNumber: 'WLL-PAY-66519', period: 'August 2026 Rent' },
-];
+const INITIAL_RECEIPTS: PaymentReceipt[] = [];
 
-const INITIAL_LEDGER_ENTRIES: TenantLedgerEntry[] = [
-  {
-    id: 'led-1',
-    date: '2026-10-01',
-    type: 'Payment',
-    description: 'ACH Direct Rent Payment (Ref #RCP-847291-ZTR)',
-    referenceNumber: '#RCP-847291-ZTR',
-    invoiceAmount: '$0.00',
-    paymentAmount: '$1,850.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$0.00',
-    status: 'Cleared',
-  },
-  {
-    id: 'led-2',
-    date: '2026-10-01',
-    type: 'Invoice',
-    description: 'Monthly Rent Assessment (Oct 2026)',
-    referenceNumber: '#INV-2026-10-01',
-    invoiceAmount: '$1,850.00',
-    paymentAmount: '$0.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$1,850.00',
-    status: 'Paid',
-  },
-  {
-    id: 'led-3',
-    date: '2026-09-01',
-    type: 'Payment',
-    description: 'ACH Direct Rent Payment (Ref #RCP-739102-AQ)',
-    referenceNumber: '#RCP-739102-AQ',
-    invoiceAmount: '$0.00',
-    paymentAmount: '$1,850.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$0.00',
-    status: 'Cleared',
-  },
-  {
-    id: 'led-4',
-    date: '2026-09-01',
-    type: 'Invoice',
-    description: 'Monthly Rent Assessment (Sep 2026)',
-    referenceNumber: '#INV-2026-09-01',
-    invoiceAmount: '$1,850.00',
-    paymentAmount: '$0.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$1,850.00',
-    status: 'Paid',
-  },
-  {
-    id: 'led-5',
-    date: '2026-08-01',
-    type: 'Payment',
-    description: 'Initial Move-in & Rent Clearance (Ref #RCP-612984-MN)',
-    referenceNumber: '#RCP-612984-MN',
-    invoiceAmount: '$0.00',
-    paymentAmount: '$1,850.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$0.00',
-    status: 'Cleared',
-  },
-  {
-    id: 'led-6',
-    date: '2026-08-01',
-    type: 'Invoice',
-    description: 'Monthly Rent Assessment (Aug 2026)',
-    referenceNumber: '#INV-2026-08-01',
-    invoiceAmount: '$1,850.00',
-    paymentAmount: '$0.00',
-    additionalCharge: '$0.00',
-    runningBalance: '$1,850.00',
-    status: 'Paid',
-  },
-];
+const INITIAL_LEDGER_ENTRIES: TenantLedgerEntry[] = [];
 
-const INITIAL_VISITOR_PASSES: VisitorPass[] = [
-  { id: 'vp-1', guestName: 'David Miller', vehiclePlate: 'NY-CAMRY-49', validDate: '2026-10-29', pin: '4912', status: 'Active' },
-];
+const INITIAL_VISITOR_PASSES: VisitorPass[] = [];
 
-const INITIAL_PACKAGES: PackageItem[] = [
-  { id: 'pkg-1', carrier: 'FedEx Express', tracking: 'FX-88910244', lockerNumber: 'Locker #14', pinCode: '8821', receivedDate: 'Today 11:30 AM', status: 'Awaiting Pickup' },
-];
+const INITIAL_PACKAGES: PackageItem[] = [];
 
-const INITIAL_DOCS: TenantDoc[] = [
-  { id: 'doc-1', title: 'Signed_Lease_Agreement.pdf', category: 'Rental Agreement', size: '1.5 MB', date: 'Oct 31, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-2', title: 'Aadhaar_Card.pdf', category: 'Identity Proof (Govt ID)', size: '842 KB', date: 'Oct 25, 2026', fileType: 'image', hasFile: true },
-  { id: 'doc-3', title: 'Renters_Insurance_Policy.pdf', category: "Renter's Insurance", size: '1.4 MB', date: 'Oct 20, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-4', title: 'Official_Rent_Receipt_Oct.pdf', category: 'Receipts', size: '420 KB', date: 'Oct 01, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-5', title: 'Community_Rules_Handbook.pdf', category: 'Community Documents', size: '1.2 MB', date: 'Sep 15, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-6', title: 'Move_In_Inspection_Report.pdf', category: 'Inspection Reports', size: '1.1 MB', date: 'Aug 15, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-7', title: 'Annual_HVAC_Safety_Notice.pdf', category: 'Notices', size: '310 KB', date: 'Jul 10, 2026', fileType: 'pdf', hasFile: true },
-  { id: 'doc-8', title: 'Pending_Draft_Addendum.pdf', category: 'Rental Agreement', size: '0 KB', date: 'Jun 20, 2026', fileType: 'pdf', hasFile: false },
-];
+const INITIAL_DOCS: TenantDoc[] = [];
 
 // type TenantLangCode from @/utils/i18n
 
@@ -608,7 +262,18 @@ export function TenantPortalContent({
       }
 
       try {
-        const [leaseRes, invRes, payRes, maintRes, notifRes, meRes, tenantMeRes] = await Promise.all([
+        const [
+          leaseRes,
+          invRes,
+          payRes,
+          maintRes,
+          notifRes,
+          meRes,
+          tenantMeRes,
+          gatePassRes,
+          packageRes,
+          docsRes,
+        ] = await Promise.all([
           apiFetch('/api/v1/leases'),
           apiFetch('/api/v1/invoices'),
           apiFetch('/api/v1/payments'),
@@ -616,6 +281,9 @@ export function TenantPortalContent({
           apiFetch('/api/v1/notifications'),
           apiFetch('/api/v1/auth/me'),
           apiFetch('/api/v1/tenants/me'),
+          apiFetch('/api/v1/tenants/services/gate-passes'),
+          apiFetch('/api/v1/tenants/services/packages'),
+          apiFetch('/api/v1/documents'),
         ]);
 
         if (meRes.ok) {
@@ -623,6 +291,14 @@ export function TenantPortalContent({
           if (meData) {
             setLoggedInUser(meData);
             AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(meData)).catch(() => {});
+            if (meData.fullName) {
+              const nameParts = String(meData.fullName).trim().split(/\s+/);
+              setTenantName(String(meData.fullName));
+              setTenantFirstName(nameParts[0] || '');
+              setTenantLastName(nameParts.slice(1).join(' '));
+            }
+            if (meData.email) setTenantEmail(String(meData.email));
+            if (meData.phone) setTenantPhone(String(meData.phone));
           }
         }
 
@@ -630,8 +306,18 @@ export function TenantPortalContent({
           const tData = await tenantMeRes.json();
           if (tData && tData.id) {
             setTenantMeProfile(tData);
-            if (tData.name) setTenantName(String(tData.name));
+            if (tData.name) {
+              const nameParts = String(tData.name).trim().split(/\s+/);
+              setTenantName(String(tData.name));
+              setTenantFirstName(nameParts[0] || '');
+              setTenantLastName(nameParts.slice(1).join(' '));
+            }
+            if (tData.email) setTenantEmail(String(tData.email));
             if (tData.phone) setTenantPhone(String(tData.phone));
+            const balVal = Number(tData.balance || 0);
+            setOutstandingBalanceNum(balVal);
+            setOutstandingBalance(formatCurrency(balVal));
+            setIsRentPaid(balVal <= 0);
           }
         }
 
@@ -639,13 +325,75 @@ export function TenantPortalContent({
           const leasesData = await leaseRes.json();
           if (Array.isArray(leasesData) && leasesData.length > 0) {
             const firstActive = leasesData.find((l: any) => l.status === 'ACTIVE') || leasesData[0];
+            const monthlyRentNum = Number(firstActive?.monthlyRent || 0);
+            setActiveLeaseInfo({
+              propertyName: firstActive?.unit?.property?.name || 'Assigned Property',
+              unitNumber: firstActive?.unit?.unitNumber || 'Unit',
+              monthlyRent: monthlyRentNum,
+              securityDeposit: Number(firstActive?.securityDeposit || 0),
+              startDate: firstActive?.startDate ? String(firstActive.startDate).slice(0, 10) : '',
+              endDate: firstActive?.endDate ? String(firstActive.endDate).slice(0, 10) : '',
+              status: firstActive?.status || 'ACTIVE',
+            });
             if (firstActive?.unit?.property?.id) {
               setTenantPropertyId(String(firstActive.unit.property.id));
             }
             if (firstActive?.monthlyRent !== undefined) {
-              const formatted = `$${Number(firstActive.monthlyRent).toLocaleString()}`;
-              setCurrentRentAmount(formatted);
+              setCurrentRentAmount(formatCurrency(monthlyRentNum));
             }
+          } else {
+            setActiveLeaseInfo(null);
+            setCurrentRentAmount(formatCurrency(0));
+          }
+        }
+
+        if (gatePassRes.ok) {
+          const gpRows = await gatePassRes.json();
+          if (Array.isArray(gpRows)) {
+            setVisitorPasses(
+              gpRows.map((gp: any) => ({
+                id: gp.id,
+                guestName: gp.visitorName || gp.guestName || 'Guest',
+                vehiclePlate: gp.purpose || gp.vehiclePlate || '—',
+                validDate: gp.visitDate ? String(gp.visitDate).slice(0, 10) : '',
+                pin: gp.passCode || gp.pin || '',
+                status: gp.status === 'EXPIRED' ? 'Expired' : 'Active',
+              }))
+            );
+          }
+        }
+
+        if (packageRes.ok) {
+          const pkgRows = await packageRes.json();
+          if (Array.isArray(pkgRows)) {
+            setPackages(
+              pkgRows.map((pk: any) => ({
+                id: pk.id,
+                carrier: pk.carrier || 'Carrier',
+                tracking: pk.trackingNumber || pk.tracking || '',
+                lockerNumber: pk.lockerCode || pk.lockerNumber || 'Office',
+                pinCode: pk.lockerCode || pk.pinCode || '',
+                receivedDate: pk.deliveredAt ? String(pk.deliveredAt).slice(0, 10) : '',
+                status: pk.status === 'PICKED_UP' ? 'Picked Up' : 'Awaiting Pickup',
+              }))
+            );
+          }
+        }
+
+        if (docsRes.ok) {
+          const docRows = await docsRes.json();
+          if (Array.isArray(docRows)) {
+            setDocumentsList(
+              docRows.map((d: any) => ({
+                id: d.id,
+                title: d.name || 'Document',
+                category: d.category || 'General',
+                size: d.fileSize || '—',
+                date: d.createdAt ? String(d.createdAt).slice(0, 10) : '',
+                fileType: String(d.mimeType || '').includes('image') ? 'image' : 'pdf',
+                hasFile: Boolean(d.fileUrl || d.storageKey),
+              }))
+            );
           }
         }
 
@@ -836,11 +584,21 @@ export function TenantPortalContent({
   // AI Rent Notice Alert Banner State
   const [rentNoticeDismissed, setRentNoticeDismissed] = useState(false);
 
-  // Financial & Rent States
-  const [isRentPaid, setIsRentPaid] = useState(false);
-  const [currentRentAmount, setCurrentRentAmount] = useState('$1,850.00');
+  // Financial & Rent States (hydrated strictly from backend APIs; honest $0 defaults)
+  const [activeLeaseInfo, setActiveLeaseInfo] = useState<{
+    propertyName: string;
+    unitNumber: string;
+    monthlyRent: number;
+    securityDeposit: number;
+    startDate: string;
+    endDate: string;
+    status: string;
+  } | null>(null);
+  const [outstandingBalanceNum, setOutstandingBalanceNum] = useState<number>(0);
+  const [isRentPaid, setIsRentPaid] = useState(true);
+  const [currentRentAmount, setCurrentRentAmount] = useState('$0.00');
   const [outstandingBalance, setOutstandingBalance] = useState('$0.00');
-  const [dueDateText, setDueDateText] = useState('Due on November 1, 2026');
+  const [dueDateText, setDueDateText] = useState('No payment currently scheduled');
   const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>([]);
 
@@ -868,18 +626,18 @@ export function TenantPortalContent({
   } | null>(null);
 
   // ACH Bank Inputs
-  const [achHolderName, setAchHolderName] = useState('Divyansh Pal');
-  const [achBank, setAchBank] = useState('Chase');
+  const [achHolderName, setAchHolderName] = useState('');
+  const [achBank, setAchBank] = useState('');
   const [achAccountType, setAchAccountType] = useState<'Checking' | 'Savings'>('Checking');
-  const [achRouting, setAchRouting] = useState('021000021');
-  const [achAccount, setAchAccount] = useState('9822184910');
+  const [achRouting, setAchRouting] = useState('');
+  const [achAccount, setAchAccount] = useState('');
 
   // Card Inputs
-  const [cardHolder, setCardHolder] = useState('Divyansh Pal');
-  const [cardNum, setCardNum] = useState('4242 4242 4242 4242');
-  const [cardExp, setCardExp] = useState('12/28');
-  const [cardCvv, setCardCvv] = useState('883');
-  const [cardZip, setCardZip] = useState('10001');
+  const [cardHolder, setCardHolder] = useState('');
+  const [cardNum, setCardNum] = useState('');
+  const [cardExp, setCardExp] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardZip, setCardZip] = useState('');
 
   // Dynamic calculations
   const numericPayAmount = parseFloat(payAmountInput) || 0;
@@ -890,10 +648,10 @@ export function TenantPortalContent({
       ? numericPayAmount * 0.029
       : 4.99;
   const totalCharged = numericPayAmount + convenienceFee;
-  const remainingAfterPayment = Math.max(0, 1850 - numericPayAmount);
+  const remainingAfterPayment = Math.max(0, outstandingBalanceNum - numericPayAmount);
 
   // Screening Status State
-  const [screeningStatus, setScreeningStatus] = useState<'Approved' | 'Action Required' | 'Processing'>('Approved');
+  const [screeningStatus, setScreeningStatus] = useState<'Approved' | 'Action Required' | 'Processing'>('Processing');
   const [showScreeningModal, setShowScreeningModal] = useState(false);
 
   // Visitor Passes State
@@ -909,11 +667,11 @@ export function TenantPortalContent({
   // Lease Renewal & Move-Out States
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const [selectedRenewalTerm, setSelectedRenewalTerm] = useState<'12mo' | '24mo' | 'mtm'>('12mo');
-  const [showRenewalOfferBanner, setShowRenewalOfferBanner] = useState(true);
+  const [showRenewalOfferBanner, setShowRenewalOfferBanner] = useState(false);
   const [selectedOfferTerm, setSelectedOfferTerm] = useState<'3mo' | '6mo' | '9mo' | '12mo'>('12mo');
   const [showMoveOutModal, setShowMoveOutModal] = useState(false);
-  const [moveOutDate, setMoveOutDate] = useState('2027-10-31');
-  const [moveOutReason, setMoveOutReason] = useState('Relocation for employment');
+  const [moveOutDate, setMoveOutDate] = useState('');
+  const [moveOutReason, setMoveOutReason] = useState('');
   const [leaseAiQuestion, setLeaseAiQuestion] = useState('');
   const [leaseAiAnswer, setLeaseAiAnswer] = useState<string | null>(null);
 
@@ -923,7 +681,7 @@ export function TenantPortalContent({
   const [aiChatLog, setAiChatLog] = useState<Array<{ sender: 'user' | 'ai'; text: string; time: string }>>([
     {
       sender: 'ai',
-      text: 'Hello Divyansh! I am your 24/7 Resident AI Concierge. How can I help you with your apartment or building amenities today?',
+      text: 'Hello! I am your 24/7 Resident Concierge Assistant. How can I help you today?',
       time: 'Just now',
     },
   ]);
@@ -969,32 +727,18 @@ export function TenantPortalContent({
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocCategory, setNewDocCategory] = useState("Renter's Insurance");
   const [customDocCategory, setCustomDocCategory] = useState('');
-  const [selectedFileName, setSelectedFileName] = useState<string | null>('Renter_Insurance.pdf');
-  const [selectedFileSize, setSelectedFileSize] = useState<string | null>('1.4 MB');
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [selectedFileSize, setSelectedFileSize] = useState<string | null>(null);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
 
-  // In-App Communications & Messages State
+  // In-App Communications & Messages State (hydrated via messages / backend; starts empty)
   const [selectedDepartment, setSelectedDepartment] = useState<MessageDepartment>('Property Manager Office');
   const [mobileChatViewActive, setMobileChatViewActive] = useState(false);
   const [departmentThreads, setDepartmentThreads] = useState<Record<MessageDepartment, DepartmentChatItem[]>>({
-    'Property Manager Office': [
-      { id: 'pmo-1', sender: 'office', senderName: 'Property Manager', text: 'Hello! How can we help you today?', time: '11:15 AM' },
-      { id: 'pmo-2', sender: 'tenant', senderName: 'You', text: 'I would like to inquire about extending my parking slot.', time: '11:18 AM' },
-      { id: 'pmo-3', sender: 'office', senderName: 'Property Manager', text: 'Sure, we will check and get back to you shortly.', time: '11:20 AM' },
-    ],
-    'Leasing Office': [
-      { id: 'lso-1', sender: 'office', senderName: 'Leasing Lead', text: 'Hi Tenant, your 12-month lock-in rate is ready under the Lease menu.', time: 'Oct 28 02:15 PM' },
-      { id: 'lso-2', sender: 'tenant', senderName: 'You', text: 'Thank you! Does this include renewal of my tandem parking spot?', time: 'Oct 28 02:40 PM' },
-      { id: 'lso-3', sender: 'office', senderName: 'Leasing Lead', text: 'Yes, all terms and addendums remain locked at existing rate with 0% increase.', time: 'Oct 28 03:00 PM' },
-    ],
-    'Maintenance Team': [
-      { id: 'mnt-1', sender: 'office', senderName: 'Maintenance Specialist', text: 'Hi! Regarding request #REQ-4402, our technician will arrive today between 2:00 PM - 4:00 PM.', time: 'Today 10:15 AM' },
-      { id: 'mnt-2', sender: 'tenant', senderName: 'You', text: 'Thank you Marcus, I will be home to give access to the technician.', time: 'Today 10:30 AM' },
-    ],
-    'Accounting Office': [
-      { id: 'acc-1', sender: 'office', senderName: 'Accounting Manager', text: 'November rent invoice for $1,850.00 is posted. Account balance is currently $0.00.', time: 'Nov 01 09:00 AM' },
-      { id: 'acc-2', sender: 'tenant', senderName: 'You', text: 'Payment submitted via Auto-Debit ACH. Thanks Sarah!', time: 'Nov 01 09:20 AM' },
-    ],
+    'Property Manager Office': [],
+    'Leasing Office': [],
+    'Maintenance Team': [],
+    'Accounting Office': [],
   });
   const [tenantReplyText, setTenantReplyText] = useState('');
 
@@ -1007,22 +751,22 @@ export function TenantPortalContent({
   const [isSendingMessage, setIsSendingMessage] = useState(false);
 
   // Profile & Permits Form States
-  const [tenantFirstName, setTenantFirstName] = useState('Divyansh');
-  const [tenantLastName, setTenantLastName] = useState('Pal');
-  const [tenantName, setTenantName] = useState('Divyansh Pal');
-  const [tenantEmail, setTenantEmail] = useState('dd1@gmail.com');
-  const [tenantPhone, setTenantPhone] = useState('123456789');
+  const [tenantFirstName, setTenantFirstName] = useState('');
+  const [tenantLastName, setTenantLastName] = useState('');
+  const [tenantName, setTenantName] = useState('');
+  const [tenantEmail, setTenantEmail] = useState('');
+  const [tenantPhone, setTenantPhone] = useState('');
   const [tenantLanguage, setTenantLanguage] = useState('English (US)');
-  const [emergencyContact, setEmergencyContact] = useState('Robert Pal • (555) 918-0021');
-  const [vehicleInfo, setVehicleInfo] = useState('Toyota Camry (2022)');
+  const [emergencyContact, setEmergencyContact] = useState('Not provided');
+  const [vehicleInfo, setVehicleInfo] = useState('Not registered');
 
   // 3-Mode State Flow: 'view' | 'edit' | 'password'
   const [profileMode, setProfileMode] = useState<'view' | 'edit' | 'password'>('view');
 
   // Temporary Edit Form States
-  const [editFirstName, setEditFirstName] = useState('Divyansh');
-  const [editLastName, setEditLastName] = useState('Pal');
-  const [editPhone, setEditPhone] = useState('123456789');
+  const [editFirstName, setEditFirstName] = useState('');
+  const [editLastName, setEditLastName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
   const [editLanguage, setEditLanguage] = useState('English (US)');
 
   // Password Reset Form States
@@ -1035,8 +779,8 @@ export function TenantPortalContent({
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Permits State (Right Card)
-  const [registeredVehicle, setRegisteredVehicle] = useState('Toyota Camry (2022)');
-  const [registeredPet, setRegisteredPet] = useState('Golden Retriever (Dog)');
+  const [registeredVehicle, setRegisteredVehicle] = useState('None registered');
+  const [registeredPet, setRegisteredPet] = useState('None registered');
   const [permitsLanguage, setPermitsLanguage] = useState('English (US)');
   const [isEditingPermits, setIsEditingPermits] = useState(false);
   const [permitsSuccessMsg, setPermitsSuccessMsg] = useState<string | null>(null);
@@ -1050,21 +794,29 @@ export function TenantPortalContent({
   const currentTenantPdfInfo: TenantPdfInfo = React.useMemo(
     () => ({
       tenantName: tenantName || activeTenant?.fullName || 'Resident',
-      tenantEmail: tenantEmail || activeTenant?.email || 'resident@skylineapartments.com',
-      tenantPhone: tenantPhone || activeTenant?.phone || '(555) 000-0000',
-      propertyName: activeTenant?.property || 'Skyline Apartments',
-      propertyAddress: activeTenant
+      tenantEmail: tenantEmail || activeTenant?.email || '',
+      tenantPhone: tenantPhone || activeTenant?.phone || '',
+      propertyName: activeLeaseInfo?.propertyName || activeTenant?.property || 'Unassigned',
+      propertyAddress: activeLeaseInfo
+        ? `${activeLeaseInfo.propertyName}, Unit ${activeLeaseInfo.unitNumber}`
+        : activeTenant?.property && activeTenant.property !== 'Unassigned'
         ? `${activeTenant.property}, Unit ${activeTenant.unitNumber}`
-        : '102 Ocean View Blvd, Miami, FL',
-      unit: activeTenant ? `Unit ${activeTenant.unitNumber}` : 'Unit 1',
+        : 'Unassigned',
+      unit: activeLeaseInfo
+        ? `Unit ${activeLeaseInfo.unitNumber}`
+        : activeTenant?.unitNumber
+        ? `Unit ${activeTenant.unitNumber}`
+        : 'N/A',
       monthlyRent: currentRentAmount,
-      securityDeposit: activeTenant?.securityDeposit
+      securityDeposit: activeLeaseInfo?.securityDeposit
+        ? formatCurrency(activeLeaseInfo.securityDeposit)
+        : activeTenant?.securityDeposit
         ? `${formatCurrency(activeTenant.securityDeposit)}`
-        : currentRentAmount,
-      leaseStart: activeTenant?.leaseStart || 'November 1, 2026',
-      leaseEnd: activeTenant?.leaseEnd || 'October 31, 2027',
+        : formatCurrency(0),
+      leaseStart: activeLeaseInfo?.startDate || activeTenant?.leaseStart || 'N/A',
+      leaseEnd: activeLeaseInfo?.endDate || activeTenant?.leaseEnd || 'N/A',
     }),
-    [tenantName, tenantEmail, tenantPhone, activeTenant, currentRentAmount]
+    [tenantName, tenantEmail, tenantPhone, activeLeaseInfo, activeTenant, currentRentAmount]
   );
 
   useEffect(() => {
@@ -1096,16 +848,19 @@ export function TenantPortalContent({
         );
       }
 
-      const bal = activeTenant.balanceDue || 0;
-      const rent = activeTenant.monthlyRent || 1500;
-      setCurrentRentAmount(`${formatCurrency(rent)}`);
-      setOutstandingBalance(`${formatCurrency(bal)}`);
+      const bal = Number(tenantMeProfile?.balance ?? activeTenant.balanceDue ?? 0);
+      const rent = Number(activeLeaseInfo?.monthlyRent ?? activeTenant.monthlyRent ?? 0);
+      setOutstandingBalanceNum(bal);
+      setCurrentRentAmount(formatCurrency(rent));
+      setOutstandingBalance(formatCurrency(bal));
       setIsRentPaid(bal <= 0);
       setPayAmountInput(String(bal > 0 ? bal : rent));
       setDueDateText(
         bal > 0
           ? `Outstanding Balance: ${formatCurrency(bal)}`
-          : `Due on Day ${activeTenant.rentDueDay || 1} of month`
+          : activeLeaseInfo
+          ? `Due on Day ${activeTenant.rentDueDay || 1} of month`
+          : 'No active lease scheduled'
       );
 
       // Scoped Ledger strictly for this tenant
@@ -1134,13 +889,14 @@ export function TenantPortalContent({
         );
       }
     }
-  }, [activeTenant, storeLedger]);
+  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger]);
 
   // Handlers
   const handleOpenPayRent = () => {
     setPayModalStep('form');
     setPayOption('full');
-    setPayAmountInput(isRentPaid ? '0.00' : '1850.00');
+    const targetAmt = outstandingBalanceNum > 0 ? outstandingBalanceNum : (activeLeaseInfo?.monthlyRent || 0);
+    setPayAmountInput(targetAmt.toFixed(2));
     setShowPayRentModal(true);
   };
 
@@ -1585,14 +1341,7 @@ export function TenantPortalContent({
       });
   };
 
-  const isNoticeForTenant = (n: TenantNotification) => {
-    const unitMatch = !n.targetUnit || n.targetUnit === '202';
-    const residentMatch =
-      !n.targetResident ||
-      n.targetResident.toLowerCase().includes('divyansh') ||
-      n.targetResident === tenantName;
-    return unitMatch && residentMatch;
-  };
+  const isNoticeForTenant = (_n: TenantNotification) => true;
 
   const handleNotificationTap = async (n: TenantNotification) => {
     // Mark selected notification as read on backend + local state
@@ -1691,11 +1440,6 @@ export function TenantPortalContent({
   const handleDeleteNotification = (id: string, e?: any) => {
     if (e && e.stopPropagation) e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
-
-  const handleRestoreSampleNotifications = () => {
-    setNotifications(INITIAL_NOTIFICATIONS);
-    Alert.alert('Alerts Restored 🔔', 'Sample residency alerts have been reloaded.');
   };
 
     // Profile 3-Mode & Permits Handlers
@@ -2032,7 +1776,7 @@ export function TenantPortalContent({
             <View style={styles.dialogHeader}>
               <View>
                 <Text style={styles.dialogTitle}>Submit Rent Payment</Text>
-                <Text style={styles.dialogSub}>Unit 202 • Skyline Metro Apartments</Text>
+                <Text style={styles.dialogSub}>{currentTenantPdfInfo.propertyAddress}</Text>
               </View>
               <TouchableOpacity onPress={handleClosePayModal}>
                 <Ionicons name="close-circle" size={22} color="#94A3B8" />
@@ -2079,7 +1823,7 @@ export function TenantPortalContent({
                         PAY IN FULL
                       </Text>
                       <Text style={styles.payOptionSub}>
-                        {isRentPaid ? '$0.00' : '$1,850.00'}
+                        {outstandingBalanceNum > 0 ? outstandingBalance : currentRentAmount}
                       </Text>
                     </TouchableOpacity>
 
@@ -2090,7 +1834,8 @@ export function TenantPortalContent({
                       ]}
                       onPress={() => {
                         setPayOption('partial');
-                        setPayAmountInput('900.00');
+                        const halfAmt = ((outstandingBalanceNum > 0 ? outstandingBalanceNum : (activeLeaseInfo?.monthlyRent || 0)) / 2).toFixed(2);
+                        setPayAmountInput(halfAmt);
                       }}
                     >
                       <Text
@@ -2504,7 +2249,7 @@ export function TenantPortalContent({
             <View style={styles.dialogHeader}>
               <View>
                 <Text style={styles.dialogTitle}>Official Account Statement</Text>
-                <Text style={styles.dialogSub}>Unit 202 • Skyline Metro Apartments</Text>
+                <Text style={styles.dialogSub}>{currentTenantPdfInfo.propertyAddress}</Text>
               </View>
               <TouchableOpacity onPress={() => setShowPrintStatementModal(false)}>
                 <Ionicons name="close-circle" size={22} color="#94A3B8" />
@@ -2515,12 +2260,18 @@ export function TenantPortalContent({
               {/* Statement Resident Header */}
               <View style={styles.statementMetaBox}>
                 <View>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#142544' }}>Resident: Divyansh Pal</Text>
-                  <Text style={{ fontSize: 11, color: '#64748B' }}>Account No: WLL-TEN-2026-99214</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#142544' }}>
+                    Resident: {tenantName || 'Tenant'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                    Account ID: {loggedInUser?.id ? loggedInUser.id.slice(0, 8).toUpperCase() : '—'}
+                  </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#142544' }}>Statement Period</Text>
-                  <Text style={{ fontSize: 11, color: '#64748B' }}>YTD 2026 (Jan 1 - Oct 29)</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#142544' }}>Statement Status</Text>
+                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                    {ledgerEntries.length} Ledger Entries
+                  </Text>
                 </View>
               </View>
 
@@ -2562,24 +2313,36 @@ export function TenantPortalContent({
               </View>
 
               {/* Statement Totals */}
-              <View style={styles.calcBox}>
-                <View style={styles.calcRow}>
-                  <Text style={styles.calcLabel}>Total Billed YTD</Text>
-                  <Text style={styles.calcVal}>$7,400.00</Text>
-                </View>
-                <View style={styles.calcRow}>
-                  <Text style={styles.calcLabel}>Total Payments Settled</Text>
-                  <Text style={[styles.calcVal, { color: '#059669' }]}>
-                    {isRentPaid ? '$7,400.00' : '$5,550.00'}
-                  </Text>
-                </View>
-                <View style={styles.calcTotalRow}>
-                  <Text style={styles.calcTotalLabel}>Current Ending Balance</Text>
-                  <Text style={[styles.calcTotalVal, isRentPaid && { color: '#059669' }]}>
-                    {isRentPaid ? '$0.00' : '$1,850.00'}
-                  </Text>
-                </View>
-              </View>
+              {(() => {
+                const stInv = ledgerEntries.reduce(
+                  (acc, e) => acc + (parseFloat(String(e.invoiceAmount || '0').replace(/[^0-9.]/g, '')) || 0),
+                  0
+                );
+                const stPaid = ledgerEntries.reduce(
+                  (acc, e) => acc + (parseFloat(String(e.paymentAmount || '0').replace(/[^0-9.]/g, '')) || 0),
+                  0
+                );
+                return (
+                  <View style={styles.calcBox}>
+                    <View style={styles.calcRow}>
+                      <Text style={styles.calcLabel}>Total Billed YTD</Text>
+                      <Text style={styles.calcVal}>{formatCurrency(stInv)}</Text>
+                    </View>
+                    <View style={styles.calcRow}>
+                      <Text style={styles.calcLabel}>Total Payments Settled</Text>
+                      <Text style={[styles.calcVal, { color: '#059669' }]}>
+                        {formatCurrency(stPaid)}
+                      </Text>
+                    </View>
+                    <View style={styles.calcTotalRow}>
+                      <Text style={styles.calcTotalLabel}>Current Ending Balance</Text>
+                      <Text style={[styles.calcTotalVal, outstandingBalanceNum <= 0 && { color: '#059669' }]}>
+                        {outstandingBalance}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* Official Seal & Buttons */}
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
@@ -3658,7 +3421,9 @@ export function TenantPortalContent({
             <View style={styles.dialogHeader}>
               <View>
                 <Text style={styles.dialogTitle}>Lease Renewal Option</Text>
-                <Text style={styles.dialogSub}>Unit 202 • Current rate: $1,850/mo</Text>
+                <Text style={styles.dialogSub}>
+                  {currentTenantPdfInfo.unit} • Current rate: {currentRentAmount}/mo
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setShowRenewalModal(false)}>
                 <Ionicons name="close-circle" size={22} color="#94A3B8" />
@@ -3668,9 +3433,9 @@ export function TenantPortalContent({
             <Text style={styles.fieldSectionLabel}>SELECT EXTENSION TERM</Text>
             <View style={{ gap: 8, marginVertical: 8 }}>
               {[
-                { id: '12mo', title: '12-Month Rate Lock (Recommended)', rate: '$1,850 / mo', note: 'Current rate guaranteed, $0 renewal fee' },
-                { id: '24mo', title: '24-Month Long-Term Rate', rate: '$1,825 / mo', note: '$25/mo Multi-Year Resident Discount' },
-                { id: 'mtm', title: 'Month-to-Month Flexibility', rate: '$1,975 / mo', note: 'Flexible 30-day move-out notice' },
+                { id: '12mo', title: '12-Month Rate Lock (Recommended)', rate: `${currentRentAmount} / mo`, note: 'Current lease rate, $0 renewal fee' },
+                { id: '24mo', title: '24-Month Long-Term Rate', rate: 'Request quote', note: 'Subject to management confirmation' },
+                { id: 'mtm', title: 'Month-to-Month Flexibility', rate: 'Request quote', note: 'Flexible 30-day move-out notice' },
               ].map((term) => {
                 const isSelected = selectedRenewalTerm === term.id;
                 return (
@@ -3726,7 +3491,7 @@ export function TenantPortalContent({
                 </View>
                 <View>
                   <Text style={styles.dialogTitle}>30-Day Move-Out Notice</Text>
-                  <Text style={styles.dialogSub}>Unit 202 Official Tenancy Vacation</Text>
+                  <Text style={styles.dialogSub}>{currentTenantPdfInfo.unit} Tenancy Notice</Text>
                 </View>
               </View>
               <TouchableOpacity onPress={() => setShowMoveOutModal(false)}>
@@ -3770,7 +3535,7 @@ export function TenantPortalContent({
                 setShowMoveOutModal(false);
                 Alert.alert(
                   'Move-Out Notice Dispatched',
-                  `Your official 30-day notice to vacate Unit 202 on ${moveOutDate} has been registered with Apex Property Management.`
+                  `Your move-out notice for ${currentTenantPdfInfo.unit} on ${moveOutDate || 'the selected date'} has been recorded for management review.`
                 );
               }}
             >
@@ -3923,7 +3688,7 @@ export function TenantPortalContent({
                     </View>
                   )}
                 </View>
-                <Text style={styles.dialogSub}>Unit 202 • Instant Residency Alerts</Text>
+                <Text style={styles.dialogSub}>{currentTenantPdfInfo.unit} • Instant Residency Alerts</Text>
               </View>
               <TouchableOpacity onPress={() => setShowNotifModal(false)}>
                 <Ionicons name="close-circle" size={22} color="#94A3B8" />
@@ -4076,17 +3841,19 @@ export function TenantPortalContent({
   function renderDashboardPage() {
     return (
       <View style={{ gap: 14 }}>
-        {/* Critical Rent & Payment Notice Gradient Banner (Requirement 7) */}
-        {!rentNoticeDismissed && (
+        {/* Rent Notice Banner (Only when active balance due exists) */}
+        {!rentNoticeDismissed && outstandingBalanceNum > 0 && (
           <View style={styles.criticalNoticeBannerCard}>
             <View style={styles.criticalNoticeBannerTop}>
               <View style={styles.criticalNoticeIconBox}>
                 <Ionicons name="alert-circle" size={22} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.criticalNoticeTitle}>Monthly Rent Notice • Unit 202</Text>
+                <Text style={styles.criticalNoticeTitle}>
+                  Monthly Rent Notice • {currentTenantPdfInfo.unit}
+                </Text>
                 <Text style={styles.criticalNoticeSub}>
-                  Your rent of $1,850.00 is due on Nov 1, 2026. Complete payment now to avoid late fee charges.
+                  Your outstanding rent balance of {outstandingBalance} is ready for payment.
                 </Text>
               </View>
             </View>
@@ -4119,7 +3886,7 @@ export function TenantPortalContent({
             </View>
           </View>
         )}
-        {/* 1. 📊 GRAPHICAL RENT PAYMENT & ACTIVITY OVERVIEW CARD */}
+        {/* 1. 📊 GRAPHICAL RENT PAYMENT & ACTIVITY OVERVIEW CARD (Real DB receipts only) */}
         <View style={styles.graphicalRentCard}>
           <View style={styles.chartHeaderRow}>
             <View>
@@ -4127,64 +3894,102 @@ export function TenantPortalContent({
                 <Ionicons name="bar-chart" size={15} color="#1765F5" />
                 <Text style={styles.chartTitle}>Rent Payment Activity</Text>
               </View>
-              <Text style={styles.chartSubtitle}>6-Month On-Time Record • $1,850.00 / mo</Text>
+              <Text style={styles.chartSubtitle}>
+                {activeLeaseInfo
+                  ? `${activeLeaseInfo.propertyName} • ${formatCurrency(activeLeaseInfo.monthlyRent)} / mo`
+                  : 'No active lease assigned'}
+              </Text>
             </View>
             <View style={styles.streakBadge}>
               <Ionicons name="checkmark-circle" size={12} color="#16A34A" />
-              <Text style={styles.streakBadgeText}>100% On-Time</Text>
+              <Text style={styles.streakBadgeText}>
+                {receiptsList.length} Payment(s)
+              </Text>
             </View>
           </View>
 
-          {/* 6-Month Visual Bar Chart */}
-          <View style={styles.chartBarsContainer}>
-            {[
-              { m: 'Jun', amt: '$1.85k', h: 42, paid: true },
-              { m: 'Jul', amt: '$1.85k', h: 42, paid: true },
-              { m: 'Aug', amt: '$1.85k', h: 42, paid: true },
-              { m: 'Sep', amt: '$1.85k', h: 42, paid: true },
-              { m: 'Oct', amt: '$1.85k', h: 42, paid: true },
-              { m: 'Nov', amt: '$1.85k', h: 42, current: true },
-            ].map((bar) => (
-              <View key={bar.m} style={styles.chartBarCol}>
-                <Text style={styles.chartBarAmount}>{bar.amt}</Text>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      { height: bar.h },
-                      bar.current ? styles.barFillCurrent : styles.barFillPast,
-                    ]}
-                  />
+          {(() => {
+            const totalPaidReal = receiptsList.reduce(
+              (sum, r) =>
+                sum +
+                (typeof r.amount === 'number'
+                  ? r.amount
+                  : parseFloat(String(r.amount || '0').replace(/[^0-9.]/g, '')) || 0),
+              0
+            );
+            const now = new Date();
+            const bars = Array.from({ length: 6 }, (_, i) => {
+              const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+              const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+              const mLabel = d.toLocaleString('en-US', { month: 'short' });
+              const monthSum = receiptsList.reduce((acc, r) => {
+                if (String(r.date || '').startsWith(ym)) {
+                  const val =
+                    typeof r.amount === 'number'
+                      ? r.amount
+                      : parseFloat(String(r.amount || '0').replace(/[^0-9.]/g, '')) || 0;
+                  return acc + val;
+                }
+                return acc;
+              }, 0);
+              return {
+                m: mLabel,
+                amt: monthSum > 0 ? formatCurrency(monthSum) : '$0',
+                h: monthSum > 0 ? Math.min(44, Math.max(10, Math.round(monthSum / 60))) : 4,
+                paid: monthSum > 0,
+                current: i === 5,
+              };
+            });
+            return (
+              <>
+                <View style={styles.chartBarsContainer}>
+                  {bars.map((bar) => (
+                    <View key={bar.m} style={styles.chartBarCol}>
+                      <Text style={styles.chartBarAmount}>{bar.amt}</Text>
+                      <View style={styles.barTrack}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            { height: bar.h },
+                            bar.current ? styles.barFillCurrent : styles.barFillPast,
+                          ]}
+                        />
+                      </View>
+                      <Text style={[styles.chartBarLabel, bar.current && styles.chartBarLabelCurrent]}>
+                        {bar.m}
+                      </Text>
+                      <Ionicons
+                        name={bar.paid ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={11}
+                        color={bar.paid ? '#16A34A' : '#94A3B8'}
+                      />
+                    </View>
+                  ))}
                 </View>
-                <Text style={[styles.chartBarLabel, bar.current && styles.chartBarLabelCurrent]}>
-                  {bar.m}
-                </Text>
-                <Ionicons
-                  name={bar.current ? 'time' : 'checkmark-circle'}
-                  size={11}
-                  color={bar.current ? '#F59E0B' : '#16A34A'}
-                />
-              </View>
-            ))}
-          </View>
 
-          {/* Metrics Summary Strip */}
-          <View style={styles.chartFooterRow}>
-            <View style={styles.chartFooterCol}>
-              <Text style={styles.chartFooterLabel}>TOTAL PAID (YTD)</Text>
-              <Text style={styles.chartFooterVal}>$18,500.00</Text>
-            </View>
-            <View style={styles.chartFooterDivider} />
-            <View style={styles.chartFooterCol}>
-              <Text style={styles.chartFooterLabel}>ACCOUNT LEDGER</Text>
-              <Text style={[styles.chartFooterVal, { color: '#16A34A' }]}>Paid in Full</Text>
-            </View>
-            <View style={styles.chartFooterDivider} />
-            <View style={styles.chartFooterCol}>
-              <Text style={styles.chartFooterLabel}>NEXT DUE</Text>
-              <Text style={[styles.chartFooterVal, { color: '#1765F5' }]}>Nov 1, 2026</Text>
-            </View>
-          </View>
+                <View style={styles.chartFooterRow}>
+                  <View style={styles.chartFooterCol}>
+                    <Text style={styles.chartFooterLabel}>TOTAL PAID (YTD)</Text>
+                    <Text style={styles.chartFooterVal}>{formatCurrency(totalPaidReal)}</Text>
+                  </View>
+                  <View style={styles.chartFooterDivider} />
+                  <View style={styles.chartFooterCol}>
+                    <Text style={styles.chartFooterLabel}>ACCOUNT LEDGER</Text>
+                    <Text style={[styles.chartFooterVal, { color: outstandingBalanceNum > 0 ? '#DC2626' : '#16A34A' }]}>
+                      {outstandingBalanceNum > 0 ? `${formatCurrency(outstandingBalanceNum)} Due` : 'Paid in Full'}
+                    </Text>
+                  </View>
+                  <View style={styles.chartFooterDivider} />
+                  <View style={styles.chartFooterCol}>
+                    <Text style={styles.chartFooterLabel}>NEXT DUE</Text>
+                    <Text style={[styles.chartFooterVal, { color: '#1765F5' }]}>
+                      {dueDateText}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            );
+          })()}
         </View>
 
         {/* 2. 2 METRIC KPI CARDS ROW: CURRENT RENT DUE & OUTSTANDING BALANCE */}
@@ -4205,7 +4010,7 @@ export function TenantPortalContent({
               <Text style={styles.kpiSubV2}>
                 {activeTenant?.rentDueDay
                   ? `Due on Day ${activeTenant.rentDueDay} of month`
-                  : t('dueOnDate')}
+                  : dueDateText}
               </Text>
             </View>
           </TouchableOpacity>
@@ -4213,25 +4018,25 @@ export function TenantPortalContent({
           {/* Card 2: OUTSTANDING BALANCE */}
           <View style={styles.kpiCardV2}>
             <View style={styles.kpiHeaderRow}>
-              <Ionicons name="scale-outline" size={15} color={outstandingBalance !== '$0.00' ? '#DC2626' : '#16A34A'} />
+              <Ionicons name="scale-outline" size={15} color={outstandingBalanceNum > 0 ? '#DC2626' : '#16A34A'} />
               <Text style={styles.kpiLabelV2}>{t('outstandingBalance')}</Text>
             </View>
-            <Text style={[styles.kpiValueV2, { color: outstandingBalance !== '$0.00' ? '#DC2626' : '#059669' }]}>
+            <Text style={[styles.kpiValueV2, { color: outstandingBalanceNum > 0 ? '#DC2626' : '#059669' }]}>
               {outstandingBalance}
             </Text>
             <View style={styles.kpiFooterRow}>
               <Ionicons
-                name={outstandingBalance !== '$0.00' ? 'alert-circle' : 'checkmark-circle'}
+                name={outstandingBalanceNum > 0 ? 'alert-circle' : 'checkmark-circle'}
                 size={12}
-                color={outstandingBalance !== '$0.00' ? '#DC2626' : '#16A34A'}
+                color={outstandingBalanceNum > 0 ? '#DC2626' : '#16A34A'}
               />
               <Text
                 style={[
                   styles.kpiSubV2,
-                  { color: outstandingBalance !== '$0.00' ? '#DC2626' : '#059669', fontWeight: '700' },
+                  { color: outstandingBalanceNum > 0 ? '#DC2626' : '#059669', fontWeight: '700' },
                 ]}
               >
-                {outstandingBalance !== '$0.00' ? 'Past Due Arrears' : t('statusPaidInFull')}
+                {outstandingBalanceNum > 0 ? 'Past Due Arrears' : t('statusPaidInFull')}
               </Text>
             </View>
           </View>
@@ -4249,10 +4054,14 @@ export function TenantPortalContent({
               <Ionicons name="people-outline" size={15} color="#1765F5" />
               <Text style={styles.kpiLabelV2}>{t('activeVisitorPasses')}</Text>
             </View>
-            <Text style={styles.kpiValueV2}>{t('activeVisitorCount')}</Text>
+            <Text style={styles.kpiValueV2}>{activeVisitorCount} Active</Text>
             <View style={styles.kpiFooterRow}>
               <Ionicons name="key-outline" size={12} color="#1765F5" />
-              <Text style={styles.kpiSubV2}>David Miller • PIN: 4912</Text>
+              <Text style={styles.kpiSubV2}>
+                {visitorPasses[0]
+                  ? `${visitorPasses[0].guestName} • PIN: ${visitorPasses[0].pin}`
+                  : t('visitorPassDetails')}
+              </Text>
             </View>
           </TouchableOpacity>
 
@@ -4266,10 +4075,14 @@ export function TenantPortalContent({
               <Ionicons name="cube-outline" size={15} color="#F59E0B" />
               <Text style={styles.kpiLabelV2}>{t('waitingPackages')}</Text>
             </View>
-            <Text style={styles.kpiValueV2}>{t('packageCount')}</Text>
+            <Text style={styles.kpiValueV2}>{waitingPackageCount} Parcel{waitingPackageCount === 1 ? '' : 's'}</Text>
             <View style={styles.kpiFooterRow}>
               <Ionicons name="location-outline" size={12} color="#D97706" />
-              <Text style={styles.kpiSubV2}>{t('packageLockerDetails')}</Text>
+              <Text style={styles.kpiSubV2}>
+                {packages[0]
+                  ? `${packages[0].lockerNumber} • PIN: ${packages[0].pinCode}`
+                  : t('packageLockerDetails')}
+              </Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -4285,32 +4098,37 @@ export function TenantPortalContent({
                 </Text>
               </View>
               <Text style={styles.leaseRenewalSub}>
-                {t('leaseRenewalNotice')}
+                {activeLeaseInfo
+                  ? `${activeLeaseInfo.propertyName} • Unit ${activeLeaseInfo.unitNumber} (Ends ${activeLeaseInfo.endDate || 'N/A'})`
+                  : t('leaseRenewalNotice')}
               </Text>
             </View>
             <TouchableOpacity
               style={styles.reviewRenewalBtn}
               activeOpacity={0.8}
               onPress={() => {
-                setShowRenewalOfferBanner(true);
                 setActiveMenu('lease');
                 roleStore.setTenantMenu('lease');
-                router.push('/(tabs)/properties' as any);
               }}
             >
               <Text style={styles.reviewRenewalBtnText}>{t('reviewRenewal')}</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Graphical Lease Timeline Track */}
           <View style={styles.leaseTimelineBox}>
             <View style={styles.leaseTimelineTrack}>
-              <View style={[styles.leaseTimelineProgress, { width: '68%' }]} />
+              <View style={[styles.leaseTimelineProgress, { width: activeLeaseInfo ? '50%' : '0%' }]} />
             </View>
             <View style={styles.leaseTimelineLabelsRow}>
-              <Text style={styles.leaseTimelineLabel}>Start: Nov 2025</Text>
-              <Text style={styles.leaseTimelineActiveText}>12 Mo. Remaining (68% Elapsed)</Text>
-              <Text style={styles.leaseTimelineLabel}>End: Oct 2027</Text>
+              <Text style={styles.leaseTimelineLabel}>
+                Start: {activeLeaseInfo?.startDate || '—'}
+              </Text>
+              <Text style={styles.leaseTimelineActiveText}>
+                {activeLeaseInfo ? activeLeaseInfo.status : 'No Active Lease'}
+              </Text>
+              <Text style={styles.leaseTimelineLabel}>
+                End: {activeLeaseInfo?.endDate || '—'}
+              </Text>
             </View>
           </View>
         </View>
@@ -4510,7 +4328,7 @@ export function TenantPortalContent({
               <Ionicons name="bed-outline" size={17} color="#1765F5" />
             </View>
             <Text style={styles.leaseMetricLabel}>Bedrooms</Text>
-            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.beds} Bedrooms` : '2 Bedrooms'}</Text>
+            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.beds} Bedrooms` : '—'}</Text>
           </View>
 
           {/* Metric 4: Bathrooms */}
@@ -4519,7 +4337,7 @@ export function TenantPortalContent({
               <Ionicons name="water-outline" size={17} color="#1765F5" />
             </View>
             <Text style={styles.leaseMetricLabel}>Bathrooms</Text>
-            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.baths} Bathrooms` : '2 Bathrooms'}</Text>
+            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.baths} Bathrooms` : '—'}</Text>
           </View>
         </View>
 
@@ -4656,15 +4474,15 @@ export function TenantPortalContent({
             onPress={() => {
               if (!leaseAiQuestion.trim()) return;
               const qLower = leaseAiQuestion.toLowerCase();
-              let answer = `AI Lease Assistant: Regarding "${leaseAiQuestion.trim()}" for Stark 007 (Unit Room2) — your active lease terms state that rent is $1,500/mo, security deposit is $1,500 held in escrow, and lease term runs through Oct 31, 2027. For specialized covenants, please consult Section 6 of your signed lease or message Apex Property Management.`;
+              let answer = `Lease Summary (${currentTenantPdfInfo.propertyName} • ${currentTenantPdfInfo.unit}): Monthly rent is ${currentRentAmount}, security deposit is ${currentTenantPdfInfo.securityDeposit}, and lease end date is ${currentTenantPdfInfo.leaseEnd}. For specific clauses, review your signed lease agreement or contact Property Management.`;
               if (qLower.includes('pet') || qLower.includes('dog') || qLower.includes('cat')) {
-                answer = 'Yes, up to 2 pets under 40 lbs are permitted in Unit Room2 with a registered $35/mo pet addendum.';
+                answer = 'Pet eligibility and monthly pet addendums depend on your executed lease terms. Please review your signed agreement in Documents or ask your Property Manager.';
               } else if (qLower.includes('late') || qLower.includes('due') || qLower.includes('grace')) {
-                answer = 'Rent ($1,500) is due on the 1st of each month. A 5-day grace period is provided until the 5th before late fees apply.';
+                answer = `Your current scheduled monthly rent is ${currentRentAmount}. Late fee grace periods follow your lease agreement and company settings.`;
               } else if (qLower.includes('deposit') || qLower.includes('refund')) {
-                answer = 'Your security deposit of $1,500 is fully refundable and held in Chase escrow, returned within 14 days of move-out inspection.';
+                answer = `Your recorded security deposit is ${currentTenantPdfInfo.securityDeposit}, subject to standard move-out inspection and lease terms.`;
               } else if (qLower.includes('utility') || qLower.includes('water') || qLower.includes('trash') || qLower.includes('gas')) {
-                answer = 'Trash, Sewage, Pest Control, and Water & Gas are 100% included in your monthly rent with zero extra charges.';
+                answer = 'Included utilities depend on your lease addendum. Check the Lease Overview or contact your Property Manager for itemized utility responsibilities.';
               }
               setLeaseAiAnswer(answer);
             }}
@@ -4851,8 +4669,8 @@ export function TenantPortalContent({
             <View style={[styles.contactItemRow, { borderBottomWidth: 0 }]}>
               <Ionicons name="shield-checkmark-outline" size={18} color="#059669" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={styles.contactRoleLabel}>MANAGEMENT COMPANY</Text>
-                <Text style={styles.contactNameVal}>Apex Property Management</Text>
+                <Text style={styles.contactRoleLabel}>MANAGEMENT PORTAL</Text>
+                <Text style={styles.contactNameVal}>{activeLeaseInfo?.propertyName || 'Property Management Office'}</Text>
               </View>
             </View>
           </View>
@@ -4997,16 +4815,14 @@ export function TenantPortalContent({
                 <Text style={styles.cardHeaderTitle}>OUTSTANDING BALANCE DUE</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 6 }}>
                   <Text style={[styles.kpiValue, isRentPaid && { color: '#059669' }]}>
-                    {isRentPaid ? '$0.00' : '$1,850.00'}
+                    {outstandingBalance}
                   </Text>
                   {isRentPaid && (
                     <Ionicons name="checkmark-circle" size={24} color="#059669" />
                   )}
                 </View>
                 <Text style={styles.kpiSub}>
-                  {isRentPaid
-                    ? 'Next rent period invoices generate on August 1st.'
-                    : 'Due Date: November 1, 2026'}
+                  {dueDateText}
                 </Text>
 
                 <View style={{ marginTop: 12 }}>
@@ -5053,20 +4869,29 @@ export function TenantPortalContent({
                 </View>
 
                 <Text style={styles.autopaySubtext}>
-                  Automatically pulls from Chase checking account ending in XXXX-9822 on the 1st of each month.
+                  {achAccount
+                    ? `Configured bank account ending in ****${achAccount.slice(-4)}.`
+                    : 'No automatic payment gateway or bank account is configured.'}
                 </Text>
 
                 <TouchableOpacity
                   style={styles.autopayToggleBtn}
                   activeOpacity={0.7}
                   onPress={() => {
+                    if (!achAccount) {
+                      Alert.alert(
+                        'Autopay Not Configured',
+                        'Online ACH autopay requires an active payment gateway and linked bank account.'
+                      );
+                      return;
+                    }
                     const nextState = !isAutopayEnabled;
                     setIsAutopayEnabled(nextState);
                     Alert.alert(
-                      nextState ? 'Autopay Enabled ✅' : 'Autopay Paused ⏸️',
+                      nextState ? 'Autopay Enabled' : 'Autopay Paused',
                       nextState
-                        ? 'Monthly rent ($1,850.00) will be automatically debited from Chase Checking •••• 9822 on the 1st of each month.'
-                        : 'Automatic monthly rent debit has been paused. You can pay manually or re-enable anytime.'
+                        ? `Recurring payments (${currentRentAmount}) toggled for account ending in ****${achAccount.slice(-4)}.`
+                        : 'Automatic monthly rent debit preference has been paused.'
                     );
                   }}
                 >
@@ -5165,7 +4990,7 @@ export function TenantPortalContent({
                 <View style={{ flex: 1, minWidth: 200 }}>
                   <Text style={styles.cardHeaderTitle}>FINANCIAL LEDGER STATEMENT</Text>
                   <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Official account statement & historical audit passbook for Unit 202.
+                    Official account statement & audit passbook for {currentTenantPdfInfo.unit}.
                   </Text>
                 </View>
 
@@ -5205,8 +5030,8 @@ export function TenantPortalContent({
                     activeOpacity={0.7}
                     onPress={() =>
                       Alert.alert(
-                        'CSV Exported 📊',
-                        `Excel spreadsheet "tenant_ledger_sarah_connor.csv" with ${ledgerEntries.length} chronological ledger rows copied to clipboard.`
+                        'CSV Export Ready',
+                        `${ledgerEntries.length} chronological ledger rows exported for ${(tenantName || 'tenant').toLowerCase().replace(/\s+/g, '_')}.`
                       )
                     }
                   >
@@ -5216,30 +5041,42 @@ export function TenantPortalContent({
                 </View>
               </View>
 
-              {/* Running Balance Summary Banner */}
-              <View style={styles.ledgerStatsRow}>
-                <View style={styles.ledgerStatBox}>
-                  <Text style={styles.ledgerStatLabel}>TOTAL INVOICED</Text>
-                  <Text style={styles.ledgerStatVal}>$7,400.00</Text>
-                </View>
-                <View style={[styles.ledgerStatBox, { borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#DCE6F5', paddingHorizontal: 16 }]}>
-                  <Text style={styles.ledgerStatLabel}>TOTAL PAID</Text>
-                  <Text style={[styles.ledgerStatVal, { color: '#059669' }]}>
-                    {isRentPaid ? '$7,400.00' : '$5,550.00'}
-                  </Text>
-                </View>
-                <View style={styles.ledgerStatBox}>
-                  <Text style={styles.ledgerStatLabel}>RUNNING BALANCE</Text>
-                  <Text
-                    style={[
-                      styles.ledgerStatVal,
-                      isRentPaid ? { color: '#059669' } : { color: '#1765F5' },
-                    ]}
-                  >
-                    {isRentPaid ? '$0.00' : '$1,850.00'}
-                  </Text>
-                </View>
-              </View>
+              {/* Running Balance Summary Banner (computed from DB ledger & balance) */}
+              {(() => {
+                const totalInv = ledgerEntries.reduce(
+                  (acc, e) => acc + (parseFloat(String(e.invoiceAmount || '0').replace(/[^0-9.]/g, '')) || 0),
+                  0
+                );
+                const totalPd = ledgerEntries.reduce(
+                  (acc, e) => acc + (parseFloat(String(e.paymentAmount || '0').replace(/[^0-9.]/g, '')) || 0),
+                  0
+                );
+                return (
+                  <View style={styles.ledgerStatsRow}>
+                    <View style={styles.ledgerStatBox}>
+                      <Text style={styles.ledgerStatLabel}>TOTAL INVOICED</Text>
+                      <Text style={styles.ledgerStatVal}>{formatCurrency(totalInv)}</Text>
+                    </View>
+                    <View style={[styles.ledgerStatBox, { borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#DCE6F5', paddingHorizontal: 16 }]}>
+                      <Text style={styles.ledgerStatLabel}>TOTAL PAID</Text>
+                      <Text style={[styles.ledgerStatVal, { color: '#059669' }]}>
+                        {formatCurrency(totalPd)}
+                      </Text>
+                    </View>
+                    <View style={styles.ledgerStatBox}>
+                      <Text style={styles.ledgerStatLabel}>RUNNING BALANCE</Text>
+                      <Text
+                        style={[
+                          styles.ledgerStatVal,
+                          outstandingBalanceNum <= 0 ? { color: '#059669' } : { color: '#1765F5' },
+                        ]}
+                      >
+                        {outstandingBalance}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* Search & View Mode Switcher (Cards vs Table) */}
               <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 6 }}>
@@ -6292,14 +6129,6 @@ export function TenantPortalContent({
             <Text style={styles.notifEmptySubtitle}>
               You have no pending residency alerts, bills, or broadcasts.
             </Text>
-            <TouchableOpacity
-              style={styles.notifRestoreAlertsBtn}
-              activeOpacity={0.85}
-              onPress={handleRestoreSampleNotifications}
-            >
-              <Ionicons name="refresh" size={14} color="#FFFFFF" />
-              <Text style={styles.notifRestoreAlertsBtnText}>Reload Alerts</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <View style={{ gap: 12 }}>
@@ -6460,16 +6289,20 @@ export function TenantPortalContent({
               </View>
 
               <Text style={styles.profileHeroUnitText}>
-                Unit 202 • Skyline Metro Apartments
+                {currentTenantPdfInfo.propertyAddress}
               </Text>
 
               <View style={styles.profileHeroTagsRow}>
                 <View style={styles.profileHeroTagPill}>
                   <Ionicons name="shield-checkmark" size={11} color="#1765F5" />
-                  <Text style={styles.profileHeroTagText}>Resident ID #WLL-88219</Text>
+                  <Text style={styles.profileHeroTagText}>
+                    {loggedInUser?.id ? `ID ${loggedInUser.id.slice(0, 8).toUpperCase()}` : 'Resident'}
+                  </Text>
                 </View>
-                <View style={[styles.profileHeroTagPill, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
-                  <Text style={[styles.profileHeroTagText, { color: '#059669' }]}>Lease Active</Text>
+                <View style={[styles.profileActiveStatusBadge, { paddingHorizontal: 8, paddingVertical: 3 }]}>
+                  <Text style={[styles.profileHeroTagText, { color: activeLeaseInfo ? '#059669' : '#64748B' }]}>
+                    {activeLeaseInfo ? 'Lease Active' : 'No Active Lease'}
+                  </Text>
                 </View>
               </View>
             </View>

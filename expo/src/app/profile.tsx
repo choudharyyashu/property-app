@@ -23,13 +23,13 @@ export default function ProfileScreen() {
   const [role, setRole] = useState<AppUserRole>(roleStore.getRole());
   const [activeTab, setActiveTab] = useState<'overview' | 'edit' | 'security'>('overview');
 
-  // Property Manager Profile State
-  const [pmName, setPmName] = useState('Marcus Vance');
-  const [pmEmail, setPmEmail] = useState('marcus.vance@divinepm.com');
-  const [pmPhone, setPmPhone] = useState('+1 (555) 392-1084');
-  const [pmCompany, setPmCompany] = useState('Divine Asset Management, LLC');
-  const [pmLicense, setPmLicense] = useState('FL-RE-8829102');
-  const [pmOffice, setPmOffice] = useState('Suite 400, Miami Financial Tower');
+  // Property Manager Profile State (hydrated from /api/v1/auth/me)
+  const [pmName, setPmName] = useState('');
+  const [pmEmail, setPmEmail] = useState('');
+  const [pmPhone, setPmPhone] = useState('');
+  const [pmCompany, setPmCompany] = useState('');
+  const [pmLicense, setPmLicense] = useState('');
+  const [pmOffice, setPmOffice] = useState('');
 
   // Owner Profile State
   const [ownerName, setOwnerName] = useState('');
@@ -39,11 +39,11 @@ export default function ProfileScreen() {
   const [ownerBank, setOwnerBank] = useState('');
   const [ownerTaxId, setOwnerTaxId] = useState('');
 
-  // Tenant Profile State
-  const [tenantName, setTenantName] = useState('Sarah Jenkins');
-  const [tenantEmail, setTenantEmail] = useState('sarah.jenkins@email.com');
-  const [tenantPhone, setTenantPhone] = useState('+1 (555) 234-5678');
-  const [tenantEmergency, setTenantEmergency] = useState('David Jenkins (+1 555-987-6543)');
+  // Tenant Profile State (hydrated from /api/v1/auth/me)
+  const [tenantName, setTenantName] = useState('');
+  const [tenantEmail, setTenantEmail] = useState('');
+  const [tenantPhone, setTenantPhone] = useState('');
+  const [tenantEmergency, setTenantEmergency] = useState('');
 
   // Security Form State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -359,107 +359,77 @@ export default function ProfileScreen() {
 
               <Text style={styles.heroSub}>
                 {role === 'property_manager'
-                  ? `${pmCompany} • License #${pmLicense}`
+                  ? `${pmCompany || 'Property Management'}${pmLicense ? ` • License #${pmLicense}` : ''}`
                   : role === 'owner'
-                  ? `${ownerCompany} • Registered Investor`
-                  : 'Skyline Heights Complex • Unit 101'}
+                  ? `${ownerCompany || 'Portfolio Owner'} • Registered Investor`
+                  : 'Tenant Account'}
               </Text>
             </View>
 
-            {/* Role Specific Portfolio / Info Card */}
+            {/* Role Specific Account Details Card */}
             {role === 'property_manager' ? (
               <View style={styles.card}>
-                <Text style={styles.cardHeader}>Managed Portfolio Overview</Text>
-                <View style={styles.kpiRow}>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={styles.kpiMiniVal}>8</Text>
-                    <Text style={styles.kpiMiniLabel}>PROPERTIES</Text>
-                  </View>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={styles.kpiMiniVal}>24</Text>
-                    <Text style={styles.kpiMiniLabel}>UNITS</Text>
-                  </View>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={[styles.kpiMiniVal, { color: '#10B981' }]}>96%</Text>
-                    <Text style={styles.kpiMiniLabel}>OCCUPANCY</Text>
-                  </View>
-                </View>
-
+                <Text style={styles.cardHeader}>Account & Portfolio Details</Text>
                 <View style={styles.detailList}>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Office Location</Text>
-                    <Text style={styles.detailValue}>{pmOffice}</Text>
+                    <Text style={styles.detailValue}>{pmOffice || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Direct Email</Text>
-                    <Text style={styles.detailValue}>{pmEmail}</Text>
+                    <Text style={styles.detailValue}>{pmEmail || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Office Phone</Text>
-                    <Text style={styles.detailValue}>{pmPhone}</Text>
+                    <Text style={styles.detailValue}>{pmPhone || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Broker License</Text>
-                    <Text style={styles.detailValue}>{pmLicense}</Text>
+                    <Text style={styles.detailValue}>{pmLicense || '—'}</Text>
                   </View>
                 </View>
               </View>
             ) : role === 'owner' ? (
               <View style={styles.card}>
                 <Text style={styles.cardHeader}>Asset Ownership & Distributions</Text>
-                <View style={styles.kpiRow}>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={styles.kpiMiniVal}>4</Text>
-                    <Text style={styles.kpiMiniLabel}>PROPERTIES</Text>
-                  </View>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={styles.kpiMiniVal}>12</Text>
-                    <Text style={styles.kpiMiniLabel}>OWNED UNITS</Text>
-                  </View>
-                  <View style={styles.kpiMiniCard}>
-                    <Text style={[styles.kpiMiniVal, { color: '#10B981' }]}>$2.8M</Text>
-                    <Text style={styles.kpiMiniLabel}>EQUITY</Text>
-                  </View>
-                </View>
-
                 <View style={styles.detailList}>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Distribution Account</Text>
-                    <Text style={styles.detailValue}>{ownerBank}</Text>
+                    <Text style={styles.detailValue}>{ownerBank || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Tax ID / EIN</Text>
-                    <Text style={styles.detailValue}>{ownerTaxId}</Text>
+                    <Text style={styles.detailValue}>{ownerTaxId || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Disbursement Cycle</Text>
-                    <Text style={styles.detailValue}>Monthly Direct ACH (15th)</Text>
+                    <Text style={styles.detailValue}>Monthly Direct ACH</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Investor Contact</Text>
-                    <Text style={styles.detailValue}>{ownerEmail}</Text>
+                    <Text style={styles.detailValue}>{ownerEmail || '—'}</Text>
                   </View>
                 </View>
               </View>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.cardHeader}>Leaseholder Summary</Text>
+                <Text style={styles.cardHeader}>Resident Account Details</Text>
                 <View style={styles.detailList}>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Assigned Residence</Text>
-                    <Text style={styles.detailValue}>Skyline Heights • Unit 101</Text>
+                    <Text style={styles.detailLabel}>Account Name</Text>
+                    <Text style={styles.detailValue}>{tenantName || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Monthly Rent</Text>
-                    <Text style={[styles.detailValue, { color: '#10B981', fontWeight: '800' }]}>$2,400.00</Text>
+                    <Text style={styles.detailLabel}>Email</Text>
+                    <Text style={styles.detailValue}>{tenantEmail || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Lease Expiration</Text>
-                    <Text style={styles.detailValue}>October 31, 2027</Text>
+                    <Text style={styles.detailLabel}>Phone</Text>
+                    <Text style={styles.detailValue}>{tenantPhone || '—'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Emergency Contact</Text>
-                    <Text style={styles.detailValue}>{tenantEmergency}</Text>
+                    <Text style={styles.detailValue}>{tenantEmergency || '—'}</Text>
                   </View>
                 </View>
               </View>

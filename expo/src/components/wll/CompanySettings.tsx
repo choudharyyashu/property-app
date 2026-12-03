@@ -39,13 +39,13 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const isCompanyManager = role === 'property_manager' || role === 'owner';
   const [tab, setTab] = useState<SettingsTab>(initialTab || (isCompanyManager ? 'Company Profile' : 'Profile'));
 
-  // ── 1. Company Profile ─────────────────────────────────────────────────────
+  // ── 1. Company Profile (hydrated from backend/storage) ─────────────────────
   const [editProfile, setEditProfile] = useState(false);
-  const [coName, setCoName] = useState('Divine');
-  const [coLegal, setCoLegal] = useState('Divine Property Management LLC');
-  const [hq, setHq] = useState('100 Pine Street, San Francisco, CA');
-  const [suppEmail, setSuppEmail] = useState('support@divine.com');
-  const [helpPhone, setHelpPhone] = useState('+1 (800) 555-0199');
+  const [coName, setCoName] = useState('');
+  const [coLegal, setCoLegal] = useState('');
+  const [hq, setHq] = useState('');
+  const [suppEmail, setSuppEmail] = useState('');
+  const [helpPhone, setHelpPhone] = useState('');
   const [tz, setTz] = useState(TIMEZONES[0]);
   const [cur, setCur] = useState(CURRENCIES[0]);
 

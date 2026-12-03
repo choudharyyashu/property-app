@@ -252,21 +252,10 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   const [portalPayAmount, setPortalPayAmount] = useState('5000');
   const [portalPayMethod, setPortalPayMethod] = useState<'ACH' | 'Card'>('ACH');
 
-  // Resident Maintenance Tickets
+  // Resident Maintenance Tickets (loaded from backend, never fake tickets)
   const [residentTickets, setResidentTickets] = useState<
     ResidentMaintenanceTicket[]
-  >([
-    {
-      id: 'TKT-409',
-      title: 'Kitchen Sink Pipe Leak & Low Pressure',
-      category: 'Plumbing',
-      urgency: 'High',
-      timeslot: 'Morning 9 AM - 12 PM',
-      stage: 2,
-      technician: 'Mike Ross (Master Plumber)',
-      createdAt: '2026-10-26',
-    },
-  ]);
+  >([]);
   const [newTicketTitle, setNewTicketTitle] = useState('');
   const [newTicketCategory, setNewTicketCategory] = useState('Plumbing');
   const [newTicketUrgency, setNewTicketUrgency] = useState<
@@ -282,21 +271,14 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     {
       id: 'ai-1',
       sender: 'ai',
-      text: 'Hello Divyansh! I am your 24/7 WhatsLandlord AI Resident Concierge. Ask me anything about your Lease Contract, Pet Policy, Security Deposit refund rules, Trash Pickup schedule, or Visitor Parking.',
+      text: 'Hello! I am your 24/7 WhatsLandlord AI Resident Concierge. Ask me anything about your Lease Contract, Pet Policy, Security Deposit refund rules, Trash Pickup schedule, or Visitor Parking.',
     },
   ]);
 
   // Visitor Passes & Packages
   const [visitorPasses, setVisitorPasses] = useState<
     { id: string; guestName: string; relation: string; code: string }[]
-  >([
-    {
-      id: 'vp-1',
-      guestName: 'Aarav Sharma',
-      relation: 'Friend / Guest',
-      code: 'GATE-8841',
-    },
-  ]);
+  >([]);
   const [newGuestName, setNewGuestName] = useState('');
 
   useEffect(() => {
@@ -311,7 +293,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
           purpose?: string | null;
           passCode: string;
         }>;
-        if (Array.isArray(rows) && rows.length > 0) {
+        if (Array.isArray(rows)) {
           setVisitorPasses(
             rows.map((r) => ({
               id: r.id,
@@ -322,7 +304,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
           );
         }
       } catch {
-        // Keep initial state when offline
+        // Keep empty state on error
       }
     })();
     return () => {
@@ -429,19 +411,24 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       return;
     }
 
+    if (!emailAddress.trim() || !mobilePhone.trim()) {
+      Alert.alert('Email & Phone Required', 'Please enter a valid email address and phone number for the tenant.');
+      return;
+    }
+
     const tenantPayload = {
       firstName: fName,
       lastName: lName,
       preferredName: preferredName.trim() || fName,
-      dob: dob.trim() || '1995-01-01',
+      dob: dob.trim(),
       gender,
-      nationality: nationality.trim() || 'American',
-      email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
-      phone: mobilePhone.trim() || '(512) 555-0199',
+      nationality: nationality.trim(),
+      email: emailAddress.trim(),
+      phone: mobilePhone.trim(),
       alternatePhone: alternatePhone.trim(),
-      password: password === '••••••••' ? '123456' : password,
+      password: password === '••••••••' ? undefined : password,
       idType,
-      idNumber: idNumber.trim() || 'A1234567',
+      idNumber: idNumber.trim(),
       emergencyName: emergencyName.trim(),
       emergencyRelation: emergencyRelation.trim(),
       emergencyPhone: emergencyPhone.trim(),

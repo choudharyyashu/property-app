@@ -16,16 +16,16 @@ export interface TenantPdfInfo {
 }
 
 export const DEFAULT_TENANT_INFO: TenantPdfInfo = {
-  tenantName: 'Sarah Connor',
-  tenantEmail: 'sarah.connor@example.com',
-  tenantPhone: '(555) 234-5678',
-  propertyName: 'Sunset Heights Luxury Living',
-  propertyAddress: '102 Ocean View Blvd, Suite 302, Miami, FL 33139',
-  unit: 'Room 2 (Apt 302)',
-  monthlyRent: '$1,850.00',
-  securityDeposit: '$1,850.00',
-  leaseStart: 'November 1, 2026',
-  leaseEnd: 'October 31, 2027',
+  tenantName: 'Resident',
+  tenantEmail: '',
+  tenantPhone: '',
+  propertyName: 'Assigned Property',
+  propertyAddress: '',
+  unit: '',
+  monthlyRent: '$0.00',
+  securityDeposit: '$0.00',
+  leaseStart: 'N/A',
+  leaseEnd: 'N/A',
 };
 
 const PDF_BASE_STYLE = `
@@ -440,7 +440,7 @@ export async function downloadTenantLedgerPdf(
     </html>
   `;
 
-  return processPdfDownload(html, 'tenant_ledger_sarah_connor.pdf');
+  return processPdfDownload(html, 'tenant_ledger_statement.pdf');
 }
 
 /**

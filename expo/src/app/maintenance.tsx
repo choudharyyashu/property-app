@@ -113,251 +113,7 @@ export interface PlatformStaffUser {
   lastLogin: string;
 }
 
-// ============================================================================
-// INITIAL MOCK DATASETS (MATCHING SCREENSHOTS & PLATFORM ARCHITECTURE)
-// ============================================================================
-
-const INITIAL_SERVICE_TICKETS: ServiceTicket[] = [
-  {
-    id: 'tkt-1',
-    requestNo: '#1',
-    title: 'NYC DOB Violation Compliance Audit',
-    description: 'Correction required for Class 1 immediate hazardous condition on elevator relay.',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Building Wide',
-    resident: 'NYC DOB Compliance Auditor',
-    priority: 'Emergency',
-    status: 'Pending',
-    submittedDate: '2026-10-29',
-    category: 'Code Compliance',
-  },
-  {
-    id: 'tkt-2',
-    requestNo: '#2',
-    title: 'Kitchen Sink P-Trap Leak & Corrosion',
-    description: 'Heavy water pooling under the kitchen cabinet. Pipe gasket requires immediate replacement.',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Unit 202',
-    resident: 'Divyansh Pal',
-    priority: 'High',
-    status: 'Pending',
-    submittedDate: '2026-10-28',
-    category: 'Plumbing',
-  },
-  {
-    id: 'tkt-3',
-    requestNo: '#3',
-    title: 'HVAC Air Conditioning Not Cooling',
-    description: 'Blower fan spinning but no cold airflow reaching bedroom and living area.',
-    propertyLocation: 'Skyline Metro Apartments',
-    unit: 'Unit 1B',
-    resident: 'Marcus Vance',
-    priority: 'Medium',
-    status: 'Dispatched',
-    submittedDate: '2026-10-27',
-    assignedVendor: 'CoolAir HVAC Pros',
-    assignedTech: 'Alex Rivera',
-    category: 'HVAC',
-  },
-  {
-    id: 'tkt-4',
-    requestNo: '#4',
-    title: 'Intercom Buzzer & Gate Fob Malfunction',
-    description: 'Front gate RFID reader does not recognize resident key tag consistently.',
-    propertyLocation: 'Highland Towers',
-    unit: 'Lobby',
-    resident: 'Front Desk Concierge',
-    priority: 'Low',
-    status: 'Completed',
-    submittedDate: '2026-10-25',
-    assignedVendor: 'BrightSpark Electric',
-    assignedTech: 'Mike Ross',
-    category: 'Electrical',
-  },
-];
-
-const INITIAL_WORK_ORDERS: WorkOrder[] = [
-  {
-    id: 'wo-1',
-    workOrderNo: '#WO-1001',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Unit Building Wide',
-    contractorVendor: 'Unassigned',
-    assignedTech: 'Unassigned',
-    scheduledDate: '2026-10-29',
-    estCost: 0,
-    actualCost: 0,
-    status: 'Pending',
-    description: 'NYC DOB compliance diagnostics on building elevators and emergency fixtures.',
-  },
-  {
-    id: 'wo-2',
-    workOrderNo: '#WO-1002',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Unit 202',
-    contractorVendor: 'Apex Plumbing Specialist',
-    assignedTech: 'Marcus Vance',
-    scheduledDate: '2026-10-29',
-    estCost: 250,
-    actualCost: 180,
-    status: 'In Progress',
-    description: 'P-Trap replacement, gasket sealing, and water shutoff valve test.',
-    laborCost: 120,
-    materialCost: 60,
-  },
-  {
-    id: 'wo-3',
-    workOrderNo: '#WO-1003',
-    propertyLocation: 'Skyline Metro Apartments',
-    unit: 'Unit 1B',
-    contractorVendor: 'CoolAir HVAC Pros',
-    assignedTech: 'Elena Rostova',
-    scheduledDate: '2026-10-28',
-    estCost: 200,
-    actualCost: 195,
-    status: 'Completed',
-    description: 'Refrigerant recharge, air filter replacement, and thermostat calibration.',
-    laborCost: 135,
-    materialCost: 60,
-  },
-];
-
-const INITIAL_VIOLATIONS: CodeViolation[] = [
-  {
-    id: 'vio-1',
-    reference: 'V052019EVCAT500317',
-    authority: 'NYC Department of Buildings (DOB)',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Building Wide',
-    codeDescription: 'FAILURE TO PERFORM CATEGORY 5 PERIODIC ELEVATOR BRAKE AUDIT',
-    severity: 'Warning',
-    complianceStatus: 'Open',
-    fineAmount: 500,
-    dispatched: false,
-  },
-  {
-    id: 'vio-2',
-    reference: 'V120413AEUHAZ100205',
-    authority: 'NYC Department of Buildings (DOB)',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Building Wide',
-    codeDescription: 'FAILURE TO CERTIFY CORRECTION ON IMMEDIATELY HAZARDOUS (CLASS 1)',
-    severity: 'Warning',
-    complianceStatus: 'Disputed',
-    fineAmount: 500,
-    dispatched: true,
-  },
-  {
-    id: 'vio-3',
-    reference: 'V120116EVCAT101786',
-    authority: 'NYC Department of Buildings (DOB)',
-    propertyLocation: '133-24 SANFORD AVENUE',
-    unit: 'Building Wide',
-    codeDescription: 'VIOLATION ISSUED TO ELEVATOR-FAILURE TO FILE CATEGORY 1 ANNUAL INSPECTION',
-    severity: 'Warning',
-    complianceStatus: 'Open',
-    fineAmount: 500,
-    dispatched: false,
-  },
-];
-
-const INITIAL_PLATFORM_STAFF: PlatformStaffUser[] = [
-  {
-    id: 'staff-1',
-    name: 'Marcus Vance',
-    email: 'staff@apexpm.com',
-    phone: '(512) 555-0103',
-    role: 'Staff Member',
-    assignedCompany: 'Apex Property Management',
-    trade: 'Plumber',
-    tradeIcon: 'water',
-    assignedProperties: 'Only 133-24 SANFORD AVENUE',
-    hourlyRate: 45,
-    emergencyRate: 75,
-    rating: 4.9,
-    activeJobs: 3,
-    completedJobs: 61,
-    responseTime: '45 min',
-    status: 'Active',
-    lastLogin: 'Today 14:15',
-  },
-  {
-    id: 'staff-2',
-    name: 'Mike Ross',
-    email: 'm.ross@brightspark.com',
-    phone: '(212) 555-0177',
-    role: 'Maintenance Tech',
-    assignedCompany: 'Divine Real Estate Group',
-    trade: 'Electrician',
-    tradeIcon: 'flash',
-    assignedProperties: 'All Properties',
-    hourlyRate: 55,
-    emergencyRate: 90,
-    rating: 4.8,
-    activeJobs: 2,
-    completedJobs: 98,
-    responseTime: '30 min',
-    status: 'Active',
-    lastLogin: 'Yesterday 17:40',
-  },
-  {
-    id: 'staff-3',
-    name: 'Alex Rivera',
-    email: 'alex@coolairpm.com',
-    phone: '(212) 555-0188',
-    role: 'Lead Specialist',
-    assignedCompany: 'Skyline Metro Properties',
-    trade: 'HVAC Lead',
-    tradeIcon: 'snow',
-    assignedProperties: 'Only Skyline Towers',
-    hourlyRate: 60,
-    emergencyRate: 95,
-    rating: 4.7,
-    activeJobs: 1,
-    completedJobs: 120,
-    responseTime: '50 min',
-    status: 'Active',
-    lastLogin: '2026-10-28 09:20',
-  },
-  {
-    id: 'staff-4',
-    name: 'David Keller',
-    email: 'd.keller@topcraft.org',
-    phone: '(305) 555-0119',
-    role: 'Staff Member',
-    assignedCompany: 'Oakridge Residential Mgmt',
-    trade: 'Carpenter',
-    tradeIcon: 'hammer',
-    assignedProperties: 'All Properties',
-    hourlyRate: 40,
-    emergencyRate: 65,
-    rating: 4.6,
-    activeJobs: 0,
-    completedJobs: 47,
-    responseTime: '60 min',
-    status: 'Active',
-    lastLogin: '2026-10-27 11:10',
-  },
-  {
-    id: 'staff-5',
-    name: 'Frank Miller',
-    email: 'frank.crew@apexpm.com',
-    phone: '(512) 555-0199',
-    role: 'Staff Member',
-    assignedCompany: 'Apex Property Management',
-    trade: 'General Maintenance',
-    tradeIcon: 'construct',
-    assignedProperties: 'All Properties',
-    hourlyRate: 35,
-    emergencyRate: 50,
-    rating: 4.4,
-    activeJobs: 0,
-    completedJobs: 210,
-    responseTime: '1 hour',
-    status: 'Suspended',
-    lastLogin: '2026-09-15 16:00',
-  },
-];
+// Backend-hydrated datasets only (no static sample records)
 
 function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: string }) {
   const localParams = useLocalSearchParams<{ subMenu?: string }>();
@@ -558,37 +314,37 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   // Form States: New Service Ticket
   const [newTicketTitle, setNewTicketTitle] = useState('');
   const [newTicketDesc, setNewTicketDesc] = useState('');
-  const [newTicketProperty, setNewTicketProperty] = useState('133-24 SANFORD AVENUE');
-  const [newTicketUnit, setNewTicketUnit] = useState('Unit 202');
-  const [newTicketResident, setNewTicketResident] = useState('Divyansh Pal');
-  const [newTicketPriority, setNewTicketPriority] = useState<'Emergency' | 'High' | 'Medium' | 'Low'>('High');
+  const [newTicketProperty, setNewTicketProperty] = useState('');
+  const [newTicketUnit, setNewTicketUnit] = useState('');
+  const [newTicketResident, setNewTicketResident] = useState('');
+  const [newTicketPriority, setNewTicketPriority] = useState<'Emergency' | 'High' | 'Medium' | 'Low'>('Medium');
 
   // Form States: New Work Order
-  const [newWoProperty, setNewWoProperty] = useState('133-24 SANFORD AVENUE');
-  const [newWoUnit, setNewWoUnit] = useState('Unit 202');
-  const [newWoVendor, setNewWoVendor] = useState('Apex Plumbing Specialist');
-  const [newWoTech, setNewWoTech] = useState('Marcus Vance');
-  const [newWoEstCost, setNewWoEstCost] = useState('250');
+  const [newWoProperty, setNewWoProperty] = useState('');
+  const [newWoUnit, setNewWoUnit] = useState('');
+  const [newWoVendor, setNewWoVendor] = useState('');
+  const [newWoTech, setNewWoTech] = useState('');
+  const [newWoEstCost, setNewWoEstCost] = useState('');
   const [newWoDesc, setNewWoDesc] = useState('');
 
   // Form States: New Platform Staff User (SuperAdmin Step 3)
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
-  const [newStaffCompany, setNewStaffCompany] = useState('Apex Property Management');
+  const [newStaffCompany, setNewStaffCompany] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<'Staff Member' | 'Maintenance Tech' | 'Lead Specialist'>('Staff Member');
   const [newStaffTrade, setNewStaffTrade] = useState<SpecialtyTrade>('Plumber');
 
   // Form States: Edit Staff (Company Admin Step 3)
   const [editStaffTrade, setEditStaffTrade] = useState<SpecialtyTrade>('Plumber');
   const [editStaffProps, setEditStaffProps] = useState('All Properties');
-  const [editStaffHourly, setEditStaffHourly] = useState('45');
-  const [editStaffEmergency, setEditStaffEmergency] = useState('75');
+  const [editStaffHourly, setEditStaffHourly] = useState('');
+  const [editStaffEmergency, setEditStaffEmergency] = useState('');
 
   // Complete Work Order Inputs
-  const [closeLaborCost, setCloseLaborCost] = useState('120');
-  const [closeMaterialCost, setCloseMaterialCost] = useState('60');
-  const [closeNotes, setCloseNotes] = useState('Repair successfully completed and tested.');
+  const [closeLaborCost, setCloseLaborCost] = useState('');
+  const [closeMaterialCost, setCloseMaterialCost] = useState('');
+  const [closeNotes, setCloseNotes] = useState('');
 
   useEffect(() => {
     const target = effectiveSubMenu;

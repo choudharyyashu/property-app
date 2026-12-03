@@ -80,8 +80,8 @@ function DocumentsScreenContent() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocCategory, setNewDocCategory] = useState<'Leases' | 'Invoices' | 'Compliance' | 'Notices'>('Leases');
-  const [newDocProperty, setNewDocProperty] = useState('Skyline Heights');
-  const [newDocEntity, setNewDocEntity] = useState('Sarah Jenkins (Unit 101)');
+  const [newDocProperty, setNewDocProperty] = useState('');
+  const [newDocEntity, setNewDocEntity] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [selectedFileObj, setSelectedFileObj] = useState<any>(null);
 

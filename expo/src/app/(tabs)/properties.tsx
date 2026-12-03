@@ -434,7 +434,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       unitInitialStatus === 'Occupied' && tenantEntryMode === 'now'
         ? [tenantFirstName.trim(), tenantLastName.trim()]
             .filter(Boolean)
-            .join(' ') || 'John Doe'
+            .join(' ') || ''
         : 'Vacant';
 
     const newUnit: UnitRecord = {
@@ -442,10 +442,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       unitNumber: uNum,
       property: unitTargetProperty,
       floor: unitFloor.replace('Floor ', '') || '1',
-      beds: unitBedrooms || '2',
-      baths: unitBathrooms || '2',
-      sqft: unitSqft || '850',
-      rent: `$${Number(unitMonthlyRent || 1500).toLocaleString()}`,
+      beds: unitBedrooms || '0',
+      baths: unitBathrooms || '0',
+      sqft: unitSqft || '0',
+      rent: `$${Number(unitMonthlyRent || 0).toLocaleString()}`,
       tenant: tenantFullName,
       status: unitInitialStatus,
     };
@@ -590,17 +590,21 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       return;
     }
 
-    const uNum = unitNumber.trim() || 'Suite B / 204';
+    const uNum = unitNumber.trim();
+    if (!uNum) {
+      Alert.alert('Unit Number Required', 'Please enter a unit number or identifier.');
+      return;
+    }
     const isOccupiedOnboarding =
       unitInitialStatus === 'Occupied' && tenantEntryMode === 'now';
     const tenantFullName = isOccupiedOnboarding
       ? [tenantFirstName.trim(), tenantLastName.trim()]
           .filter(Boolean)
-          .join(' ') || 'John Doe'
+          .join(' ')
       : 'Vacant';
 
-    const finalLeaseStart = tenantLeaseStartDate.trim() || tenantMoveInDate.trim() || '2026-10-28';
-    const finalLeaseEnd = tenantLeaseEndDate.trim() || '2027-10-28';
+    const finalLeaseStart = tenantLeaseStartDate.trim() || tenantMoveInDate.trim();
+    const finalLeaseEnd = tenantLeaseEndDate.trim();
     const parsedDueDay = Math.min(28, Math.max(1, parseInt(unitRentDueDay, 10) || 1));
 
     if (editingUnitId) {
@@ -609,10 +613,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         unitNumber: uNum,
         property: unitTargetProperty,
         floor: unitFloor.replace('Floor ', '') || '1',
-        beds: unitBedrooms || '2',
-        baths: unitBathrooms || '2',
-        sqft: unitSqft || '850',
-        rent: `$${Number(unitMonthlyRent || 1500).toLocaleString()}`,
+        beds: unitBedrooms || '0',
+        baths: unitBathrooms || '0',
+        sqft: unitSqft || '0',
+        rent: `$${Number(unitMonthlyRent || 0).toLocaleString()}`,
         tenant: tenantFullName,
         status: unitInitialStatus,
         leaseStart: finalLeaseStart,
@@ -2351,7 +2355,11 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                 style={styles.createPropertySubmitBtn}
                 activeOpacity={0.85}
                 onPress={() => {
-                  const name = newOwnerFullName.trim() || 'Jane Doe';
+                  const name = newOwnerFullName.trim();
+                  if (!name) {
+                    Alert.alert('Owner Name Required', 'Please enter the owner full name.');
+                    return;
+                  }
                   if (!ownerOptionsList.includes(name)) {
                     setOwnerOptionsList((prev) => [...prev, name]);
                   }
