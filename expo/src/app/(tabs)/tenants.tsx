@@ -102,9 +102,43 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
   // Tenants Data State
   const [tenantsList] = useTenants();
+  const [assignedProperties, setAssignedProperties] = useState<
+    { id: string; name: string; units: { id: string; unitNumber: string; status: string; rentAmount?: number }[] }[]
+  >([]);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>('');
+  const [selectedUnitId, setSelectedUnitId] = useState<string>('');
+  const [savingTenant, setSavingTenant] = useState(false);
+
+  const fetchAssignedProperties = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/api/v1/properties`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setAssignedProperties(
+            data.map((p: any) => ({
+              id: String(p.id),
+              name: String(p.name || 'Property'),
+              units: Array.isArray(p.units)
+                ? p.units.map((u: any) => ({
+                    id: String(u.id),
+                    unitNumber: String(u.unitNumber || 'Unit'),
+                    status: String(u.status || 'VACANT'),
+                    rentAmount: Number(u.rentAmount || 0),
+                  }))
+                : [],
+            }))
+          );
+        }
+      }
+    } catch {
+      // Ignore offline fetch failure
+    }
+  };
 
   useEffect(() => {
     fetchTenantsFromApi();
+    fetchAssignedProperties();
   }, []);
 
   const fetchTenantsFromApi = async () => {
@@ -319,6 +353,8 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     setCustomLeaseEnd('2027-10-31');
     setCustomMonthlyRent('2000');
     setCustomOpeningBalance('0');
+    setSelectedPropertyId('');
+    setSelectedUnitId('');
     setShowPassword(false);
     setAdditionalDetailsExpanded(true);
     setIdType('Driver License');
@@ -374,11 +410,19 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   };
 
   // Save Tenant (Matches Image 5 "Save Tenant" Button)
-  const handleSaveTenant = () => {
+  const handleSaveTenant = async () => {
+    if (savingTenant) return;
     const fName = firstName.trim() || 'John';
     const lName = lastName.trim() || 'Doe';
     const full = `${fName} ${lName}`.trim();
-    const initials = `${fName[0] || 'J'}${lName[0] || 'D'}`.toUpperCase();
+
+    if (!editingTenantId && assignedProperties.length > 0 && (!selectedPropertyId || !selectedUnitId)) {
+      Alert.alert(
+        'Property & Unit Required',
+        'Please select an assigned property and an available unit for this tenant.'
+      );
+      return;
+    }
 
     const tenantPayload = {
       firstName: fName,
@@ -404,6 +448,8 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       previousAddress: previousAddress.trim(),
       pets: petsList,
       vehicles: vehiclesList,
+      propertyId: selectedPropertyId || undefined,
+      unitId: selectedUnitId || undefined,
       monthlyRent: Number(customMonthlyRent) || 1500,
       securityDeposit: Number(customMonthlyRent) || 1500,
       openingBalance: Number(customOpeningBalance) || 0,
@@ -411,103 +457,49 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       leaseEnd: customLeaseEnd.trim() || '2027-10-31',
     };
 
-    if (editingTenantId) {
-      pmStore.updateTenant(editingTenantId, {
-        initials,
-        firstName: fName,
-        lastName: lName,
-        preferredName: preferredName.trim() || fName,
-        fullName: full,
-        dob: dob.trim() || '01-01-1995',
-        gender,
-        nationality: nationality.trim() || 'American',
-        email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
-        phone: mobilePhone.trim() || '(512) 555-0199',
-        alternatePhone: alternatePhone.trim(),
-        idType,
-        idNumber: idNumber.trim() || 'A1234567',
-        emergencyName: emergencyName.trim(),
-        emergencyRelation: emergencyRelation.trim(),
-        emergencyPhone: emergencyPhone.trim(),
-        employerName: employerName.trim(),
-        jobPosition: jobPosition.trim(),
-        monthlyIncome: monthlyIncome.trim(),
-        employmentStatus,
-        currentAddress: currentAddress.trim(),
-        previousAddress: previousAddress.trim(),
-        pets: petsList,
-        vehicles: vehiclesList,
-      });
+    setSavingTenant(true);
+    try {
+      if (editingTenantId) {
+        const res = await apiFetch(`${API_BASE_URL}/api/v1/tenants/${editingTenantId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tenantPayload),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => null);
+          Alert.alert('Update Failed', err?.message || `Could not update tenant (${res.status})`);
+          return;
+        }
+        await fetchTenantsFromApi();
+        resetAddTenantForm();
+        setViewMode('directory');
+        Alert.alert('Tenant Updated', `${full}'s profile has been updated.`);
+        return;
+      }
 
-      apiFetch(`${API_BASE_URL}/api/v1/tenants/${editingTenantId}`, {
-        method: 'PATCH',
+      const res = await apiFetch(`${API_BASE_URL}/api/v1/tenants`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(tenantPayload),
-      })
-        .then((res) => res.json())
-        .then(() => fetchTenantsFromApi())
-        .catch((err) => console.warn('Failed to update tenant in backend:', err));
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        Alert.alert('Create Failed', err?.message || `Could not create tenant (${res.status})`);
+        return;
+      }
 
+      await Promise.all([fetchTenantsFromApi(), fetchAssignedProperties()]);
       resetAddTenantForm();
       setViewMode('directory');
-      Alert.alert('Tenant Updated', `${full}'s profile has been updated.`);
-      return;
+      Alert.alert(
+        'Tenant Onboarded',
+        `${full} has been added and assigned to the selected unit.`
+      );
+    } catch {
+      Alert.alert('Network Error', 'Failed to save tenant to backend.');
+    } finally {
+      setSavingTenant(false);
     }
-
-    const tempTenant: TenantDirectoryRecord = {
-      id: `ten-${Date.now()}`,
-      initials,
-      avatarBg: '#1765F5',
-      firstName: fName,
-      lastName: lName,
-      preferredName: preferredName.trim() || fName,
-      fullName: full,
-      dob: dob.trim() || '12-04-1994',
-      gender,
-      nationality: nationality.trim() || 'American',
-      email: emailAddress.trim() || `${fName.toLowerCase()}.${lName.toLowerCase()}@skyline.io`,
-      phone: mobilePhone.trim() || '(512) 555-0199',
-      alternatePhone: alternatePhone.trim(),
-      property: 'Skyline Properties',
-      unitNumber: 'Suite 101',
-      balanceDue: Number(customOpeningBalance) || 0,
-      monthlyRent: Number(customMonthlyRent) || 1500,
-      securityDeposit: Number(customMonthlyRent) || 1500,
-      leaseStart: customLeaseStart.trim() || '2026-11-01',
-      leaseEnd: customLeaseEnd.trim() || '2027-10-31',
-      status: 'Active',
-      idType,
-      idNumber: idNumber.trim() || 'A1234567',
-      emergencyName: emergencyName.trim(),
-      emergencyRelation: emergencyRelation.trim(),
-      emergencyPhone: emergencyPhone.trim(),
-      employerName: employerName.trim(),
-      jobPosition: jobPosition.trim(),
-      monthlyIncome: monthlyIncome.trim(),
-      employmentStatus,
-      currentAddress: currentAddress.trim(),
-      previousAddress: previousAddress.trim(),
-      pets: petsList,
-      vehicles: vehiclesList,
-    };
-
-    pmStore.addTenant(tempTenant);
-
-    apiFetch(`${API_BASE_URL}/api/v1/tenants`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(tenantPayload),
-    })
-      .then((res) => res.json())
-      .then(() => fetchTenantsFromApi())
-      .catch((err) => console.warn('Failed to save tenant to backend:', err));
-
-    resetAddTenantForm();
-    setViewMode('directory');
-    Alert.alert(
-      'Tenant Onboarded & Portal Credentials Sent',
-      `${tempTenant.fullName} has been added to Tenant Directory.\n• Login Email: ${tempTenant.email}\n• Resident Portal Credentials dispatched.`
-    );
   };
 
   const handleDeleteTenant = (t: TenantDirectoryRecord) => {
@@ -899,6 +891,94 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                   LEASE & OCCUPANCY DETAILS
                 </Text>
               </View>
+
+              {!editingTenantId && (
+                <View style={{ marginBottom: 12, gap: 10 }}>
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>ASSIGNED PROPERTY *</Text>
+                    {assignedProperties.length === 0 ? (
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>
+                        No assigned properties found.
+                      </Text>
+                    ) : (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {assignedProperties.map((prop) => {
+                          const active = selectedPropertyId === prop.id;
+                          return (
+                            <TouchableOpacity
+                              key={prop.id}
+                              onPress={() => {
+                                setSelectedPropertyId(prop.id);
+                                setSelectedUnitId('');
+                              }}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: active ? '#1765F5' : '#CBD5E1',
+                                backgroundColor: active ? '#EFF6FF' : '#FFFFFF',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: '600', color: active ? '#1765F5' : '#334155' }}>
+                                {prop.name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+
+                  {!!selectedPropertyId && (
+                    <View style={styles.fieldGroup}>
+                      <Text style={styles.fieldLabel}>AVAILABLE UNIT *</Text>
+                      {(() => {
+                        const prop = assignedProperties.find((p) => p.id === selectedPropertyId);
+                        const units = prop?.units || [];
+                        const eligibleUnits = units.filter((u) => u.status !== 'OCCUPIED');
+                        if (eligibleUnits.length === 0) {
+                          return (
+                            <Text style={{ fontSize: 12, color: '#DC2626' }}>
+                              No vacant units available under this property.
+                            </Text>
+                          );
+                        }
+                        return (
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                            {eligibleUnits.map((u) => {
+                              const active = selectedUnitId === u.id;
+                              return (
+                                <TouchableOpacity
+                                  key={u.id}
+                                  onPress={() => {
+                                    setSelectedUnitId(u.id);
+                                    if (u.rentAmount && u.rentAmount > 0) {
+                                      setCustomMonthlyRent(String(u.rentAmount));
+                                    }
+                                  }}
+                                  style={{
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 8,
+                                    borderRadius: 8,
+                                    borderWidth: 1,
+                                    borderColor: active ? '#059669' : '#CBD5E1',
+                                    backgroundColor: active ? '#ECFDF5' : '#FFFFFF',
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: active ? '#059669' : '#334155' }}>
+                                    Unit {u.unitNumber} ({u.status})
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        );
+                      })()}
+                    </View>
+                  )}
+                </View>
+              )}
 
               <View style={styles.threeColRow}>
                 <View style={[styles.fieldGroup, { flex: 1 }]}>

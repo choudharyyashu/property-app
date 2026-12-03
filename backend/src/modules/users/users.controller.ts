@@ -17,7 +17,6 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 
 @UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
-@Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
@@ -32,14 +31,17 @@ export class UsersController {
     return user?.companyId || undefined;
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get()
   listUsers(
     @Query('companyId') companyId?: string,
+    @Query('role') role?: string,
     @CurrentUser() user?: { role?: string; companyId?: string | null },
   ) {
-    return this.usersService.listForCompany(this.resolveCompanyId(user, companyId));
+    return this.usersService.listForCompany(this.resolveCompanyId(user, companyId), role);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post()
   createUser(
     @Body()
@@ -60,6 +62,7 @@ export class UsersController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Patch(':id')
   updateUser(
     @Param('id') id: string,
@@ -82,6 +85,7 @@ export class UsersController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,
@@ -98,6 +102,7 @@ export class UsersController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Delete(':id')
   deleteUser(
     @Param('id') id: string,

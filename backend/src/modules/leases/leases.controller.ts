@@ -36,7 +36,7 @@ export class LeasesController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get()
   findAll(
     @Query('companyId') companyId?: string,
@@ -75,7 +75,7 @@ export class LeasesController {
     return this.leasesService.updateStatus(id, body.status, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get(':id')
   findOne(
     @Param('id') id: string,
@@ -95,7 +95,7 @@ export class LeasesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get(':id/pdf')
   async downloadPdf(
     @Param('id') id: string,

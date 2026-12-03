@@ -26,7 +26,7 @@ export class CommunicationsController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'STAFF')
   @Get()
   getHubData(
     @Query('companyId') companyId?: string,

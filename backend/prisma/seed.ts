@@ -78,14 +78,6 @@ async function main() {
       companyId: company.id,
       phone: '(555) 456-7890',
     },
-    {
-      id: 'usr-collection-001',
-      email: 'recovery@whatslandlord.com',
-      fullName: 'Alex Morgan',
-      role: UserRole.COLLECTION,
-      companyId: company.id,
-      phone: '(555) 567-8901',
-    },
   ];
 
   for (const user of demoUsers) {

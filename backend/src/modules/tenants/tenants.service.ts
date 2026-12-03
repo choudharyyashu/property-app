@@ -20,6 +20,7 @@ export class TenantsService {
   private buildCompanyScopeWhere(
     companyId?: string,
     managerId?: string,
+    ownerId?: string,
   ): Prisma.TenantWhereInput | undefined {
     if (managerId) {
       return {
@@ -29,6 +30,20 @@ export class TenantsService {
               property: {
                 ...(companyId ? { companyId } : {}),
                 managerId,
+              },
+            },
+          },
+        },
+      };
+    }
+    if (ownerId) {
+      return {
+        leases: {
+          some: {
+            unit: {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                ownerId,
               },
             },
           },
@@ -47,9 +62,9 @@ export class TenantsService {
     };
   }
 
-  async findAll(companyId?: string, managerId?: string) {
+  async findAll(companyId?: string, managerId?: string, ownerId?: string) {
     const tenants = await this.prisma.tenant.findMany({
-      where: this.buildCompanyScopeWhere(companyId, managerId),
+      where: this.buildCompanyScopeWhere(companyId, managerId, ownerId),
       include: {
         leases: {
           where: { status: 'ACTIVE' },
@@ -119,8 +134,8 @@ export class TenantsService {
     });
   }
 
-  async findOne(id: string, companyId?: string, managerId?: string) {
-    const scopeWhere = this.buildCompanyScopeWhere(companyId, managerId);
+  async findOne(id: string, companyId?: string, managerId?: string, ownerId?: string) {
+    const scopeWhere = this.buildCompanyScopeWhere(companyId, managerId, ownerId);
     const where: Prisma.TenantWhereInput = scopeWhere ? { AND: [{ id }, scopeWhere] } : { id };
 
     const tenant = await this.prisma.tenant.findFirst({
@@ -253,6 +268,9 @@ export class TenantsService {
           },
         });
         targetUnitId = unit?.id;
+      }
+      if (!targetUnitId) {
+        throw new NotFoundException('Property unit not found');
       }
     } else if (targetUnitId) {
       const ownedUnit = await this.prisma.propertyUnit.findFirst({

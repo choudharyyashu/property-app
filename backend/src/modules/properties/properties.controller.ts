@@ -43,7 +43,7 @@ export class PropertiesController {
     return user?.role?.toUpperCase() === 'OWNER' ? user.id : undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get()
   async findAll(
     @Query('companyId') companyId?: string,
@@ -56,7 +56,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(
@@ -68,6 +68,7 @@ export class PropertiesController {
       createPropertyDto,
       scopedCompanyId,
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 
@@ -99,7 +100,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get(':id/units')
   async getUnits(
     @Param('id') id: string,
@@ -129,7 +130,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get(':id')
   async findOne(
     @Param('id') id: string,
@@ -143,7 +144,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Patch(':id')
   async update(
     @Param('id') id: string,
@@ -155,10 +156,26 @@ export class PropertiesController {
       updateDto,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'OWNER')
+  @Patch(':id/assign-manager')
+  async assignManager(
+    @Param('id') id: string,
+    @Body() body: { managerId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.propertiesService.assignManager(
+      id,
+      body?.managerId ?? null,
+      this.resolveCompanyId(user),
+      this.resolveOwnerId(user),
+    );
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Delete(':id')
   async delete(
     @Param('id') id: string,
@@ -168,6 +185,7 @@ export class PropertiesController {
       id,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 }

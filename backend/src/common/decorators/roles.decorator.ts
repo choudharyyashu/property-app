@@ -14,7 +14,6 @@ import { SetMetadata } from '@nestjs/common';
  * - OWNER
  * - TENANT
  * - STAFF
- * - COLLECTION_MANAGER
  */
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: string[]): ReturnType<typeof SetMetadata> =>

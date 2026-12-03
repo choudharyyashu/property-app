@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
 import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
@@ -7,7 +7,13 @@ import { PrismaService } from '../../database/prisma.service';
 export class MaintenanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId?: string, tenantUserId?: string, managerId?: string, ownerId?: string) {
+  async findAll(
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+    staffUserId?: string,
+  ) {
     const where: Prisma.MaintenanceRequestWhereInput = {};
     if (companyId || managerId || ownerId) {
       where.property = {
@@ -18,6 +24,9 @@ export class MaintenanceService {
     }
     if (tenantUserId) {
       where.tenant = { userId: tenantUserId };
+    }
+    if (staffUserId) {
+      where.workOrders = { some: { assignedUserId: staffUserId } };
     }
 
     const requests = await this.prisma.maintenanceRequest.findMany({
@@ -137,19 +146,52 @@ export class MaintenanceService {
     requestId: string,
     dto: { assignedUserId?: string; instructions?: string; scheduledDate?: string },
     companyId?: string,
+    managerId?: string,
   ) {
     const request = await this.prisma.maintenanceRequest.findFirst({
-      where: companyId ? { id: requestId, property: { companyId } } : { id: requestId },
+      where: {
+        id: requestId,
+        ...(companyId || managerId
+          ? {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                ...(managerId ? { managerId } : {}),
+              },
+            }
+          : {}),
+      },
+      include: {
+        property: { select: { id: true, companyId: true } },
+      },
     });
     if (!request) throw new NotFoundException('Maintenance request not found');
 
-    if (dto.assignedUserId && companyId) {
+    const targetCompanyId = companyId || request.property?.companyId;
+
+    if (dto.assignedUserId) {
       const assignee = await this.prisma.user.findFirst({
-        where: { id: dto.assignedUserId, companyId },
+        where: {
+          id: dto.assignedUserId,
+          ...(targetCompanyId ? { companyId: targetCompanyId } : {}),
+          role: UserRole.STAFF,
+        },
         select: { id: true },
       });
       if (!assignee) {
         throw new NotFoundException('Assigned staff user not found in company');
+      }
+
+      if (this.prisma.propertyStaff) {
+        const propertyAssignment = await this.prisma.propertyStaff.findFirst({
+          where: {
+            propertyId: request.propertyId,
+            staffId: dto.assignedUserId,
+          },
+          select: { id: true },
+        });
+        if (!propertyAssignment) {
+          throw new ForbiddenException('Staff member is not assigned to this property');
+        }
       }
     }
 
@@ -293,11 +335,26 @@ export class MaintenanceService {
     }
     if (dto.assignedUserId && companyId) {
       const assignee = await this.prisma.user.findFirst({
-        where: { id: dto.assignedUserId, companyId },
+        where: { id: dto.assignedUserId, companyId, role: UserRole.STAFF },
         select: { id: true },
       });
       if (!assignee) {
         throw new NotFoundException('Assigned staff user not found in company');
+      }
+      if (this.prisma.propertyStaff) {
+        const req = await this.prisma.maintenanceRequest.findUnique({
+          where: { id: existing.requestId },
+          select: { propertyId: true },
+        });
+        if (req) {
+          const propertyAssignment = await this.prisma.propertyStaff.findFirst({
+            where: { propertyId: req.propertyId, staffId: dto.assignedUserId },
+            select: { id: true },
+          });
+          if (!propertyAssignment) {
+            throw new ForbiddenException('Staff member is not assigned to this property');
+          }
+        }
       }
     }
 
@@ -348,11 +405,24 @@ export class MaintenanceService {
     return { deleted: true, id: workOrderId };
   }
 
-  async listStaff(companyId?: string) {
+  async listStaff(companyId?: string, propertyId?: string, managerId?: string) {
     return this.prisma.user.findMany({
       where: {
         ...(companyId ? { companyId } : {}),
         role: 'STAFF',
+        ...(propertyId
+          ? {
+              staffAssignments: {
+                some: {
+                  propertyId,
+                  property: {
+                    ...(companyId ? { companyId } : {}),
+                    ...(managerId ? { managerId } : {}),
+                  },
+                },
+              },
+            }
+          : {}),
       },
       select: {
         id: true,
@@ -362,14 +432,21 @@ export class MaintenanceService {
         role: true,
         isVerified: true,
         lastActiveAt: true,
+        staffAssignments: {
+          select: {
+            propertyId: true,
+            property: { select: { id: true, name: true } },
+          },
+        },
       },
       orderBy: { fullName: 'asc' },
     });
   }
 
   async createStaff(
-    dto: { fullName: string; email: string; phone?: string },
+    dto: { fullName: string; email: string; phone?: string; propertyId?: string },
     companyId?: string,
+    managerId?: string,
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
@@ -378,26 +455,175 @@ export class MaintenanceService {
     if (existing) {
       throw new BadRequestException('A user with this email already exists');
     }
+
+    if (dto.propertyId) {
+      const property = await this.prisma.property.findFirst({
+        where: {
+          id: dto.propertyId,
+          companyId,
+          ...(managerId ? { managerId } : {}),
+        },
+        select: { id: true },
+      });
+      if (!property) {
+        throw new NotFoundException('Assigned property not found');
+      }
+    }
+
     const passwordHash = await bcrypt.hash('Staff@123', 10);
-    return this.prisma.user.create({
-      data: {
-        companyId,
-        email: dto.email,
-        passwordHash,
-        fullName: dto.fullName,
-        phone: dto.phone || null,
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          companyId,
+          email: dto.email,
+          passwordHash,
+          fullName: dto.fullName,
+          phone: dto.phone || null,
+          role: UserRole.STAFF,
+          isVerified: true,
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          role: true,
+          isVerified: true,
+          lastActiveAt: true,
+        },
+      });
+
+      if (dto.propertyId && (tx as any).propertyStaff) {
+        await (tx as any).propertyStaff.create({
+          data: {
+            companyId,
+            propertyId: dto.propertyId,
+            staffId: created.id,
+          },
+        });
+      }
+
+      return created;
+    });
+  }
+
+  async assignStaffToProperty(
+    dto: { propertyId: string; staffId: string },
+    companyId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    if (!dto.propertyId || !dto.staffId) {
+      throw new BadRequestException('propertyId and staffId are required');
+    }
+    const property = await this.prisma.property.findFirst({
+      where: {
+        id: dto.propertyId,
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      },
+      select: { id: true, companyId: true, name: true },
+    });
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+
+    const targetCompanyId = companyId || property.companyId;
+    const staffUser = await this.prisma.user.findFirst({
+      where: {
+        id: dto.staffId,
+        companyId: targetCompanyId,
         role: UserRole.STAFF,
-        isVerified: true,
       },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        phone: true,
-        role: true,
-        isVerified: true,
-        lastActiveAt: true,
+      select: { id: true, fullName: true, email: true },
+    });
+    if (!staffUser) {
+      throw new NotFoundException('Staff member not found in company');
+    }
+
+    const existing = await this.prisma.propertyStaff.findUnique({
+      where: {
+        propertyId_staffId: {
+          propertyId: property.id,
+          staffId: staffUser.id,
+        },
       },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('Staff member is already assigned to this property');
+    }
+
+    return this.prisma.propertyStaff.create({
+      data: {
+        companyId: targetCompanyId,
+        propertyId: property.id,
+        staffId: staffUser.id,
+      },
+      include: {
+        property: { select: { id: true, name: true } },
+        staff: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+  }
+
+  async unassignStaffFromProperty(
+    dto: { propertyId: string; staffId: string },
+    companyId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    const property = await this.prisma.property.findFirst({
+      where: {
+        id: dto.propertyId,
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      },
+      select: { id: true },
+    });
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+    await this.prisma.propertyStaff.deleteMany({
+      where: {
+        propertyId: property.id,
+        staffId: dto.staffId,
+      },
+    });
+    return { unassigned: true, propertyId: property.id, staffId: dto.staffId };
+  }
+
+  async listAssignedProperties(
+    companyId?: string,
+    staffUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    if (staffUserId) {
+      const assignments = await this.prisma.propertyStaff.findMany({
+        where: {
+          staffId: staffUserId,
+          ...(companyId ? { companyId } : {}),
+        },
+        include: {
+          property: {
+            select: { id: true, name: true, address: true, city: true, state: true, status: true },
+          },
+        },
+      });
+      return assignments.map((a) => a.property);
+    }
+
+    return this.prisma.property.findMany({
+      where: {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
+      },
+      select: { id: true, name: true, address: true, city: true, state: true, status: true },
+      orderBy: { name: 'asc' },
     });
   }
 

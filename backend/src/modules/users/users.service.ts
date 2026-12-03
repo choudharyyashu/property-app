@@ -99,7 +99,6 @@ export class UsersService {
   private mapRoleInput(role?: string): UserRole {
     const r = (role || '').toUpperCase().replace(/\s+/g, '_');
     if (r.includes('SUPER')) return UserRole.SUPER_ADMIN;
-    if (r.includes('COLLECTION')) return UserRole.COLLECTION;
     if (r.includes('ADMIN')) return UserRole.ADMIN;
     if (r.includes('OWNER')) return UserRole.OWNER;
     if (r.includes('TENANT')) return UserRole.TENANT;
@@ -128,8 +127,6 @@ export class UsersService {
         return 'Super Admin';
       case UserRole.PROPERTY_MANAGER:
         return 'Property Manager';
-      case UserRole.COLLECTION:
-        return 'Collection Manager';
       case UserRole.STAFF:
         return 'Maintenance Staff';
       case UserRole.OWNER:
@@ -143,12 +140,16 @@ export class UsersService {
     }
   }
 
-  async listForCompany(companyId?: string | null) {
+  async listForCompany(companyId?: string | null, roleFilter?: string) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
+    const where: { companyId: string; role?: UserRole } = { companyId };
+    if (roleFilter && roleFilter.trim()) {
+      where.role = this.mapRoleInput(roleFilter);
+    }
     const users = await this.prisma.user.findMany({
-      where: { companyId },
+      where,
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,

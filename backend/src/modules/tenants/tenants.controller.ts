@@ -45,7 +45,11 @@ export class TenantsController {
     return user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user.id : undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')
+  private resolveOwnerId(user?: { id?: string; role?: string }): string | undefined {
+    return user?.role?.toUpperCase() === 'OWNER' ? user.id : undefined;
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get()
   async findAll(
     @Query('companyId') companyId?: string,
@@ -54,10 +58,11 @@ export class TenantsController {
     return this.tenantsService.findAll(
       this.resolveCompanyId(user, companyId),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(
@@ -71,13 +76,13 @@ export class TenantsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
   @Get('me')
   async getMyProfile(@CurrentUser() user?: { id?: string }) {
     return this.tenantsService.findMe(user?.id);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
   @Get('services/gate-passes')
   async listGatePasses(
     @Query('tenantId') tenantId?: string,
@@ -116,7 +121,7 @@ export class TenantsController {
     return this.tenantsService.deleteGatePass(id, this.resolveCompanyId(user), user);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION', 'TENANT')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
   @Get('services/packages')
   async listPackages(
     @Query('tenantId') tenantId?: string,
@@ -155,7 +160,7 @@ export class TenantsController {
     return this.tenantsService.deletePackage(id, this.resolveCompanyId(user), user);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get(':id')
   async findOne(
     @Param('id') id: string,
@@ -165,6 +170,7 @@ export class TenantsController {
       id,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
+      this.resolveOwnerId(user),
     );
   }
 

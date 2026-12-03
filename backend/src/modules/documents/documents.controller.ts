@@ -67,7 +67,7 @@ export class DocumentsController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get()
   findAll(
     @Query('companyId') companyId?: string,
@@ -116,7 +116,7 @@ export class DocumentsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT', 'COLLECTION')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')
   @Get(':id/download')
   async download(
     @Param('id') id: string,
