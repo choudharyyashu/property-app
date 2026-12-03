@@ -25,7 +25,6 @@ import {
 } from '@/data/paymentsStore';
 import { invoicesStore, RESIDENTS_DIRECTORY } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface CollectionPaymentsModuleProps {

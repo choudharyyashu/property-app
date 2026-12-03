@@ -26,7 +26,6 @@ import {
   ResidentProfile,
 } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface TenantInvoicesModuleProps {

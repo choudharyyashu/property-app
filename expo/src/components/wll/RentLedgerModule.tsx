@@ -24,7 +24,6 @@ import {
   TenantStatementData,
 } from '@/data/ledgerStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile, exportExcelFile } from '@/utils/exportFile';
 
