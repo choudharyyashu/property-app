@@ -368,6 +368,16 @@ function PropertyManagerDashboardView({
       tenants: number;
       staff: number;
     };
+    ownerPortfolios?: Array<{
+      ownerId: string;
+      fullName: string;
+      email: string;
+      companyId: string | null;
+      status: string;
+      propertiesCount: number;
+      assignedManagersCount: number;
+      tenantsCount: number;
+    }>;
     recentProperties?: Array<{
       id: string;
       name: string;
@@ -887,6 +897,62 @@ function PropertyManagerDashboardView({
             </View>
 
             {/* 4. Registered Properties & Quick Admin Actions */}
+            <View style={styles.premiumCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>
+                  Owner Portfolios ({superAdminStats?.ownerPortfolios?.length ?? 0})
+                </Text>
+              </View>
+              {(superAdminStats?.ownerPortfolios?.length ?? 0) === 0 ? (
+                <Text style={{ fontSize: 12.5, color: '#64748B', paddingVertical: 8 }}>
+                  No owner accounts registered yet.
+                </Text>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  {superAdminStats?.ownerPortfolios?.map((owner) => (
+                    <View
+                      key={owner.ownerId}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingVertical: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#F1F5F9',
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13.5, color: '#0F172A', fontFamily: 'Nohemi-SemiBold' }}>
+                          {owner.fullName}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#64748B' }}>
+                          {owner.email} • {owner.propertiesCount} Properties • {owner.assignedManagersCount} PMs • {owner.tenantsCount} Tenants
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          backgroundColor: owner.status === 'Active' ? '#ECFDF5' : '#FEF3C7',
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            color: owner.status === 'Active' ? '#059669' : '#B45309',
+                            fontFamily: 'Nohemi-SemiBold',
+                          }}
+                        >
+                          {owner.status}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
             <View style={styles.premiumCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardTitle}>Recent Properties & Quick Actions</Text>

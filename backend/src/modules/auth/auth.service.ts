@@ -110,11 +110,13 @@ export class AuthService {
 
     let companyId: string | undefined;
 
-    // If companyName is provided, create or link company
-    if (registerDto.companyName) {
+    // If companyName is provided (or self-registering OWNER needs an isolated portfolio), create company
+    if (registerDto.companyName || requestedRole === UserRole.OWNER) {
+      const companyName =
+        registerDto.companyName?.trim() || `${registerDto.fullName.trim()} Portfolio`;
       const company = await this.prisma.company.create({
         data: {
-          name: registerDto.companyName,
+          name: companyName,
           settings: {
             create: {
               lateFeeType: 'PERCENTAGE',

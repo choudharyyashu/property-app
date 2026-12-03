@@ -147,7 +147,7 @@ describe('P0.6 Security Remediation — Complete ADMIN Role Removal (5 Active Ro
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
-  it('5. OWNER can create PM/STAFF in own company, cannot escalate to SUPER_ADMIN/OWNER, and is company-scoped', async () => {
+  it('5. OWNER can create PM in own company, cannot create STAFF/SUPER_ADMIN/OWNER, and is company-scoped', async () => {
     const prisma = {
       user: {
         findUnique: jest.fn().mockResolvedValue(null),
@@ -168,16 +168,13 @@ describe('P0.6 Security Remediation — Complete ADMIN Role Removal (5 Active Ro
       }),
     );
 
-    await usersService.createForCompany(
-      'comp-a',
-      { fullName: 'Tech One', email: 'tech1@example.com', role: 'STAFF' },
-      'OWNER',
-    );
-    expect(prisma.user.create).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ companyId: 'comp-a', role: UserRole.STAFF }),
-      }),
-    );
+    await expect(
+      usersService.createForCompany(
+        'comp-a',
+        { fullName: 'Tech One', email: 'tech1@example.com', role: 'STAFF' },
+        'OWNER',
+      ),
+    ).rejects.toThrow(ForbiddenException);
 
     await expect(
       usersService.createForCompany(

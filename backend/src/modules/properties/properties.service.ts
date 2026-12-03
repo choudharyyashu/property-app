@@ -144,10 +144,22 @@ export class PropertiesService {
 
     if (resolvedManagerId) {
       const mgr = await this.prisma.user.findFirst({
-        where: { id: resolvedManagerId, companyId: targetCompanyId },
+        where: {
+          id: resolvedManagerId,
+          companyId: targetCompanyId,
+          role: UserRole.PROPERTY_MANAGER,
+        },
         select: { id: true },
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+      if (actingOwnerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: resolvedManagerId, ownerId: { not: actingOwnerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
+      }
     }
     if (resolvedOwnerId && !actingOwnerId) {
       const owner = await this.prisma.user.findFirst({
@@ -195,10 +207,22 @@ export class PropertiesService {
 
     if (dto.managerId && !managerId) {
       const mgr = await this.prisma.user.findFirst({
-        where: { id: dto.managerId, companyId: targetCompanyId },
+        where: {
+          id: dto.managerId,
+          companyId: targetCompanyId,
+          role: UserRole.PROPERTY_MANAGER,
+        },
         select: { id: true },
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+      if (ownerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: dto.managerId, ownerId: { not: ownerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
+      }
     }
     if (dto.ownerId !== undefined) {
       const normalizedIncomingOwnerId = dto.ownerId || null;
@@ -259,6 +283,14 @@ export class PropertiesService {
       });
       if (!mgr) {
         throw new NotFoundException('Assigned property manager not found in company');
+      }
+      if (ownerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: mgr.id, ownerId: { not: ownerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
       }
 
       return this.prisma.property.update({

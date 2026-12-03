@@ -201,27 +201,34 @@ export class LeasingController {
   listScreenings(
     @Query('status') status?: string,
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.listScreenings(this.resolveCompanyId(user, companyId), status);
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.listScreenings(
+      this.resolveCompanyId(user, companyId),
+      status,
+      managerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Get('screenings/:id')
   getScreening(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.getScreening(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.getScreening(id, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Post('screenings')
   createScreening(
     @Body() dto: CreateTenantScreeningDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.createScreening(dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.createScreening(dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
@@ -229,17 +236,19 @@ export class LeasingController {
   updateScreening(
     @Param('id') id: string,
     @Body() dto: UpdateTenantScreeningDto,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.updateScreening(id, dto, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.updateScreening(id, dto, this.resolveCompanyId(user), managerId);
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
   @Delete('screenings/:id')
   deleteScreening(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.leasingService.deleteScreening(id, this.resolveCompanyId(user));
+    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    return this.leasingService.deleteScreening(id, this.resolveCompanyId(user), managerId);
   }
 }

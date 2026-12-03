@@ -315,11 +315,61 @@ export class CommunicationsService {
       }
     };
 
+    const normalizedViewerRole = (viewerRole || '').toUpperCase().replace(/\s+/g, '_');
+    const roleScopedFilter: Record<string, unknown> =
+      normalizedViewerRole === 'OWNER' && currentUserId
+        ? {
+            OR: [
+              { role: 'SUPER_ADMIN' },
+              {
+                role: 'PROPERTY_MANAGER',
+                managedProperties: { some: { ownerId: currentUserId } },
+              },
+              {
+                role: 'STAFF',
+                OR: [
+                  { staffAssignments: { some: { property: { ownerId: currentUserId } } } },
+                  { assignedTasks: { some: { request: { property: { ownerId: currentUserId } } } } },
+                ],
+              },
+              {
+                role: 'TENANT',
+                tenantProfile: {
+                  leases: { some: { unit: { property: { ownerId: currentUserId } } } },
+                },
+              },
+            ],
+          }
+        : normalizedViewerRole === 'PROPERTY_MANAGER' && currentUserId
+          ? {
+              OR: [
+                { role: 'SUPER_ADMIN' },
+                {
+                  role: 'OWNER',
+                  ownedProperties: { some: { managerId: currentUserId } },
+                },
+                {
+                  role: 'STAFF',
+                  OR: [
+                    { staffAssignments: { some: { property: { managerId: currentUserId } } } },
+                    { assignedTasks: { some: { request: { property: { managerId: currentUserId } } } } },
+                  ],
+                },
+                {
+                  role: 'TENANT',
+                  tenantProfile: {
+                    leases: { some: { unit: { property: { managerId: currentUserId } } } },
+                  },
+                },
+              ],
+            }
+          : { role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] } };
+
     const realUsers = await this.prisma.user.findMany({
       where: {
         companyId: resolvedCompanyId,
         isVerified: true,
-        role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
+        ...roleScopedFilter,
         ...(currentUserId ? { id: { not: currentUserId } } : {}),
       },
       select: {

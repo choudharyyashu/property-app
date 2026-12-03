@@ -90,6 +90,14 @@ interface StaffUser {
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
   const [role] = useAppRole();
   const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'owner';
+  const creatableRoles: string[] =
+    role === 'super_admin'
+      ? ['Owner']
+      : role === 'owner'
+        ? ['Property Manager']
+        : role === 'property_manager'
+          ? ['Tenant', 'Staff']
+          : [];
   const [tab, setTab] = useState<SettingsTab>(initialTab || 'Company Profile');
 
   // ── 1. Company Profile ─────────────────────────────────────────────────────
@@ -232,6 +240,12 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const [pPhone, setPPhone] = useState('');
   const [pRole, setPRole] = useState(STAFF_ROLES[0]);
   const [pPass, setPPass] = useState('Staff@123');
+
+  useEffect(() => {
+    if (creatableRoles.length > 0 && !creatableRoles.includes(pRole)) {
+      setPRole(creatableRoles[0]);
+    }
+  }, [role]);
   const [pPassVis, setPPassVis] = useState(false);
   const [selUser, setSelUser] = useState<string | null>(null);
   const [viewingUser, setViewingUser] = useState<StaffUser | null>(null);
@@ -525,21 +539,23 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TextInput value={uSearch} onChangeText={setUSearch} placeholder="Search name or email..." placeholderTextColor="#64748B" style={s.searchIn} />
             </View>
             <Select label="" v={uRoleFilter} opts={['All Roles', ...STAFF_ROLES]} set={setURoleFilter} />
-            <TouchableOpacity style={s.btn} onPress={() => setShowAddUser(!showAddUser)}>
-              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-              <Text style={s.btnTxt}>{showAddUser ? 'Close' : 'Add User'}</Text>
-            </TouchableOpacity>
+            {creatableRoles.length > 0 && (
+              <TouchableOpacity style={s.btn} onPress={() => setShowAddUser(!showAddUser)}>
+                <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+                <Text style={s.btnTxt}>{showAddUser ? 'Close' : 'Add User'}</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Add User form */}
-          {showAddUser && (
+          {showAddUser && creatableRoles.length > 0 && (
             <View style={s.sub}>
-              <Text style={s.h}>PROVISION NEW STAFF ACCOUNT</Text>
+              <Text style={s.h}>PROVISION NEW USER ACCOUNT</Text>
               <View style={s.div} />
               <Field label="FULL NAME" v={pName} set={setPName} placeholder="Jane Doe" />
               <Field label="EMAIL ADDRESS" v={pEmail} set={setPEmail} placeholder="jane@company.com" />
               <Field label="MOBILE PHONE" v={pPhone} set={setPPhone} placeholder="+1 234 567 8901" />
-              <Select label="ASSIGNED ROLE" v={pRole} opts={STAFF_ROLES} set={setPRole} />
+              <Select label="ASSIGNED ROLE" v={pRole} opts={creatableRoles} set={setPRole} />
               <View>
                 <Text style={s.lbl}>TEMPORARY PASSWORD</Text>
                 <View style={[s.input, s.between]}>
