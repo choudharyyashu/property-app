@@ -49,6 +49,7 @@ export default function RootLayout() {
         <Stack.Screen name="ai-assistant" options={{ headerShown: false }} />
         <Stack.Screen name="leasing" options={{ headerShown: false }} />
         <Stack.Screen name="maintenance" options={{ headerShown: false }} />
+        <Stack.Screen name="owners" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="communications" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ headerShown: false }} />

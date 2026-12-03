@@ -898,8 +898,8 @@ function PropertyManagerDashboardView({
             <View style={styles.premiumCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardTitle}>System Accounts Breakdown ({superAdminStats?.activeUsers ?? 0} Active)</Text>
-                <TouchableOpacity onPress={() => router.push('/settings' as any)}>
-                  <Text style={{ fontSize: 12.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>Manage Users →</Text>
+                <TouchableOpacity onPress={() => router.push('/owners' as any)}>
+                  <Text style={{ fontSize: 12.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>Manage Owners →</Text>
                 </TouchableOpacity>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>

@@ -71,15 +71,12 @@ export function GlobalNavigationDrawer() {
   };
 
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
-    super_admin: ['Overview', 'Settings'],
+    super_admin: ['Overview', 'Owners', 'Settings'],
     owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
-<<<<<<< HEAD
-    tenant: ['Overview', 'Documents', 'Communications'],
-    staff: ['Overview', 'Communications'],
-=======
+    // Tenant/Staff reach these via role-specific portals (rent.tsx -> TenantPortal payments,
+    // maintenance.tsx -> TenantPortal repairs / StaffPortal tasks). PM-only modules stay hidden.
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
     staff: ['Overview', 'Maintenance', 'Communications'],
->>>>>>> 04a090a35f137214c6eca30e546e7196b44d332d
   };
 
   const canViewDrawerItem = (id: string) => {
@@ -87,7 +84,7 @@ export function GlobalNavigationDrawer() {
       return true;
     }
     if (id === 'Owners') {
-      return role === 'owner';
+      return role === 'owner' || role === 'super_admin';
     }
     const allowedForRole = ROLE_ALLOWED_MENUS[role];
     if (allowedForRole && !allowedForRole.includes(id)) {
@@ -242,7 +239,7 @@ export function GlobalNavigationDrawer() {
           roleStore.setOwnerMenu('financials');
           router.replace('/(tabs)/dashboard?role=owner' as any);
         } else {
-          router.replace('/(tabs)/dashboard' as any);
+          router.push('/owners' as any);
         }
       },
     },

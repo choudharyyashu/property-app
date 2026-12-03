@@ -29,19 +29,12 @@ import { Ionicons } from '@expo/vector-icons';
 
 export const SETTINGS_TABS = [
   'Company Profile',
-  'Users & Roles',
   'Profile',
   'Notifications',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const STAFF_ROLES = [
-  'Property Manager',
-  'Owner',
-  'Tenant',
-  'Staff',
-];
 const TIMEZONES = [
   'EST (Eastern Standard Time)',
   'PST (Pacific Standard Time)',
@@ -76,29 +69,11 @@ const APPS = [
   { id: 'razorpay', name: 'Razorpay Gateway', cat: 'Payments', icon: 'flash-outline' as const, color: '#F43F5E', desc: 'Integrate Razorpay to accept UPI, netbanking, credit cards, and wallets from tenants.' },
 ];
 
-// ─── Interfaces ──────────────────────────────────────────────────────────────
-interface StaffUser {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  status: 'Active' | 'Suspended' | 'Revoked';
-}
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
   const [role] = useAppRole();
-  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'owner';
-  const creatableRoles: string[] =
-    role === 'super_admin'
-      ? ['Owner']
-      : role === 'owner'
-        ? ['Property Manager']
-        : role === 'property_manager'
-          ? ['Tenant', 'Staff']
-          : [];
-  const [tab, setTab] = useState<SettingsTab>(initialTab || 'Company Profile');
+  const isCompanyManager = role === 'property_manager' || role === 'owner';
+  const [tab, setTab] = useState<SettingsTab>(initialTab || (isCompanyManager ? 'Company Profile' : 'Profile'));
 
   // ── 1. Company Profile ─────────────────────────────────────────────────────
   const [editProfile, setEditProfile] = useState(false);
@@ -151,16 +126,12 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         // Ignore storage read errors
       }
 
-      if (!isAdminOrPm) {
-        setLoadingUsers(false);
+      if (!isCompanyManager) {
         return;
       }
 
       try {
-        const [res, usersRes] = await Promise.all([
-          role === 'super_admin' ? Promise.resolve(null) : apiFetch('/api/v1/settings'),
-          apiFetch('/api/v1/users'),
-        ]);
+        const res = await apiFetch('/api/v1/settings');
         if (res && res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
@@ -175,16 +146,8 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             );
           }
         }
-        if (usersRes.ok) {
-          const usersData = await usersRes.json();
-          if (Array.isArray(usersData)) {
-            setUsers(usersData);
-          }
-        }
       } catch {
         // Keep local defaults if offline
-      } finally {
-        setLoadingUsers(false);
       }
     })();
   }, []);
@@ -239,77 +202,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
     }
   };
 
-  // ── 4. Users & Roles ──────────────────────────────────────────────────────
-  const [users, setUsers] = useState<StaffUser[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
-  const [uSearch, setUSearch] = useState('');
-  const [uRoleFilter, setURoleFilter] = useState('All Roles');
-  const [showAddUser, setShowAddUser] = useState(false);
-  const [pName, setPName] = useState('');
-  const [pEmail, setPEmail] = useState('');
-  const [pPhone, setPPhone] = useState('');
-  const [pRole, setPRole] = useState(STAFF_ROLES[0]);
-  const [pPass, setPPass] = useState('Staff@123');
-
-  useEffect(() => {
-    if (creatableRoles.length > 0 && !creatableRoles.includes(pRole)) {
-      setPRole(creatableRoles[0]);
-    }
-  }, [role]);
-  const [pPassVis, setPPassVis] = useState(false);
-  const [selUser, setSelUser] = useState<string | null>(null);
-  const [viewingUser, setViewingUser] = useState<StaffUser | null>(null);
-  const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editRole, setEditRole] = useState('Property Manager');
-  const [editSaving, setEditSaving] = useState(false);
-
-  const openEditUser = (u: StaffUser) => {
-    setEditingUser(u);
-    setEditName(u.name || '');
-    setEditEmail(u.email || '');
-    setEditPhone(u.phone || '');
-    setEditRole(u.role || 'Property Manager');
-  };
-
-  const saveEditedUser = async () => {
-    if (!editingUser) return;
-    const trimmedName = editName.trim();
-    const trimmedEmail = editEmail.trim().toLowerCase();
-    if (!trimmedName || !trimmedEmail) {
-      Alert.alert('Required', 'Name and email are required.');
-      return;
-    }
-    setEditSaving(true);
-    try {
-      const res = await apiFetch(`/api/v1/users/${editingUser.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          fullName: trimmedName,
-          email: trimmedEmail,
-          phone: editPhone.trim(),
-          role: editRole,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        Alert.alert('Update Failed', err?.message || 'Could not update user.');
-        setEditSaving(false);
-        return;
-      }
-      const updated = await res.json();
-      setUsers((prev) => prev.map((x) => (x.id === editingUser.id ? updated : x)));
-      setEditingUser(null);
-      Alert.alert('Updated', `${updated.name} updated successfully.`);
-    } catch {
-      Alert.alert('Network Error', 'Could not reach server to update user.');
-    } finally {
-      setEditSaving(false);
-    }
-  };
-
   // ── 5. Roles & Permissions ────────────────────────────────────────────────
   const [selRbacRole, setSelRbacRole] = useState('Property Manager');
   const { matrix: storedMatrix, setMatrix: saveStoredMatrix } = usePermissions();
@@ -358,12 +250,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const mx = matrix[selRbacRole] || {};
-  const filteredUsers = users.filter(
-    (u) =>
-      (uRoleFilter === 'All Roles' || u.role === uRoleFilter) &&
-      (u.name + u.email).toLowerCase().includes(uSearch.toLowerCase())
-  );
-  const selectedUser = users.find((u) => u.id === selUser);
 
   // ── Deletion handler ──────────────────────────────────────────────────────
   const authorizeDelete = () => {
@@ -402,11 +288,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   );
 
   // ─────────────────────────────────────────────────────────────────────────
-  const visibleTabs = isAdminOrPm
+  const visibleTabs = isCompanyManager
     ? SETTINGS_TABS
     : (['Profile', 'Notifications'] as const);
   const activeTab: SettingsTab =
-    !isAdminOrPm && tab !== 'Profile' && tab !== 'Notifications' ? 'Profile' : tab;
+    !isCompanyManager && tab !== 'Profile' && tab !== 'Notifications' ? 'Profile' : tab;
 
   return (
     <View style={{ gap: 12 }}>
@@ -446,7 +332,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       )}
 
       {/* ═══════════════ 1. COMPANY PROFILE ═══════════════ */}
-      {isAdminOrPm && activeTab === 'Company Profile' && (
+      {isCompanyManager && activeTab === 'Company Profile' && (
         <View style={{ gap: 14 }}>
           <Title
             t="Company Profile & Settings"
@@ -536,275 +422,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           </View>
         </View>
       )}
-
-      {/* ═══════════════ 4. USERS & ROLES ═══════════════ */}
-      {isAdminOrPm && activeTab === 'Users & Roles' && (
-        <View style={{ gap: 14 }}>
-          <Title t="Organization User Hub" sub="Provision agency personnel, configure role relationships, properties scopes, and manage user statuses." />
-
-          {/* Search + filter + add */}
-          <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
-            <View style={[s.search, { flex: 1 }]}>
-              <Ionicons name="search-outline" size={15} color="#64748B" />
-              <TextInput value={uSearch} onChangeText={setUSearch} placeholder="Search name or email..." placeholderTextColor="#64748B" style={s.searchIn} />
-            </View>
-            <Select label="" v={uRoleFilter} opts={['All Roles', ...STAFF_ROLES]} set={setURoleFilter} />
-            {creatableRoles.length > 0 && (
-              <TouchableOpacity style={s.btn} onPress={() => setShowAddUser(!showAddUser)}>
-                <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-                <Text style={s.btnTxt}>{showAddUser ? 'Close' : 'Add User'}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Add User form */}
-          {showAddUser && creatableRoles.length > 0 && (
-            <View style={s.sub}>
-              <Text style={s.h}>PROVISION NEW USER ACCOUNT</Text>
-              <View style={s.div} />
-              <Field label="FULL NAME" v={pName} set={setPName} placeholder="Jane Doe" />
-              <Field label="EMAIL ADDRESS" v={pEmail} set={setPEmail} placeholder="jane@company.com" />
-              <Field label="MOBILE PHONE" v={pPhone} set={setPPhone} placeholder="+1 234 567 8901" />
-              <Select label="ASSIGNED ROLE" v={pRole} opts={creatableRoles} set={setPRole} />
-              <View>
-                <Text style={s.lbl}>TEMPORARY PASSWORD</Text>
-                <View style={[s.input, s.between]}>
-                  <TextInput value={pPass} onChangeText={setPPass} secureTextEntry={!pPassVis} style={{ flex: 1, color: '#0F172A' }} placeholderTextColor="#64748B" />
-                  <TouchableOpacity onPress={() => setPPassVis(!pPassVis)}>
-                    <Ionicons name={pPassVis ? 'eye-off-outline' : 'eye-outline'} size={16} color="#94A3B8" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={s.btn}
-                onPress={async () => {
-                  const name = pName.trim();
-                  const email = pEmail.trim().toLowerCase();
-                  if (!name || !email) {
-                    Alert.alert('Required Fields', 'Please enter full name and email address.');
-                    return;
-                  }
-                  try {
-                    const res = await apiFetch('/api/v1/users', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        fullName: name,
-                        email,
-                        phone: pPhone.trim() || undefined,
-                        role: pRole,
-                        password: pPass.trim() || undefined,
-                      }),
-                    });
-                    if (!res.ok) {
-                      const err = await res.json().catch(() => ({}));
-                      Alert.alert('Create Failed', err?.message || 'Could not create user.');
-                      return;
-                    }
-                    const created: StaffUser = await res.json();
-                    setUsers((prev) => [created, ...prev]);
-                    setPName(''); setPEmail(''); setPPhone('');
-                    setShowAddUser(false);
-                    Alert.alert('User Provisioned', `${created.name} added as ${created.role}.`);
-                  } catch {
-                    Alert.alert('Network Error', 'Could not reach server to create user.');
-                  }
-                }}
-              >
-                <Ionicons name="checkmark-circle-outline" size={14} color="#FFFFFF" />
-                <Text style={s.btnTxt}>Create User Account</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Staff table */}
-          <View style={s.card}>
-            <View style={s.row}>
-              <Ionicons name="sparkles-outline" size={14} color="#60A5FA" />
-              <Text style={s.h}>Active System Accounts ({loadingUsers ? '...' : filteredUsers.length})</Text>
-            </View>
-            <View style={[s.tr, { backgroundColor: '#F1F5F9' }]}>
-              {['USER', 'ROLE', 'STATUS', 'ACTIONS'].map((c) => (
-                <Text key={c} style={[s.th, { flex: 1 }]}>{c}</Text>
-              ))}
-            </View>
-            {loadingUsers ? (
-              <View style={{ paddingVertical: 18, alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator size="small" color="#2563EB" />
-                <Text style={s.mut}>Loading system accounts...</Text>
-              </View>
-            ) : filteredUsers.length === 0 ? (
-              <Text style={[s.mut, { textAlign: 'center', paddingVertical: 14 }]}>No users found.</Text>
-            ) : null}
-            {!loadingUsers && filteredUsers.map((u) => (
-              <TouchableOpacity key={u.id} style={s.tr} onPress={() => setViewingUser(u)}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.bold}>{u.name}</Text>
-                  <Text style={s.help}>{u.email}</Text>
-                </View>
-                <Text style={[s.td, { flex: 1 }]}>{u.role}</Text>
-                <Text style={[s.td, { flex: 1, color: u.status === 'Active' ? '#10B981' : u.status === 'Suspended' ? '#F59E0B' : '#EF4444', fontWeight: '800' }]}>
-                  {u.status}
-                </Text>
-                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <TouchableOpacity
-                    onPress={(e: any) => {
-                      e?.stopPropagation?.();
-                      setSelUser(u.id);
-                      setViewingUser(u);
-                    }}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: '#EFF6FF',
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                    }}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                  >
-                    <Ionicons name="eye-outline" size={14} color="#2563EB" />
-                    <Text style={{ fontSize: 11.5, color: '#2563EB', fontFamily: 'Nohemi-SemiBold' }}>View</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={(e: any) => {
-                      e?.stopPropagation?.();
-                      openEditUser(u);
-                    }}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: '#F1F5F9',
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                    }}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                  >
-                    <Ionicons name="create-outline" size={14} color="#0F172A" />
-                    <Text style={{ fontSize: 11.5, color: '#0F172A', fontFamily: 'Nohemi-SemiBold' }}>Edit</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={async (e: any) => {
-                      e?.stopPropagation?.();
-                      try {
-                        const res = await apiFetch(`/api/v1/users/${u.id}`, { method: 'DELETE' });
-                        if (!res.ok) {
-                          const err = await res.json().catch(() => ({}));
-                          Alert.alert('Delete Failed', err?.message || 'Could not delete user.');
-                          return;
-                        }
-                        setUsers((prev) => prev.filter((x) => x.id !== u.id));
-                        if (selUser === u.id) setSelUser(null);
-                        Alert.alert('Deleted', `${u.name} removed permanently.`);
-                      } catch {
-                        Alert.alert('Network Error', 'Could not reach server to delete user.');
-                      }
-                    }}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: '#FEF2F2',
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                    }}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                  >
-                    <Ionicons name="trash-outline" size={14} color="#EF4444" />
-                    <Text style={{ fontSize: 11.5, color: '#EF4444', fontFamily: 'Nohemi-SemiBold' }}>Delete</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      )}
-
-
-      {/* ══ View User Modal ══ */}
-      <Modal visible={Boolean(viewingUser)} transparent animationType="fade" onRequestClose={() => setViewingUser(null)}>
-        <View style={s.backdrop}>
-          <View style={s.modal}>
-            <View style={s.between}>
-              <Text style={s.h}>User Account Details</Text>
-              <TouchableOpacity onPress={() => setViewingUser(null)}>
-                <Ionicons name="close" size={20} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-            <View style={s.div} />
-            {viewingUser && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.lbl}>FULL NAME</Text>
-                <Text style={s.bold}>{viewingUser.name}</Text>
-                <Text style={s.lbl}>EMAIL</Text>
-                <Text style={s.td}>{viewingUser.email}</Text>
-                <Text style={s.lbl}>PHONE</Text>
-                <Text style={s.td}>{viewingUser.phone || 'Not provided'}</Text>
-                <Text style={s.lbl}>ROLE & STATUS</Text>
-                <Text style={s.td}>{viewingUser.role} • {viewingUser.status}</Text>
-              </View>
-            )}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <TouchableOpacity
-                style={[s.outlineBtn, { flex: 1 }]}
-                onPress={() => {
-                  const target = viewingUser;
-                  setViewingUser(null);
-                  if (target) openEditUser(target);
-                }}
-              >
-                <Ionicons name="create-outline" size={14} color="#2563EB" />
-                <Text style={s.outlineTxt}>Edit User</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.btn, { flex: 1 }]} onPress={() => setViewingUser(null)}>
-                <Text style={s.btnTxt}>Close</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ══ Edit User Modal ══ */}
-      <Modal visible={Boolean(editingUser)} transparent animationType="fade" onRequestClose={() => setEditingUser(null)}>
-        <View style={s.backdrop}>
-          <View style={s.modal}>
-            <View style={s.between}>
-              <Text style={s.h}>Edit User Account</Text>
-              <TouchableOpacity onPress={() => setEditingUser(null)}>
-                <Ionicons name="close" size={20} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-            <View style={s.div} />
-            <Text style={s.lbl}>FULL NAME *</Text>
-            <TextInput value={editName} onChangeText={setEditName} style={s.input} placeholder="Full name" placeholderTextColor="#64748B" />
-            <Text style={s.lbl}>EMAIL *</Text>
-            <TextInput value={editEmail} onChangeText={setEditEmail} style={s.input} placeholder="Email" placeholderTextColor="#64748B" autoCapitalize="none" keyboardType="email-address" />
-            <Text style={s.lbl}>PHONE</Text>
-            <TextInput value={editPhone} onChangeText={setEditPhone} style={s.input} placeholder="Phone number" placeholderTextColor="#64748B" keyboardType="phone-pad" />
-            <Select
-              label="ROLE"
-              v={editRole}
-              opts={
-                creatableRoles.length > 0
-                  ? Array.from(new Set([editRole, ...creatableRoles]))
-                  : [editRole]
-              }
-              set={setEditRole}
-            />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <TouchableOpacity style={[s.outlineBtn, { flex: 1 }]} onPress={() => setEditingUser(null)}>
-                <Text style={s.outlineTxt}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.btn, { flex: 1, opacity: editSaving ? 0.6 : 1 }]} onPress={saveEditedUser} disabled={editSaving}>
-                <Text style={s.btnTxt}>{editSaving ? 'Saving...' : 'Save Changes'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       {/* ══ Master password modal (for deletion) ══ */}
       <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={() => setPwOpen(false)}>
