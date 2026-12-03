@@ -15,8 +15,6 @@ import { RegisterDto } from './dto/register.dto';
 import { UserRole } from '@prisma/client';
 
 const ALLOWED_PUBLIC_REGISTRATION_ROLES = new Set<UserRole>([
-  UserRole.PROPERTY_MANAGER,
-  UserRole.OWNER,
   UserRole.TENANT,
 ]);
 
@@ -93,10 +91,10 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto) {
-    const requestedRole = registerDto.role ?? UserRole.PROPERTY_MANAGER;
+    const requestedRole = registerDto.role ?? UserRole.TENANT;
     if (!ALLOWED_PUBLIC_REGISTRATION_ROLES.has(requestedRole)) {
       throw new ForbiddenException(
-        'Self-registration is not permitted for privileged or internal roles.',
+        'Public self-registration is limited to Tenant accounts. Owner, Property Manager, and Staff accounts must be provisioned by an authorized administrator.',
       );
     }
 
@@ -108,35 +106,13 @@ export class AuthService {
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(registerDto.password, saltRounds);
 
-    let companyId: string | undefined;
-
-    // If companyName is provided (or self-registering OWNER needs an isolated portfolio), create company
-    if (registerDto.companyName || requestedRole === UserRole.OWNER) {
-      const companyName =
-        registerDto.companyName?.trim() || `${registerDto.fullName.trim()} Portfolio`;
-      const company = await this.prisma.company.create({
-        data: {
-          name: companyName,
-          settings: {
-            create: {
-              lateFeeType: 'PERCENTAGE',
-              lateFeeAmount: 5.0,
-              gracePeriodDays: 5,
-              mgmtFeePct: 8.0,
-            },
-          },
-        },
-      });
-      companyId = company.id;
-    }
-
     const user = await this.usersService.create({
       email: registerDto.email,
       passwordHash,
       fullName: registerDto.fullName,
       phone: registerDto.phone,
-      role: requestedRole,
-      companyId,
+      role: UserRole.TENANT,
+      companyId: undefined,
     });
 
     const payload = {

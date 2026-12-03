@@ -852,21 +852,19 @@ export function TenantPortalContent({
   const [ledgerViewMode, setLedgerViewMode] = useState<'cards' | 'table'>('cards');
   const [showPrintStatementModal, setShowPrintStatementModal] = useState(false);
 
-  // 3-Step Rent Payment Modal States:
+  // Rent Payment Modal States (Quote + Honest Gateway Status — zero fake payment success):
   const [showPayRentModal, setShowPayRentModal] = useState(false);
-  const [payModalStep, setPayModalStep] = useState<'form' | 'processing' | 'receipt'>('form');
+  const [payModalStep, setPayModalStep] = useState<'form' | 'processing' | 'unavailable'>('form');
   const [payOption, setPayOption] = useState<'full' | 'partial'>('full');
   const [payAmountInput, setPayAmountInput] = useState('1850.00');
   const [payMethod, setPayMethod] = useState<'ach' | 'credit' | 'debit'>('ach');
-  const [processingMsg, setProcessingMsg] = useState('Initializing SSL handshaking...');
-  const [lastPaymentResult, setLastPaymentResult] = useState<{
-    receiptNumber: string;
+  const [processingMsg, setProcessingMsg] = useState('Requesting verified payment quote...');
+  const [paymentQuotePreview, setPaymentQuotePreview] = useState<{
     methodLabel: string;
-    paidAmount: string;
+    baseAmount: string;
     convenienceFee: string;
     totalCharged: string;
-    date: string;
-    authCode: string;
+    notice: string;
   } | null>(null);
 
   // ACH Bank Inputs
@@ -1151,88 +1149,57 @@ export function TenantPortalContent({
     setPayModalStep('form');
   };
 
-  const handlePayRentSubmit = () => {
+  const handlePayRentSubmit = async () => {
     if (numericPayAmount <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid payment amount greater than $0.00.');
       return;
     }
+
+    const backendMethod = payMethod === 'ach' ? 'ACH_BANK_TRANSFER' : 'CREDIT_CARD';
+    const methodLabel =
+      payMethod === 'ach'
+        ? 'ACH Direct Transfer (Requires Merchant Gateway)'
+        : payMethod === 'credit'
+        ? 'Credit Card (Requires Merchant Gateway)'
+        : 'Debit Card (Requires Merchant Gateway)';
+
     setPayModalStep('processing');
-    setProcessingMsg('Initializing SSL handshaking...');
+    setProcessingMsg('Requesting server fee quote and checking gateway status...');
 
-    setTimeout(() => {
-      setProcessingMsg('Verifying payment signature with secure gateway (Stripe)...');
-    }, 900);
+    let quotedBase = numericPayAmount;
+    let quotedFee = convenienceFee;
+    let quotedTotal = totalCharged;
+    let notice =
+      'Online rent checkout is currently unavailable because no live payment gateway (Stripe / ACH processor) is configured for this property. No charge was made and your balance remains unchanged. Please submit payment through your Property Manager or approved bank channel for official recording.';
 
-    setTimeout(() => {
-      setProcessingMsg('Settling ACH direct debit / card transaction with banking rails...');
-    }, 1800);
-
-    setTimeout(() => {
-      const generatedReceipt = `RCP-${Math.floor(100000 + Math.random() * 900000)}-ZTR`;
-      const generatedAuth = `AUTH-${Math.floor(100000 + Math.random() * 900000)}`;
-      const now = new Date();
-      const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      const dateShort = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-      const methodLabel =
-        payMethod === 'ach'
-          ? `ACH Direct Transfer (${achBank} •••• ${achAccount.slice(-4) || '9822'})`
-          : payMethod === 'credit'
-          ? `Credit Card (•••• ${cardNum.slice(-4) || '4242'})`
-          : `Debit Card (•••• ${cardNum.slice(-4) || '4242'})`;
-
-      setLastPaymentResult({
-        receiptNumber: generatedReceipt,
-        methodLabel,
-        paidAmount: `$${numericPayAmount.toFixed(2)}`,
-        convenienceFee: `$${convenienceFee.toFixed(2)}`,
-        totalCharged: `$${totalCharged.toFixed(2)}`,
-        date: dateFormatted,
-        authCode: generatedAuth,
+    try {
+      const res = await apiFetch('/api/v1/payments/quote', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: numericPayAmount,
+          method: backendMethod,
+        }),
       });
-
-      // Update balances
-      if (payOption === 'full' || remainingAfterPayment === 0) {
-        setIsRentPaid(true);
-        setCurrentRentAmount('$0.00');
-        setOutstandingBalance('$0.00');
-        setDueDateText('Paid in Full • Thank You!');
-        setRentNoticeDismissed(true);
-      } else {
-        setCurrentRentAmount(`$${remainingAfterPayment.toFixed(2)}`);
-        setOutstandingBalance(`$${remainingAfterPayment.toFixed(2)}`);
-        setDueDateText(`Partial balance remaining: $${remainingAfterPayment.toFixed(2)}`);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        quotedBase = Number(data.amount ?? numericPayAmount);
+        quotedFee = Number(data.convenienceFee ?? convenienceFee);
+        quotedTotal = Number(data.totalCharged ?? (quotedBase + quotedFee));
+      } else if (data?.message || data?.error?.message) {
+        notice = `${String(data?.error?.message || data?.message)}. Online card/ACH settlement is disabled until a verified payment gateway is enabled by your company.`;
       }
+    } catch {
+      // Keep honest gateway-unavailable notice with local estimate if network fails
+    }
 
-      // Prepend to Ledger
-      const newLedgerItem: TenantLedgerEntry = {
-        id: `led-${Date.now()}`,
-        date: dateShort,
-        type: 'Payment',
-        description: `${methodLabel} Rent Payment (Ref #${generatedReceipt})`,
-        referenceNumber: `#${generatedReceipt}`,
-        invoiceAmount: '$0.00',
-        paymentAmount: `$${numericPayAmount.toFixed(2)}`,
-        additionalCharge: `$${convenienceFee.toFixed(2)}`,
-        runningBalance: `$${remainingAfterPayment.toFixed(2)}`,
-        status: 'Cleared',
-      };
-      setLedgerEntries((prev) => [newLedgerItem, ...prev]);
-
-      // Prepend to Receipts
-      const newReceiptItem: PaymentReceipt = {
-        id: `pay-${Date.now()}`,
-        date: dateShort,
-        amount: `$${numericPayAmount.toFixed(2)}`,
-        method: methodLabel,
-        status: 'Paid',
-        refNumber: generatedReceipt,
-        period: `${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} Rent`,
-      };
-      setReceiptsList((prev) => [newReceiptItem, ...prev]);
-
-      setPayModalStep('receipt');
-    }, 2600);
+    setPaymentQuotePreview({
+      methodLabel,
+      baseAmount: `$${quotedBase.toFixed(2)}`,
+      convenienceFee: `$${quotedFee.toFixed(2)}`,
+      totalCharged: `$${quotedTotal.toFixed(2)}`,
+      notice,
+    });
+    setPayModalStep('unavailable');
   };
 
   const handleGetAiDiyTips = () => {
@@ -2079,14 +2046,14 @@ export function TenantPortalContent({
                   {/* Gateway Status Badge */}
                   <View style={styles.gatewayHeaderBox}>
                     <View style={styles.gatewayLeft}>
-                      <Ionicons name="shield-checkmark" size={18} color="#166534" />
+                      <Ionicons name="information-circle" size={18} color="#B45309" />
                       <View>
-                        <Text style={styles.gatewayTitle}>Company Gateway (Option 2 Fallback)</Text>
-                        <Text style={styles.gatewaySub}>Secured via STRIPE</Text>
+                        <Text style={styles.gatewayTitle}>Online Payment Gateway Not Configured</Text>
+                        <Text style={styles.gatewaySub}>Quote preview available • Settlement recorded by Property Manager</Text>
                       </View>
                     </View>
-                    <View style={styles.gatewayBadge}>
-                      <Text style={styles.gatewayBadgeText}>Active</Text>
+                    <View style={[styles.gatewayBadge, { backgroundColor: '#FEF3C7' }]}>
+                      <Text style={[styles.gatewayBadgeText, { color: '#92400E' }]}>Offline</Text>
                     </View>
                   </View>
 
@@ -2428,16 +2395,16 @@ export function TenantPortalContent({
                 </View>
               )}
 
-              {/* STEP 2: PROCESSING & GATEWAY VERIFICATION */}
+              {/* STEP 2: CHECKING QUOTE */}
               {payModalStep === 'processing' && (
                 <View style={{ paddingVertical: 40, alignItems: 'center', gap: 16 }}>
                   <ActivityIndicator size="large" color="#1765F5" />
                   <View style={{ alignItems: 'center' }}>
                     <Text style={{ fontSize: 18, fontWeight: '800', color: '#142544' }}>
-                      Securing Transaction...
+                      Calculating Verified Quote...
                     </Text>
                     <Text style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                      Do not close or refresh this screen.
+                      Checking fee schedule with backend billing service.
                     </Text>
                   </View>
 
@@ -2445,102 +2412,67 @@ export function TenantPortalContent({
                     <Ionicons name="sync-outline" size={16} color="#1765F5" />
                     <Text style={styles.processingStatusText}>{processingMsg}</Text>
                   </View>
-
-                  <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-                    <View style={styles.trustBadge}>
-                      <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                      <Text style={styles.trustBadgeText}>Stripe Verified</Text>
-                    </View>
-                    <View style={styles.trustBadge}>
-                      <Ionicons name="lock-closed" size={12} color="#059669" />
-                      <Text style={styles.trustBadgeText}>PCI-DSS Level 1</Text>
-                    </View>
-                    <View style={styles.trustBadge}>
-                      <Ionicons name="shield" size={12} color="#059669" />
-                      <Text style={styles.trustBadgeText}>256-Bit SSL</Text>
-                    </View>
-                  </View>
                 </View>
               )}
 
-              {/* STEP 3: INSTANT OFFICIAL PAYMENT RECEIPT */}
-              {payModalStep === 'receipt' && lastPaymentResult && (
+              {/* STEP 3: HONEST GATEWAY-UNAVAILABLE & QUOTE SUMMARY */}
+              {payModalStep === 'unavailable' && paymentQuotePreview && (
                 <View style={{ paddingVertical: 10, gap: 14 }}>
                   <View style={{ alignItems: 'center', gap: 6 }}>
-                    <View style={styles.receiptSuccessIconCircle}>
-                      <Ionicons name="checkmark" size={32} color="#FFFFFF" />
+                    <View style={[styles.receiptSuccessIconCircle, { backgroundColor: '#D97706' }]}>
+                      <Ionicons name="time-outline" size={30} color="#FFFFFF" />
                     </View>
-                    <Text style={{ fontSize: 20, fontWeight: '900', color: '#142544' }}>
-                      Payment Successful! 🎉
+                    <Text style={{ fontSize: 19, fontWeight: '900', color: '#142544', textAlign: 'center' }}>
+                      Online Checkout Not Enabled
                     </Text>
-                    <Text style={{ fontSize: 12, color: '#059669', fontWeight: '700' }}>
-                      Official Digital Rent Receipt
+                    <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '700', textAlign: 'center' }}>
+                      No payment was charged and your balance has not changed
                     </Text>
                   </View>
 
-                  {/* Official Receipt Card */}
                   <View style={styles.receiptDetailsCard}>
                     <View style={styles.receiptBrandRow}>
-                      <Text style={styles.receiptBrandName}>What'sLandlord Resident Services</Text>
-                      <View style={styles.clearedStatusBadge}>
-                        <Text style={styles.clearedStatusBadgeText}>Cleared</Text>
+                      <Text style={styles.receiptBrandName}>Payment Quote Preview</Text>
+                      <View style={[styles.clearedStatusBadge, { backgroundColor: '#FEF3C7' }]}>
+                        <Text style={[styles.clearedStatusBadgeText, { color: '#92400E' }]}>Gateway Unavailable</Text>
                       </View>
                     </View>
 
+                    <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
+                      {paymentQuotePreview.notice}
+                    </Text>
+
                     <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Receipt Number</Text>
-                      <Text style={styles.receiptFieldValueBold}>{lastPaymentResult.receiptNumber}</Text>
+                      <Text style={styles.receiptFieldLabel}>Selected Method</Text>
+                      <Text style={styles.receiptFieldValue}>{paymentQuotePreview.methodLabel}</Text>
                     </View>
 
                     <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Payment Method</Text>
-                      <Text style={styles.receiptFieldValue}>{lastPaymentResult.methodLabel}</Text>
+                      <Text style={styles.receiptFieldLabel}>Base Rent Amount</Text>
+                      <Text style={styles.receiptFieldValue}>{paymentQuotePreview.baseAmount}</Text>
                     </View>
 
                     <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Date & Time</Text>
-                      <Text style={styles.receiptFieldValue}>{lastPaymentResult.date}</Text>
-                    </View>
-
-                    <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Base Rent Paid</Text>
-                      <Text style={styles.receiptFieldValue}>{lastPaymentResult.paidAmount}</Text>
-                    </View>
-
-                    <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Convenience Fee</Text>
-                      <Text style={styles.receiptFieldValue}>{lastPaymentResult.convenienceFee}</Text>
+                      <Text style={styles.receiptFieldLabel}>Estimated Processing Fee</Text>
+                      <Text style={styles.receiptFieldValue}>{paymentQuotePreview.convenienceFee}</Text>
                     </View>
 
                     <View style={[styles.receiptDetailRow, { borderTopWidth: 1, borderTopColor: '#DCE6F5', paddingTop: 8, marginTop: 4 }]}>
-                      <Text style={[styles.receiptFieldLabel, { fontWeight: '800', color: '#142544' }]}>Total Paid</Text>
-                      <Text style={[styles.receiptFieldValueBold, { fontSize: 17, color: '#059669' }]}>
-                        {lastPaymentResult.totalCharged}
-                      </Text>
-                    </View>
-
-                    <View style={styles.receiptDetailRow}>
-                      <Text style={styles.receiptFieldLabel}>Authorization Code</Text>
-                      <Text style={[styles.receiptFieldValue, { fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }]}>
-                        {lastPaymentResult.authCode}
+                      <Text style={[styles.receiptFieldLabel, { fontWeight: '800', color: '#142544' }]}>Quoted Total</Text>
+                      <Text style={[styles.receiptFieldValueBold, { fontSize: 17, color: '#142544' }]}>
+                        {paymentQuotePreview.totalCharged}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Receipt Action Buttons */}
                   <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
                     <TouchableOpacity
                       style={[styles.exportBtn, { flex: 1, justifyContent: 'center', paddingVertical: 12 }]}
                       activeOpacity={0.7}
-                      onPress={() =>
-                        Alert.alert(
-                          'Official Physical Print 🖨️',
-                          `Receipt #${lastPaymentResult.receiptNumber} sent to system printer and saved as PDF.`
-                        )
-                      }
+                      onPress={() => setPayModalStep('form')}
                     >
-                      <Ionicons name="print-outline" size={16} color="#142544" />
-                      <Text style={styles.exportBtnText}>Print Receipt</Text>
+                      <Ionicons name="arrow-back" size={16} color="#142544" />
+                      <Text style={styles.exportBtnText}>Back to Form</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -2548,7 +2480,7 @@ export function TenantPortalContent({
                       activeOpacity={0.8}
                       onPress={handleClosePayModal}
                     >
-                      <Text style={styles.primaryActionBtnText}>Done / Close</Text>
+                      <Text style={styles.primaryActionBtnText}>Close</Text>
                     </TouchableOpacity>
                   </View>
                 </View>

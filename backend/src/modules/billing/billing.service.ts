@@ -451,6 +451,22 @@ export class BillingService {
         }
       }
 
+      const normalizedRef = dto.referenceNo?.trim() || null;
+      if (normalizedRef) {
+        const duplicate = await tx.rentPayment.findFirst({
+          where: {
+            referenceNo: normalizedRef,
+            tenant: companyId ? { companyId } : { id: dto.tenantId },
+          },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new BadRequestException(
+            `Payment reference "${normalizedRef}" has already been recorded.`,
+          );
+        }
+      }
+
       const payment = await tx.rentPayment.create({
         data: {
           tenantId: dto.tenantId,
@@ -458,7 +474,7 @@ export class BillingService {
           amount: normalizedAmount,
           status: PaymentStatus.PAID,
           method,
-          referenceNo: dto.referenceNo || `TXN-${Date.now().toString().slice(-6)}`,
+          referenceNo: normalizedRef || `TXN-${Date.now().toString().slice(-6)}`,
         },
       });
 

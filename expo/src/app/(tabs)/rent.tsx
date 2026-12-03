@@ -54,12 +54,23 @@ interface InvoiceLineItem {
 
 const PAYMENT_CHANNEL_OPTIONS = [
   'ACH Direct',
+  'Auto-Pay',
   'Check',
   'Cash',
   'Credit / Debit Card',
-  'Wire Transfer',
-  'Zelle',
+  'Bank Transfer / Zelle',
 ];
+
+export function normalizeBackendPaymentMethod(
+  channel: string,
+): 'ACH_BANK_TRANSFER' | 'CREDIT_CARD' | 'AUTO_PAY' | 'CHECK' | 'CASH' {
+  const ch = (channel || '').toLowerCase();
+  if (ch.includes('card')) return 'CREDIT_CARD';
+  if (ch.includes('auto')) return 'AUTO_PAY';
+  if (ch.includes('cash')) return 'CASH';
+  if (ch.includes('check')) return 'CHECK';
+  return 'ACH_BANK_TRANSFER';
+}
 
 function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   const { displayName, roleLabel } = useActiveUserBadge();
@@ -73,6 +84,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
   // Lists State
   const [paymentsList, setPaymentsList] = useState<RecordedPaymentItem[]>([]);
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [backendInvoices, setBackendInvoices] = useState<CreatedInvoiceItem[] | null>(null);
   const [backendLedger, setBackendLedger] = useState<LedgerEntryItem[] | null>(null);
   const leasesMapRef = useRef<Record<string, { leaseId: string; tenantId: string; unitLocation: string }>>({});
@@ -225,7 +237,13 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
           tenant: c.resident,
           unitLocation: c.unit,
           amount: c.payment || 0,
-          channel: c.description?.includes('ACH') ? 'ACH Direct' : c.description?.includes('Wire') ? 'Wire Transfer' : 'Cash',
+          channel: c.description?.includes('ACH')
+            ? 'ACH Direct'
+            : c.description?.includes('Auto')
+              ? 'Auto-Pay'
+              : c.description?.includes('Card')
+                ? 'Credit / Debit Card'
+                : 'Cash',
           paymentDate: c.date || '2026-10-25',
           dueDateRef: c.date || '2026-10-25',
           referenceNo: `REF-${c.id.toUpperCase()}`,
@@ -508,7 +526,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   // ==========================================================================
   // STEP 4: ATOMIC TRANSACTION + FIFO INVOICE RECONCILIATION + WHATSAPP ALERT
   // ==========================================================================
-  const executeAtomicPaymentTransaction = (params: {
+  const executeAtomicPaymentTransaction = async (params: {
     tenantName: string;
     unitLocation: string;
     paymentAmount: number;
@@ -521,7 +539,15 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     parkingAlloc: number;
     petFeeAlloc: number;
     notes: string;
-  }) => {
+  }): Promise<boolean> => {
+    if (isSubmittingPayment) {
+      return false;
+    }
+    if (!Number.isFinite(params.paymentAmount) || params.paymentAmount <= 0) {
+      Alert.alert('Invalid Amount', 'Payment amount must be greater than $0.00.');
+      return false;
+    }
+
     const cleanRef =
       params.referenceNo.trim() ||
       `REF-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -537,6 +563,50 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       );
       return false;
     }
+
+    const matchedLease = leasesMapRef.current[params.tenantName.toLowerCase()];
+    if (!matchedLease?.tenantId) {
+      Alert.alert(
+        'Resident Record Required',
+        'Please select a backend-synced resident with an active lease before recording a payment.'
+      );
+      return false;
+    }
+
+    const backendMethod = normalizeBackendPaymentMethod(params.channel);
+
+    let confirmedPayment: any = null;
+    setIsSubmittingPayment(true);
+    try {
+      const response = await apiFetch('/api/v1/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId: matchedLease.tenantId,
+          amount: params.paymentAmount,
+          method: backendMethod,
+          referenceNo: cleanRef,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.payment) {
+        const msg = Array.isArray(payload?.message)
+          ? payload.message[0]
+          : payload?.error?.message || payload?.message || 'Backend rejected the payment recording request.';
+        Alert.alert('Payment Recording Failed', String(msg));
+        return false;
+      }
+      confirmedPayment = payload.payment;
+    } catch (err: any) {
+      Alert.alert(
+        'Payment Recording Error',
+        err?.message || 'Unable to reach server to record payment. No balance or receipt was changed.'
+      );
+      return false;
+    } finally {
+      setIsSubmittingPayment(false);
+    }
+
+    const serverRef = confirmedPayment?.referenceNo || cleanRef;
 
     // 2. FIFO (First-In, First-Out) Invoice Reconciliation (Oldest dueDate ASC first)
     let remainingToAllocate = params.paymentAmount;
@@ -599,19 +669,19 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     // 3. Meta WhatsApp Cloud Message Generation
     const firstName = params.tenantName.split(' ')[0] || params.tenantName;
-    const whatsappMessage = `"Hello ${firstName}, your payment of ${formatCurrency(params.paymentAmount)} has been received. Reference ID: ${cleanRef}. Thank you!"`;
+    const whatsappMessage = `"Hello ${firstName}, your payment of ${formatCurrency(params.paymentAmount)} has been received. Reference ID: ${serverRef}. Thank you!"`;
 
-    // 4. Create RentPayment Record
+    // 4. Create Confirmed RentPayment Record from Server Response
     const newPayment: RecordedPaymentItem = {
-      id: `pay-${Date.now()}`,
-      receiptNo: `RCP-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: confirmedPayment.id || `pay-${Date.now()}`,
+      receiptNo: serverRef,
       tenant: params.tenantName,
       unitLocation: params.unitLocation,
-      amount: params.paymentAmount,
+      amount: Number(confirmedPayment.amount) || params.paymentAmount,
       channel: params.channel,
       paymentDate: params.paymentDate,
       dueDateRef: params.dueDateRef,
-      referenceNo: cleanRef,
+      referenceNo: serverRef,
       rentAlloc: params.rentAlloc,
       utilitiesAlloc: params.utilitiesAlloc,
       parkingAlloc: params.parkingAlloc,
@@ -645,7 +715,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       date: params.paymentDate,
       resident: params.tenantName,
       unit: params.unitLocation,
-      description: `Payment Receipt ${newPayment.receiptNo} (${params.channel} • ${cleanRef})`,
+      description: `Payment Receipt ${newPayment.receiptNo} (${params.channel} • ${serverRef})`,
       entryType: 'CREDIT (Payment)',
       charge: 0,
       payment: params.paymentAmount,
@@ -655,29 +725,6 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     setPaymentsList((prev) => [newPayment, ...prev]);
     setLedgerList((prev) => [newLedgerRow, ...prev]);
     setActiveReceiptModal(newPayment);
-
-    const matchedLease = leasesMapRef.current[params.tenantName.toLowerCase()];
-    if (matchedLease?.tenantId) {
-      const ch = params.channel.toLowerCase();
-      const backendMethod = ch.includes('card')
-        ? 'CREDIT_CARD'
-        : ch.includes('cash')
-          ? 'CASH'
-          : ch.includes('check')
-            ? 'CHECK'
-            : ch.includes('wire')
-              ? 'WIRE_TRANSFER'
-              : 'ACH_BANK_TRANSFER';
-      apiFetch('/api/v1/payments', {
-        method: 'POST',
-        body: JSON.stringify({
-          tenantId: matchedLease.tenantId,
-          amount: params.paymentAmount,
-          method: backendMethod,
-          referenceNo: cleanRef,
-        }),
-      }).catch(() => {});
-    }
     return true;
   };
 
@@ -710,14 +757,18 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   };
 
   // Submit Manager Record Payment Receipt
-  const handleRecordPaymentReceipt = () => {
+  const handleRecordPaymentReceipt = async () => {
     const chosenTenant =
-      payTenant === 'Select Resident...' ? 'Divyansh Pal 2' : payTenant;
-    const numericAmt = Number(payAmount) || 1500;
+      payTenant === 'Select Resident...' ? '' : payTenant;
+    if (!chosenTenant) {
+      Alert.alert('Select Resident', 'Please choose a resident before recording a payment.');
+      return;
+    }
+    const numericAmt = Number(payAmount);
 
-    const ok = executeAtomicPaymentTransaction({
+    const ok = await executeAtomicPaymentTransaction({
       tenantName: chosenTenant,
-      unitLocation: payUnitLocation || 'Property 1 • Unit Room1',
+      unitLocation: payUnitLocation || 'Assigned Unit',
       paymentAmount: numericAmt,
       channel: payChannel,
       paymentDate: payDate || '28-10-2026',
@@ -737,8 +788,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     }
   };
 
-  // Submit Tenant Online Portal Payment
-  const handleTenantOnlinePaySubmit = () => {
+  // Submit Tenant Online Portal Payment (Admin / Manager portal helper)
+  const handleTenantOnlinePaySubmit = async () => {
     const resObj =
       residentOptions.find((r) => r.label === portalResident) ||
       residentOptions[1] || residentOptions[0];
@@ -756,7 +807,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     const refId = `REF-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    const ok = executeAtomicPaymentTransaction({
+    const ok = await executeAtomicPaymentTransaction({
       tenantName: portalResident,
       unitLocation: resObj.unitLocation,
       paymentAmount: payAmt,
@@ -1273,7 +1324,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 <TextInput
                   value={payReferenceNo}
                   onChangeText={setPayReferenceNo}
-                  placeholder="Check # / Wire ID (e.g. REF-109283)"
+                  placeholder="Check # / Bank Transfer Ref (e.g. REF-109283)"
                   placeholderTextColor="#94A3B8"
                   style={styles.formInput}
                 />
@@ -1379,12 +1430,13 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.primaryBlueSubmitBtn}
+                  style={[styles.primaryBlueSubmitBtn, isSubmittingPayment && { opacity: 0.65 }]}
                   activeOpacity={0.85}
+                  disabled={isSubmittingPayment}
                   onPress={handleRecordPaymentReceipt}
                 >
                   <Text style={styles.primaryBlueSubmitText}>
-                    Record Payment Receipt
+                    {isSubmittingPayment ? 'Recording Payment...' : 'Record Payment Receipt'}
                   </Text>
                 </TouchableOpacity>
               </View>

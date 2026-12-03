@@ -465,7 +465,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     );
   };
 
-  const handleCreateProperty = (asDraft: boolean) => {
+  const handleCreateProperty = async (asDraft: boolean) => {
     const name = formPropertyName.trim() || 'Oakridge Heights';
     const cityState = [
       formStreetAddress.trim(),
@@ -476,39 +476,46 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       .join(', ');
 
     if (editingPropertyId) {
-      pmStore.updateProperty(editingPropertyId, {
-        name,
-        type: formPropertyType,
-        owner: formOwner === 'Select Owner...' ? 'Owner' : formOwner,
-        address: cityState || '124 Oakridge Blvd, Austin, TX',
-        nycBin: formNycBin.trim() || 'N/A',
-        units: parseInt(formTotalUnits, 10) || 1,
-        status: asDraft ? 'Draft' : formStatus,
-      });
-
-      // Send PATCH to backend
-      apiFetch(`${API_BASE_URL}/api/v1/properties/${editingPropertyId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      try {
+        const response = await apiFetch(`${API_BASE_URL}/api/v1/properties/${editingPropertyId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            address: formStreetAddress.trim() || '124 Oakridge Blvd',
+            city: formCity.trim() || 'Austin',
+            state: formState.trim() || 'TX',
+            zip: formZipCode.trim() || '78701',
+            totalUnits: parseInt(formTotalUnits, 10) || 1,
+            managerId: formManagerId || undefined,
+            manager: formManagerId ? formManagerName : undefined,
+            ownerId: formOwnerId || undefined,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const msg = Array.isArray(data?.message)
+            ? data.message[0]
+            : data?.error?.message || data?.message || 'Failed to update property';
+          Alert.alert('Update Failed', String(msg));
+          return;
+        }
+        pmStore.updateProperty(editingPropertyId, {
           name,
-          address: formStreetAddress.trim() || '124 Oakridge Blvd',
-          city: formCity.trim() || 'Austin',
-          state: formState.trim() || 'TX',
-          zip: formZipCode.trim() || '78701',
-          totalUnits: parseInt(formTotalUnits, 10) || 1,
-          managerId: formManagerId || undefined,
-          manager: formManagerId ? formManagerName : undefined,
-          ownerId: formOwnerId || undefined,
-        }),
-      })
-        .then((res) => res.json())
-        .then(() => fetchPropertiesFromApi())
-        .catch((err) => console.warn('Failed to update property in backend:', err));
-
-      Alert.alert('Property Updated', `"${name}" updated successfully.`);
-      resetAddPropertyForm();
-      setShowAddPropertyForm(false);
+          type: formPropertyType,
+          owner: formOwner === 'Select Owner...' ? 'Owner' : formOwner,
+          address: cityState || '124 Oakridge Blvd, Austin, TX',
+          nycBin: formNycBin.trim() || 'N/A',
+          units: parseInt(formTotalUnits, 10) || 1,
+          status: asDraft ? 'Draft' : formStatus,
+        });
+        await fetchPropertiesFromApi();
+        Alert.alert('Property Updated', `"${name}" updated successfully.`);
+        resetAddPropertyForm();
+        setShowAddPropertyForm(false);
+      } catch (err: any) {
+        Alert.alert('Update Failed', err?.message || 'Unable to reach server to update property.');
+      }
       return;
     }
 
@@ -526,41 +533,51 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       createdDate: '2026-10-28',
     };
 
-    // Send to Backend API
-    apiFetch(`${API_BASE_URL}/api/v1/properties`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        address: formStreetAddress.trim() || '124 Oakridge Blvd',
-        city: formCity.trim() || 'Austin',
-        state: formState.trim() || 'TX',
-        zip: formZipCode.trim() || '78701',
-        totalUnits: parseInt(formTotalUnits, 10) || 1,
-        status: asDraft ? 'VACANT' : 'OCCUPIED',
-        managerId: formManagerId || undefined,
-        manager: formManagerId ? formManagerName : undefined,
-        ownerId: formOwnerId || undefined,
-      }),
-    })
-      .then((res) => res.json())
-      .then(() => fetchPropertiesFromApi())
-      .catch((err) => console.warn('Failed to create property in backend:', err));
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/properties`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          address: formStreetAddress.trim() || '124 Oakridge Blvd',
+          city: formCity.trim() || 'Austin',
+          state: formState.trim() || 'TX',
+          zip: formZipCode.trim() || '78701',
+          totalUnits: parseInt(formTotalUnits, 10) || 1,
+          status: asDraft ? 'VACANT' : 'OCCUPIED',
+          managerId: formManagerId || undefined,
+          manager: formManagerId ? formManagerName : undefined,
+          ownerId: formOwnerId || undefined,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(data?.message)
+          ? data.message[0]
+          : data?.error?.message || data?.message || 'Failed to create property';
+        Alert.alert('Create Failed', String(msg));
+        return;
+      }
 
-    if (asDraft || formStatus === 'Draft') {
-      setDraftsList((prev) => [newRecord, ...prev]);
-      setActiveSubMenu('Drafts');
-      Alert.alert(
-        'Draft Saved (Borradores)',
-        `"${name}" saved to Property Drafts (hidden from public listing & tenant portals until published).`
-      );
-    } else {
-      setPropertiesList((prev) => [newRecord, ...prev]);
-      setActiveSubMenu('Properties');
-      Alert.alert(
-        'Property & Default Building Created',
-        `✓ POST /properties → "${name}" live\n✓ Default Building Container auto-linked (${formTotalFloors || 1} Floor(s), ${formTotalUnits || 1} Unit(s))\n✓ Owner Split: ${formOwner === 'Select Owner...' ? 'Owner' : formOwner} (${formOwnershipPct || 100}%)`
-      );
+      await fetchPropertiesFromApi();
+      if (asDraft || formStatus === 'Draft') {
+        setDraftsList((prev) => [newRecord, ...prev]);
+        setActiveSubMenu('Drafts');
+        Alert.alert(
+          'Draft Saved (Borradores)',
+          `"${name}" saved to Property Drafts (hidden from public listing & tenant portals until published).`
+        );
+      } else {
+        setPropertiesList((prev) => [newRecord, ...prev]);
+        setActiveSubMenu('Properties');
+        Alert.alert(
+          'Property Created',
+          `"${name}" saved to the database (${formTotalUnits || 1} Unit(s)).`
+        );
+      }
+    } catch (err: any) {
+      Alert.alert('Create Failed', err?.message || 'Unable to reach server to create property.');
+      return;
     }
 
     resetAddPropertyForm();
