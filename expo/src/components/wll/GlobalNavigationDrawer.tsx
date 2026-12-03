@@ -73,8 +73,13 @@ export function GlobalNavigationDrawer() {
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
     super_admin: ['Overview', 'Settings'],
     owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
+<<<<<<< HEAD
     tenant: ['Overview', 'Documents', 'Communications'],
     staff: ['Overview', 'Communications'],
+=======
+    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
+    staff: ['Overview', 'Maintenance', 'Communications'],
+>>>>>>> 04a090a35f137214c6eca30e546e7196b44d332d
   };
 
   const canViewDrawerItem = (id: string) => {
