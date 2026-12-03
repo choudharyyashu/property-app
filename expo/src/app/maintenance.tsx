@@ -25,6 +25,8 @@ import { StatusBar } from 'expo-status-bar';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile } from '@/utils/exportFile';
 import { showAlert } from '@/utils/crossAlert';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 // ============================================================================
 // TYPES & DEFINITIONS
@@ -2026,7 +2028,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   );
 }
 
-export default function MaintenanceScreen() {
+function MaintenanceScreenContent() {
   useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
@@ -2069,6 +2071,14 @@ export default function MaintenanceScreen() {
   }
 
   return <PropertyManagerMaintenanceView initialSubMenu={params?.subMenu} />;
+}
+
+export default function MaintenanceScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/maintenance']}>
+      <MaintenanceScreenContent />
+    </AuthRouteGate>
+  );
 }
 
 

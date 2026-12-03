@@ -101,7 +101,10 @@ export class MaintenanceService {
               units: {
                 some: {
                   leases: {
-                    some: { tenantId: resolvedTenantId },
+                    some: {
+                      tenantId: resolvedTenantId,
+                      status: { not: 'TERMINATED' },
+                    },
                   },
                 },
               },
@@ -256,7 +259,7 @@ export class MaintenanceService {
           type: 'WORK_ORDER_ASSIGNED',
           title: 'New Work Order Assigned',
           message: request.title || 'A maintenance work order has been assigned to you.',
-          actionRoute: '/(tabs)/maintenance',
+          actionRoute: '/maintenance',
         });
       } catch {
         // Non-fatal notification delivery failure
@@ -551,7 +554,8 @@ export class MaintenanceService {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
-    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
       throw new BadRequestException('A user with this email already exists');
     }
@@ -575,10 +579,10 @@ export class MaintenanceService {
       const created = await tx.user.create({
         data: {
           companyId,
-          email: dto.email,
+          email: normalizedEmail,
           passwordHash,
-          fullName: dto.fullName,
-          phone: dto.phone || null,
+          fullName: dto.fullName.trim(),
+          phone: dto.phone?.trim() || null,
           role: UserRole.STAFF,
           isVerified: true,
         },
@@ -688,6 +692,9 @@ export class MaintenanceService {
     managerId?: string,
     ownerId?: string,
   ) {
+    if (!dto.propertyId || !dto.staffId) {
+      throw new BadRequestException('propertyId and staffId are required');
+    }
     const property = await this.prisma.property.findFirst({
       where: {
         id: dto.propertyId,

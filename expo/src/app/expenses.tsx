@@ -19,6 +19,8 @@ import { apiFetch } from '@/config/api';
 import { useCurrency } from '@/store/currencyStore';
 import { drawerStore } from '@/store/drawerStore';
 import { useAppRole } from '@/store/roleStore';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 const CATEGORIES = [
   'MAINTENANCE',
@@ -62,7 +64,7 @@ function showMsg(title: string, message: string) {
   Alert.alert(title, message);
 }
 
-export default function ExpensesScreen() {
+function ExpensesScreenContent() {
   const [role] = useAppRole();
   const { formatCurrency } = useCurrency();
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
@@ -642,6 +644,14 @@ export default function ExpensesScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+export default function ExpensesScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/expenses']}>
+      <ExpensesScreenContent />
+    </AuthRouteGate>
   );
 }
 

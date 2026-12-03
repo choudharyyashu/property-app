@@ -193,6 +193,31 @@ test('Session-based route guards enforce five-role isolation for direct URLs', (
   assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES['/property/[id]']), 'authorized');
   assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/property/[id]']), 'forbidden');
   assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/property/[id]']), 'forbidden');
+
+  // /owners -> SUPER_ADMIN only
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/owners']), 'authorized');
+  assert.equal(evaluateRouteAccess(pmSession, ROUTE_ALLOWED_ROLES['/owners']), 'forbidden');
+  assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES['/owners']), 'forbidden');
+  assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/owners']), 'forbidden');
+  assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/owners']), 'forbidden');
+
+  // /expenses -> PM only
+  assert.equal(evaluateRouteAccess(pmSession, ROUTE_ALLOWED_ROLES['/expenses']), 'authorized');
+  assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES['/expenses']), 'forbidden');
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/expenses']), 'forbidden');
+
+  // /maintenance -> PM, OWNER, STAFF, TENANT (not SUPER_ADMIN)
+  assert.equal(evaluateRouteAccess(pmSession, ROUTE_ALLOWED_ROLES['/maintenance']), 'authorized');
+  assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES['/maintenance']), 'authorized');
+  assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/maintenance']), 'authorized');
+  assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/maintenance']), 'authorized');
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/maintenance']), 'forbidden');
+
+  // /notifications and /profile -> all 5 authenticated roles
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/notifications']), 'authorized');
+  assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/notifications']), 'authorized');
+  assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/profile']), 'authorized');
+  assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/profile']), 'authorized');
 });
 
 test('Dashboard metric helpers return honest zeroes on empty data and aggregate real records accurately', () => {

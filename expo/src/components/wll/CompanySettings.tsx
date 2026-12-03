@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { useAppRole } from '@/store/roleStore';
+import { showAlert } from '@/utils/crossAlert';
 
 export const SETTINGS_TABS = [
   'Company Profile',
@@ -33,7 +34,7 @@ const CURRENCIES = ['USD ($)', 'EUR (\u20AC)', 'GBP (\u00A3)', 'INR (\u20B9)'];
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
   const [role] = useAppRole();
-  const isCompanyManager = role === 'property_manager' || role === 'owner';
+  const isCompanyManager = role === 'property_manager';
   const [tab, setTab] = useState<SettingsTab>(initialTab || (isCompanyManager ? 'Company Profile' : 'Profile'));
 
   // ── 1. Company Profile (hydrated from backend/storage) ─────────────────────
@@ -76,14 +77,14 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        Alert.alert('Save Failed', err?.message || 'Could not update company settings on server.');
+        showAlert('Save Failed', err?.message || 'Could not update company settings on server.');
         return;
       }
       await currencyStore.setCurrency(cur);
-      Alert.alert('Profile Saved', 'Company profile updated on server.');
+      showAlert('Profile Saved', 'Company profile updated on server.');
       setEditProfile(false);
     } catch {
-      Alert.alert('Network Error', 'Could not reach server to update company settings.');
+      showAlert('Network Error', 'Could not reach server to update company settings.');
     }
   };
 

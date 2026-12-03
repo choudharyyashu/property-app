@@ -399,8 +399,12 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   // Save Tenant (Matches Image 5 "Save Tenant" Button)
   const handleSaveTenant = async () => {
     if (savingTenant) return;
-    const fName = firstName.trim() || 'John';
-    const lName = lastName.trim() || 'Doe';
+    const fName = firstName.trim();
+    const lName = lastName.trim();
+    if (!fName || !lName) {
+      Alert.alert('Name Required', 'Please enter both first name and last name for the tenant.');
+      return;
+    }
     const full = `${fName} ${lName}`.trim();
 
     if (!editingTenantId && assignedProperties.length > 0 && (!selectedPropertyId || !selectedUnitId)) {
@@ -440,13 +444,17 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       previousAddress: previousAddress.trim(),
       pets: petsList,
       vehicles: vehiclesList,
-      propertyId: selectedPropertyId || undefined,
-      unitId: selectedUnitId || undefined,
-      monthlyRent: Number(customMonthlyRent) || 1500,
-      securityDeposit: Number(customMonthlyRent) || 1500,
-      openingBalance: Number(customOpeningBalance) || 0,
-      leaseStart: customLeaseStart.trim() || '2026-11-01',
-      leaseEnd: customLeaseEnd.trim() || '2027-10-31',
+      ...(!editingTenantId
+        ? {
+            propertyId: selectedPropertyId || undefined,
+            unitId: selectedUnitId || undefined,
+            monthlyRent: Number(customMonthlyRent) || 1500,
+            securityDeposit: Number(customMonthlyRent) || 1500,
+            openingBalance: Number(customOpeningBalance) || 0,
+            leaseStart: customLeaseStart.trim() || '2026-11-01',
+            leaseEnd: customLeaseEnd.trim() || '2027-10-31',
+          }
+        : {}),
     };
 
     setSavingTenant(true);

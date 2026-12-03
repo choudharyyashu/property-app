@@ -18,8 +18,25 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import { showAlert } from '@/utils/crossAlert';
 
-export default function ProfileScreen() {
+function getProfileInitials(name: string, fallback: string) {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  if (parts.length === 1 && parts[0].length >= 2) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return (parts[0]?.[0] || fallback).toUpperCase();
+}
+
+function ProfileScreenContent() {
   const [role, setRole] = useState<AppUserRole>(roleStore.getRole());
   const [activeTab, setActiveTab] = useState<'overview' | 'edit' | 'security'>('overview');
 
@@ -127,7 +144,7 @@ export default function ProfileScreen() {
     const trimmedEmail = activeEmail.trim().toLowerCase();
 
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      Alert.alert('Invalid Email', 'Please enter a valid primary email address.');
+      showAlert('Invalid Email', 'Please enter a valid primary email address.');
       return;
     }
 
@@ -152,29 +169,30 @@ export default function ProfileScreen() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        Alert.alert('Update Failed', err?.message || 'Could not update your profile on server.');
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+        showAlert('Update Failed', msg || 'Could not update your profile on server.');
         return;
       }
       const updated = await res.json();
       await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
-      Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
+      showAlert('Profile Updated', 'Your profile details have been saved successfully.');
       setActiveTab('overview');
     } catch {
-      Alert.alert('Network Error', 'Could not reach server to update your profile.');
+      showAlert('Network Error', 'Could not reach server to update your profile.');
     }
   };
 
   const handleUpdatePassword = async () => {
     if (!currentPassword || !newPassword) {
-      Alert.alert('Required Fields', 'Please enter your current and new password.');
+      showAlert('Required Fields', 'Please enter your current and new password.');
       return;
     }
     if (newPassword.trim().length < 8) {
-      Alert.alert('Weak Password', 'New password must be at least 8 characters long.');
+      showAlert('Weak Password', 'New password must be at least 8 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Mismatch', 'New password and confirmation do not match.');
+      showAlert('Mismatch', 'New password and confirmation do not match.');
       return;
     }
 
@@ -188,17 +206,18 @@ export default function ProfileScreen() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        Alert.alert('Password Update Failed', err?.message || 'Could not update password.');
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+        showAlert('Password Update Failed', msg || 'Could not update password.');
         return;
       }
 
-      Alert.alert('Security Credentials Updated', 'Your account password has been updated securely.');
+      showAlert('Security Credentials Updated', 'Your account password has been updated securely.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setActiveTab('overview');
     } catch {
-      Alert.alert('Network Error', 'Could not reach the server to update your password.');
+      showAlert('Network Error', 'Could not reach the server to update your password.');
     }
   };
 
@@ -312,52 +331,96 @@ export default function ProfileScreen() {
             <View style={styles.heroCard}>
               <View style={styles.avatarCircle}>
                 <Text style={styles.avatarInitials}>
-                  {role === 'property_manager' ? 'MV' : role === 'owner' ? 'RM' : 'SJ'}
+                  {role === 'owner'
+                    ? getProfileInitials(ownerName, 'OW')
+                    : role === 'tenant'
+                    ? getProfileInitials(tenantName, 'TN')
+                    : role === 'super_admin'
+                    ? getProfileInitials(pmName, 'SA')
+                    : role === 'staff'
+                    ? getProfileInitials(pmName, 'ST')
+                    : getProfileInitials(pmName, 'PM')}
                 </Text>
                 <TouchableOpacity
                   style={styles.avatarCameraBtn}
-                  onPress={() => Alert.alert('Upload Photo', 'Choose profile photo from gallery.')}
+                  onPress={() => showAlert('Upload Photo', 'Profile photo upload can be updated by your administrator.')}
                 >
                   <Ionicons name="camera" size={13} color="#FFFFFF" />
                 </TouchableOpacity>
               </View>
 
               <Text style={styles.heroName}>
-                {role === 'property_manager' ? pmName : role === 'owner' ? ownerName : tenantName}
+                {role === 'owner' ? ownerName : role === 'tenant' ? tenantName : pmName}
               </Text>
 
               <View style={styles.roleTag}>
                 <Ionicons
                   name={
-                    role === 'property_manager'
+                    role === 'super_admin'
+                      ? 'shield-outline'
+                      : role === 'property_manager'
                       ? 'briefcase-outline'
                       : role === 'owner'
                       ? 'business-outline'
+                      : role === 'staff'
+                      ? 'construct-outline'
                       : 'home-outline'
                   }
                   size={13}
                   color="#1765F5"
                 />
                 <Text style={styles.roleTagText}>
-                  {role === 'property_manager'
+                  {role === 'super_admin'
+                    ? 'Platform Super Administrator'
+                    : role === 'property_manager'
                     ? 'Licensed Property Manager'
                     : role === 'owner'
                     ? 'Portfolio Real Estate Investor'
+                    : role === 'staff'
+                    ? 'Maintenance Technician'
                     : 'Primary Lease Resident'}
                 </Text>
               </View>
 
               <Text style={styles.heroSub}>
-                {role === 'property_manager'
+                {role === 'super_admin'
+                  ? 'Platform Governance & Security'
+                  : role === 'property_manager'
                   ? `${pmCompany || 'Property Management'}${pmLicense ? ` • License #${pmLicense}` : ''}`
                   : role === 'owner'
                   ? `${ownerCompany || 'Portfolio Owner'} • Registered Investor`
+                  : role === 'staff'
+                  ? `${pmCompany || 'Field Maintenance Operations'}`
                   : 'Tenant Account'}
               </Text>
             </View>
 
             {/* Role Specific Account Details Card */}
-            {role === 'property_manager' ? (
+            {role === 'super_admin' || role === 'staff' ? (
+              <View style={styles.card}>
+                <Text style={styles.cardHeader}>
+                  {role === 'super_admin' ? 'Platform Administrator Details' : 'Technician Account Details'}
+                </Text>
+                <View style={styles.detailList}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Account Name</Text>
+                    <Text style={styles.detailValue}>{pmName || '—'}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Email</Text>
+                    <Text style={styles.detailValue}>{pmEmail || '—'}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Phone</Text>
+                    <Text style={styles.detailValue}>{pmPhone || '—'}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Organization</Text>
+                    <Text style={styles.detailValue}>{pmCompany || 'WhatsLandlord Platform'}</Text>
+                  </View>
+                </View>
+              </View>
+            ) : role === 'property_manager' ? (
               <View style={styles.card}>
                 <Text style={styles.cardHeader}>Account & Portfolio Details</Text>
                 <View style={styles.detailList}>
@@ -442,13 +505,55 @@ export default function ProfileScreen() {
         {activeTab === 'edit' && (
           <View style={styles.card}>
             <Text style={styles.cardHeader}>
-              Edit {role === 'property_manager' ? 'Property Manager' : role === 'owner' ? 'Owner' : 'Resident'} Details
+              Edit{' '}
+              {role === 'super_admin'
+                ? 'Super Admin'
+                : role === 'property_manager'
+                ? 'Property Manager'
+                : role === 'owner'
+                ? 'Owner'
+                : role === 'staff'
+                ? 'Staff'
+                : 'Resident'}{' '}
+              Details
             </Text>
             <Text style={styles.cardSub}>
               Update your contact credentials, organizational title, and notification details.
             </Text>
 
-            {role === 'property_manager' ? (
+            {role === 'super_admin' || role === 'staff' ? (
+              <>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>FULL NAME *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={pmName}
+                    onChangeText={setPmName}
+                  />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>EMAIL ADDRESS *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={pmEmail}
+                    onChangeText={setPmEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                  />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={pmPhone}
+                    onChangeText={setPmPhone}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              </>
+            ) : role === 'property_manager' ? (
               <>
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>FULL NAME *</Text>
@@ -699,6 +804,14 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+export default function ProfileScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/profile']}>
+      <ProfileScreenContent />
+    </AuthRouteGate>
   );
 }
 

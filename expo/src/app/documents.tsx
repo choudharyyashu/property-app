@@ -19,6 +19,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import { showAlert } from '@/utils/crossAlert';
 
 type DocumentCategory = 'All' | 'Leases' | 'Invoices' | 'Compliance' | 'Notices';
 type RoleFilter = 'All' | 'Tenant' | 'Owner' | 'Property Manager';
@@ -84,6 +85,7 @@ function DocumentsScreenContent() {
   const [newDocEntity, setNewDocEntity] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [selectedFileObj, setSelectedFileObj] = useState<any>(null);
+  const [uploading, setUploading] = useState(false);
 
   const filteredDocs = documents.filter((doc) => {
     const matchesCategory = selectedCategory === 'All' || doc.category === selectedCategory;
@@ -118,18 +120,24 @@ function DocumentsScreenContent() {
   };
 
   const handleUploadSubmit = async () => {
+    if (uploading) return;
     if (!newDocTitle.trim()) {
-      Alert.alert('Required Field', 'Please provide a document title.');
+      showAlert('Required Field', 'Please provide a document title.');
       return;
     }
     if (!selectedFileObj) {
-      Alert.alert('File Required', 'Please select a PDF or image file before uploading.');
+      showAlert('File Required', 'Please select a PDF or image file before uploading.');
       return;
     }
-    const fileName = newDocTitle.trim().endsWith('.pdf')
-      ? newDocTitle.trim()
-      : `${newDocTitle.trim()}.pdf`;
+    const rawTitle = newDocTitle.trim();
+    const originalName = String(selectedFileObj?.name || '');
+    const extMatch = originalName.match(/\.([a-zA-Z0-9]+)$/);
+    const sourceExt = extMatch ? `.${extMatch[1].toLowerCase()}` : '.pdf';
+    const hasExtension = /\.[a-zA-Z0-9]{2,5}$/.test(rawTitle);
+    const fileName = hasExtension ? rawTitle : `${rawTitle}${sourceExt}`;
+    const detectedType = sourceExt === '.pdf' ? 'PDF' : 'IMAGE';
 
+    setUploading(true);
     try {
       const formData = new FormData();
       formData.append('file', selectedFileObj);
@@ -146,7 +154,7 @@ function DocumentsScreenContent() {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Upload failed';
-        Alert.alert('Upload Failed', msg);
+        showAlert('Upload Failed', msg);
         return;
       }
       const saved = await res.json();
@@ -157,7 +165,7 @@ function DocumentsScreenContent() {
         role: newDocCategory === 'Leases' || newDocCategory === 'Notices' ? 'Tenant' : 'Owner',
         relatedEntity: `${newDocEntity} • ${saved.propertyName || newDocProperty}`,
         uploadDate: 'Just Now',
-        fileType: 'PDF',
+        fileType: detectedType,
         fileSize: saved.fileSize || 'File',
         status: 'Verified',
       };
@@ -166,9 +174,11 @@ function DocumentsScreenContent() {
       setNewDocTitle('');
       setSelectedFileName(null);
       setSelectedFileObj(null);
-      Alert.alert('Document Vault', `Document "${created.name}" uploaded and persisted successfully.`);
+      showAlert('Document Vault', `Document "${created.name}" uploaded and persisted successfully.`);
     } catch {
-      Alert.alert('Network Error', 'Could not reach server to upload document.');
+      showAlert('Network Error', 'Could not reach server to upload document.');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -581,11 +591,14 @@ function DocumentsScreenContent() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.modalUploadBtn}
+                  style={[styles.modalUploadBtn, uploading && { opacity: 0.65 }]}
+                  disabled={uploading}
                   onPress={handleUploadSubmit}
                 >
                   <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.modalUploadBtnText}>Upload to Vault</Text>
+                  <Text style={styles.modalUploadBtnText}>
+                    {uploading ? 'Uploading...' : 'Upload to Vault'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>

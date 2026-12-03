@@ -18,6 +18,8 @@ import { StatusBar } from 'expo-status-bar';
 import { apiFetch } from '@/config/api';
 import { drawerStore } from '@/store/drawerStore';
 import { useAppRole } from '@/store/roleStore';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 interface OwnerAccount {
   id: string;
@@ -39,7 +41,7 @@ function showMessage(title: string, message: string) {
   Alert.alert(title, message);
 }
 
-export default function OwnersScreen() {
+function OwnersScreenContent() {
   const [role] = useAppRole();
   const [owners, setOwners] = useState<OwnerAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -647,6 +649,14 @@ export default function OwnersScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+export default function OwnersScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/owners']}>
+      <OwnersScreenContent />
+    </AuthRouteGate>
   );
 }
 

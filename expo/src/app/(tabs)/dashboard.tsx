@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -10,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   DashboardsHub,
@@ -1387,11 +1388,10 @@ function PropertyManagerDashboardView({
 
 export default function DashboardScreen() {
   const [role, setRole] = useAppRole();
-  const params = useLocalSearchParams<{ role?: string }>();
   const authRole = getAuthenticatedRoleSync();
-  const effectiveRole = authRole || (params.role as any) || role;
+  const [authState, setAuthState] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
   const [activeDashboard, setActiveDashboard] = useState<DashboardId>(
-    (effectiveRole as DashboardId) || 'owner'
+    (authRole as DashboardId) || (role as DashboardId) || 'owner'
   );
 
   const [ownerMenu] = useOwnerMenu();
@@ -1409,18 +1409,28 @@ export default function DashboardScreen() {
         if (role !== session.role) {
           setRole(session.role);
         }
+        setAuthState('authenticated');
         return;
       }
-      if (params.role) {
-        const resolvedDashboard: DashboardId = params.role as DashboardId;
-        setActiveDashboard(resolvedDashboard);
-        setRole(params.role as any);
-      }
+      setAuthState('unauthenticated');
     })();
     return () => {
       active = false;
     };
-  }, [params.role, role, setRole]);
+  }, [role, setRole]);
+
+  if (authState === 'checking') {
+    return (
+      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]} edges={['top']}>
+        <StatusBar style="dark" />
+        <ActivityIndicator size="large" color="#1765F5" />
+      </SafeAreaView>
+    );
+  }
+
+  if (authState === 'unauthenticated') {
+    return <Redirect href={'/(auth)/login' as any} />;
+  }
 
   if (activeDashboard === 'owner' || role === 'owner') {
     return (

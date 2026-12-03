@@ -15,6 +15,8 @@ import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
 import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 export interface NotificationAlertItem {
   id: string;
@@ -453,7 +455,7 @@ export function NotificationsModuleContent() {
   );
 }
 
-export default function NotificationsScreen() {
+function NotificationsScreenContent() {
   const { displayName, roleLabel } = useActiveUserBadge();
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -496,6 +498,14 @@ export default function NotificationsScreen() {
         <NotificationsModuleContent />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+export default function NotificationsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/notifications']}>
+      <NotificationsScreenContent />
+    </AuthRouteGate>
   );
 }
 

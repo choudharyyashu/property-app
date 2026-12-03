@@ -16,8 +16,12 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import {
+  AssignStaffDto,
+  CreateInspectionDto,
   CreateMaintenanceDto,
+  CreateMaintenanceStaffDto,
   CreateWorkOrderDto,
+  UpdateInspectionDto,
   UpdateMaintenanceStatusDto,
   UpdateWorkOrderDto,
 } from './dto/maintenance.dto';
@@ -96,7 +100,7 @@ export class MaintenanceController {
   @Roles('PROPERTY_MANAGER')
   @Post('staff')
   createStaff(
-    @Body() body: { fullName: string; email: string; phone?: string; propertyId?: string },
+    @Body() body: CreateMaintenanceStaffDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
@@ -106,7 +110,7 @@ export class MaintenanceController {
   @Roles('PROPERTY_MANAGER', 'OWNER')
   @Post('staff/assign')
   assignStaffToProperty(
-    @Body() body: { propertyId: string; staffId: string },
+    @Body() body: AssignStaffDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     const role = user?.role?.toUpperCase();
@@ -123,7 +127,7 @@ export class MaintenanceController {
   @Roles('PROPERTY_MANAGER', 'OWNER')
   @Delete('staff/assign')
   unassignStaffFromProperty(
-    @Body() body: { propertyId: string; staffId: string },
+    @Body() body: AssignStaffDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     const role = user?.role?.toUpperCase();
@@ -176,14 +180,7 @@ export class MaintenanceController {
   @Roles('PROPERTY_MANAGER')
   @Post('inspections')
   createInspection(
-    @Body()
-    body: {
-      propertyId: string;
-      unitId?: string;
-      inspectorId?: string;
-      scheduledDate: string;
-      notes?: string;
-    },
+    @Body() body: CreateInspectionDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
@@ -194,7 +191,7 @@ export class MaintenanceController {
   @Patch('inspections/:id')
   updateInspection(
     @Param('id') id: string,
-    @Body() body: { status?: string; notes?: string; findings?: string; scheduledDate?: string },
+    @Body() body: UpdateInspectionDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
     const role = user?.role?.toUpperCase();
