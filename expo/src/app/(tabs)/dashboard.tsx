@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  Alert,
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +18,7 @@ import {
   ALL_DASHBOARDS,
 } from '@/components/wll/dashboards/AllDashboards';
 import { useAppRole, useOwnerMenu, useStaffMenu, useTenantMenu, getAuthenticatedRoleSync } from '@/store/roleStore';
+import { readPersistedSession } from '@/hooks/useRequireAuthRole';
 import { drawerStore } from '@/store/drawerStore';
 import { useCurrency } from '@/store/currencyStore';
 import { apiFetch } from '@/config/api';
@@ -26,37 +26,17 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { useProperties, useUnits } from '@/store/pmStore';
+import {
+  buildMonthlyCashflowSeries,
+  buildRevenueGrowthSeries,
+  countOpenMaintenanceRequests,
+  getExpiringLeasesWithinDays,
+  getTrailingSixMonthSlots,
+} from '@/utils/dashboardMetrics';
 
 // ============================================================================
 // PART 2 DATA: PROPERTY MANAGER / COMPANY ADMIN (OPERATIONAL LEVEL)
 // ============================================================================
-const INCOME_EXPENSE_DATA = [
-  { month: 'May', income: 0, expense: 0 },
-  { month: 'Jun', income: 0, expense: 0 },
-  { month: 'Jul', income: 0, expense: 0 },
-  { month: 'Aug', income: 0, expense: 0 },
-  { month: 'Sep', income: 0, expense: 0 },
-  { month: 'Oct', income: 0, expense: 0 },
-];
-
-const REVENUE_GROWTH_DATA = [
-  { month: 'May', pct: 0.72 },
-  { month: 'Jun', pct: 0.77 },
-  { month: 'Jul', pct: 0.82 },
-  { month: 'Aug', pct: 0.87 },
-  { month: 'Sep', pct: 0.92 },
-  { month: 'Oct', pct: 0.97 },
-];
-
-const OCCUPANCY_TREND_DATA = [
-  { month: 'Jan', rate: 88 },
-  { month: 'Feb', rate: 89 },
-  { month: 'Mar', rate: 91 },
-  { month: 'Apr', rate: 91 },
-  { month: 'May', rate: 92 },
-  { month: 'Jun', rate: 93 },
-];
-
 interface DrilldownItem {
   id: string;
   title: string;
@@ -66,122 +46,6 @@ interface DrilldownItem {
   statusColor: string;
 }
 
-const DRILLDOWN_DATASETS: Record<
-  string,
-  { heading: string; sub: string; items: DrilldownItem[] }
-> = {
-  occupied: {
-    heading: 'Occupied & Active Units (2)',
-    sub: 'Real-time units with active leases and assigned residents',
-    items: [
-      {
-        id: 'du-1',
-        title: 'Room1 • Property 1',
-        subtitle: 'Tenant: Divyansh Pal 2 • Floor 1 (1 Bed / 1 Bath)',
-        rightValue: '$2,000/mo',
-        status: 'Occupied',
-        statusColor: '#10B981',
-      },
-      {
-        id: 'du-2',
-        title: 'R2 • Property 1',
-        subtitle: 'Tenant: Marcus Vance • Floor 1 (2 Bed / 2 Bath)',
-        rightValue: '$5,000/mo',
-        status: 'Occupied',
-        statusColor: '#10B981',
-      },
-    ],
-  },
-  vacant: {
-    heading: 'Vacant Units (0)',
-    sub: 'Units ready for marketing & immediate tenant onboarding',
-    items: [],
-  },
-  properties: {
-    heading: 'Active Portfolio Properties (1)',
-    sub: 'Registered buildings & standalone housing assets',
-    items: [
-      {
-        id: 'dp-1',
-        title: 'Property 1 (Commercial)',
-        subtitle: 'Indore, Indore, Mp • Default Building #1 • 2 Units',
-        rightValue: '$7,000/mo',
-        status: 'Active',
-        statusColor: '#10B981',
-      },
-    ],
-  },
-  revenue: {
-    heading: 'Monthly Revenue Breakdown ($0)',
-    sub: 'Active lease rent collections & ledger receipts',
-    items: [],
-  },
-  expenses: {
-    heading: 'Monthly Operating Expenses ($1,250)',
-    sub: 'Maintenance, vendor payouts & property overhead',
-    items: [
-      {
-        id: 'de-1',
-        title: 'HVAC Seasonal Servicing • Nassau Pro',
-        subtitle: 'Property 1 • Preventive Maintenance',
-        rightValue: '$400',
-        status: 'Paid',
-        statusColor: '#EF4444',
-      },
-      {
-        id: 'de-2',
-        title: 'Property Insurance & Municipal Utilities',
-        subtitle: 'Property 1 • Monthly Operating Bill',
-        rightValue: '$850',
-        status: 'Paid',
-        statusColor: '#EF4444',
-      },
-    ],
-  },
-  pending: {
-    heading: 'Pending & Overdue Rent Invoices',
-    sub: 'Send 1-click WhatsApp/Email reminders or record payment',
-    items: [
-      {
-        id: 'dpend-1',
-        title: 'INV-2026-104 • Suite 2B (Oakridge)',
-        subtitle: 'Tenant: Devon Brooks • Grace Period: 5 Days',
-        rightValue: '$1,500',
-        status: 'Due Soon',
-        statusColor: '#F59E0B',
-      },
-    ],
-  },
-  maintenance: {
-    heading: 'Open Maintenance Work Orders',
-    sub: 'High-priority repairs and vendor dispatch queue',
-    items: [
-      {
-        id: 'dm-1',
-        title: 'WO-809 • Kitchen Sink Pressure Check',
-        subtitle: 'Property 1 (Room1) • Assigned: Apex Plumbing',
-        rightValue: 'High Priority',
-        status: 'In Progress',
-        statusColor: '#38BDF8',
-      },
-    ],
-  },
-  expiring: {
-    heading: 'Upcoming Lease Expirations (Next 60 Days)',
-    sub: 'Send lease renewal offers or schedule move-out inspection',
-    items: [
-      {
-        id: 'dexp-1',
-        title: 'Room1 • Divyansh Pal 2',
-        subtitle: 'Property 1 • Expires Dec 15, 2026 (48 days left)',
-        rightValue: '$2,000/mo',
-        status: 'Expiring Soon',
-        statusColor: '#F59E0B',
-      },
-    ],
-  },
-};
-
 function PropertyManagerDashboardView({
   activeDashboard,
   setActiveDashboard,
@@ -189,15 +53,24 @@ function PropertyManagerDashboardView({
   activeDashboard: DashboardId;
   setActiveDashboard: (d: DashboardId) => void;
 }) {
-  const dashboardRole =
-    activeDashboard === 'super_admin' ? 'superadmin' : 'manager';
-
   // Part 2 (Property Manager) States
   const { formatCurrency } = useCurrency();
   const [storePropertiesList] = useProperties();
   const [storeUnitsList] = useUnits();
   const [liveProperties, setLiveProperties] = useState<any[] | null>(null);
   const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
+  const [billingDashboard, setBillingDashboard] = useState<{
+    totalBilled: number;
+    totalCollected: number;
+    pendingAmount: number;
+    overdueAmount: number;
+    outstandingAmount: number;
+  } | null>(null);
+  const [liveInvoices, setLiveInvoices] = useState<any[]>([]);
+  const [livePayments, setLivePayments] = useState<any[]>([]);
+  const [liveExpenses, setLiveExpenses] = useState<any[]>([]);
+  const [liveMaintenance, setLiveMaintenance] = useState<any[]>([]);
+  const [liveLeases, setLiveLeases] = useState<any[]>([]);
   const [monthlyRentData, setMonthlyRentData] = useState<{
     contractualMonthlyRent: number;
     rentCollected: number;
@@ -356,7 +229,10 @@ function PropertyManagerDashboardView({
 
   const propertiesList = liveProperties !== null ? liveProperties : storePropertiesList;
   const unitsList = liveUnits !== null ? liveUnits : storeUnitsList;
-  const [selectedMonth, setSelectedMonth] = useState('Jun');
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const slots = getTrailingSixMonthSlots();
+    return slots[slots.length - 1]?.month || 'Dec';
+  });
   const [activeTrendTab, setActiveTrendTab] = useState<'revenue' | 'occupancy'>(
     'revenue'
   );
@@ -366,34 +242,96 @@ function PropertyManagerDashboardView({
   const [drilldownSearch, setDrilldownSearch] = useState('');
 
   useEffect(() => {
+    if (activeDashboard === 'super_admin') return;
     let active = true;
     (async () => {
       try {
-        const [rentRes, expRes] = await Promise.all([
-          apiFetch('/api/v1/billing/monthly-rent'),
-          apiFetch('/api/v1/billing/monthly-expenses'),
-        ]);
+        const [rentRes, expRes, dashRes, invRes, payRes, expListRes, maintRes, leaseRes] =
+          await Promise.allSettled([
+            apiFetch('/api/v1/billing/monthly-rent'),
+            apiFetch('/api/v1/billing/monthly-expenses'),
+            apiFetch('/api/v1/billing/dashboard'),
+            apiFetch('/api/v1/invoices'),
+            apiFetch('/api/v1/payments'),
+            apiFetch('/api/v1/expenses'),
+            apiFetch('/api/v1/maintenance'),
+            apiFetch('/api/v1/leases'),
+          ]);
         if (!active) return;
-        if (rentRes.ok) {
-          const data = await rentRes.json();
+
+        if (rentRes.status === 'fulfilled' && rentRes.value.ok) {
+          const data = await rentRes.value.json();
           if (data && typeof data.contractualMonthlyRent === 'number') {
             setMonthlyRentData(data);
           }
         }
-        if (expRes.ok) {
-          const expData = await expRes.json();
+        if (expRes.status === 'fulfilled' && expRes.value.ok) {
+          const expData = await expRes.value.json();
           if (expData && typeof expData.totalMonthlyExpenses === 'number') {
             setMonthlyExpensesData(expData);
           }
         }
+        if (dashRes.status === 'fulfilled' && dashRes.value.ok) {
+          const dData = await dashRes.value.json();
+          if (dData && typeof dData.totalCollected === 'number') {
+            setBillingDashboard(dData);
+          }
+        }
+        if (invRes.status === 'fulfilled' && invRes.value.ok) {
+          const rows = await invRes.value.json();
+          if (Array.isArray(rows)) setLiveInvoices(rows);
+        }
+        if (payRes.status === 'fulfilled' && payRes.value.ok) {
+          const rows = await payRes.value.json();
+          if (Array.isArray(rows)) setLivePayments(rows);
+        }
+        if (expListRes.status === 'fulfilled' && expListRes.value.ok) {
+          const expBody = await expListRes.value.json();
+          const rows = Array.isArray(expBody?.items)
+            ? expBody.items
+            : Array.isArray(expBody)
+              ? expBody
+              : [];
+          setLiveExpenses(rows);
+        }
+        if (maintRes.status === 'fulfilled' && maintRes.value.ok) {
+          const rows = await maintRes.value.json();
+          if (Array.isArray(rows)) setLiveMaintenance(rows);
+        }
+        if (leaseRes.status === 'fulfilled' && leaseRes.value.ok) {
+          const rows = await leaseRes.value.json();
+          if (Array.isArray(rows)) setLiveLeases(rows);
+        }
       } catch {
-        // Keep $0 empty state when offline
+        // Keep empty state when offline
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeDashboard]);
+
+  const cashflowSeries = buildMonthlyCashflowSeries(livePayments, liveExpenses);
+  const revenueGrowthSeries = buildRevenueGrowthSeries(cashflowSeries);
+  const maxCashflowValue = cashflowSeries.reduce(
+    (m, pt) => Math.max(m, pt.income, pt.expense),
+    0,
+  );
+  const totalSixMonthIncome = cashflowSeries.reduce((s, pt) => s + pt.income, 0);
+
+  const pendingRentAmount = billingDashboard
+    ? Number(billingDashboard.pendingAmount || 0) + Number(billingDashboard.overdueAmount || 0)
+    : Number(monthlyRentData?.outstandingRent || 0);
+  const openMaintenanceList = liveMaintenance.filter((r) => {
+    const st = String(r.status || '').toUpperCase();
+    return st !== 'RESOLVED' && st !== 'COMPLETED' && st !== 'CLOSED' && st !== 'CANCELLED';
+  });
+  const openMaintenanceCount = countOpenMaintenanceRequests(liveMaintenance);
+  const expiringLeasesList = getExpiringLeasesWithinDays(liveLeases, 60);
+  const pendingInvoicesList = liveInvoices.filter((inv) => {
+    const st = String(inv.status || '').toUpperCase();
+    return st === 'PENDING' || st === 'OVERDUE';
+  });
 
   const activePropertiesCount = propertiesList.filter((p) => p.status !== 'Draft').length;
   const totalUnitsCount = unitsList.length;
@@ -449,30 +387,45 @@ function PropertyManagerDashboardView({
   ];
 
   const dynamicDrilldownDatasets: Record<string, { heading: string; sub: string; items: DrilldownItem[] }> = {
-    ...DRILLDOWN_DATASETS,
     properties: {
       heading: `Active Portfolio Properties (${activePropertiesCount})`,
       sub: 'Registered buildings & standalone housing assets',
       items: propertiesList.map((p) => ({
         id: p.id,
         title: `${p.name} (${p.type || 'Residential'})`,
-        subtitle: `${p.address} • ${p.units || 1} Units`,
-        rightValue: p.revenue || '$4,000/mo',
+        subtitle: `${p.address || 'Address on file'} • ${p.units ?? 0} Units`,
+        rightValue: formatCurrency(Number(p.monthlyRevenue ?? p.revenue ?? 0)),
         status: p.status || 'Active',
         statusColor: p.status === 'Active' ? '#10B981' : '#64748B',
       })),
     },
     occupied: {
-      heading: `Total Units (${totalUnitsCount})`,
-      sub: 'Real-time units across all managed properties',
-      items: unitsList.map((u) => ({
-        id: u.id,
-        title: `Unit ${u.unitNumber} • ${u.property}`,
-        subtitle: `Resident: ${u.tenant || 'Vacant'} • Floor ${u.floor || '1'} (${u.beds || '2'} Bed / ${u.baths || '2'} Bath)`,
-        rightValue: u.rent || '$1,500/mo',
-        status: u.status || 'Occupied',
-        statusColor: u.status === 'Occupied' ? '#10B981' : '#64748B',
-      })),
+      heading: `Occupied Units (${occupiedUnitsCount})`,
+      sub: 'Units currently leased to residents',
+      items: unitsList
+        .filter((u) => u.status === 'Occupied')
+        .map((u) => ({
+          id: u.id,
+          title: `Unit ${u.unitNumber} • ${u.property}`,
+          subtitle: `Resident: ${u.tenant || 'Occupied'}`,
+          rightValue: formatCurrency(Number(u.rent || 0)),
+          status: u.status || 'Occupied',
+          statusColor: '#10B981',
+        })),
+    },
+    vacant: {
+      heading: `Vacant Units (${vacantUnitsCount})`,
+      sub: 'Available units ready for leasing',
+      items: unitsList
+        .filter((u) => u.status !== 'Occupied')
+        .map((u) => ({
+          id: u.id,
+          title: `Unit ${u.unitNumber} • ${u.property}`,
+          subtitle: 'Available for leasing',
+          rightValue: formatCurrency(Number(u.rent || 0)),
+          status: u.status || 'Vacant',
+          statusColor: '#64748B',
+        })),
     },
     revenue: {
       heading: `Monthly Revenue Breakdown (${formatCurrency(monthlyRentData?.contractualMonthlyRent ?? 0)})`,
@@ -502,7 +455,7 @@ function PropertyManagerDashboardView({
         ? Object.entries(monthlyExpensesData?.byCategory || {})
             .map(([cat, amt]) => `${cat}: ${formatCurrency(amt)}`)
             .join(' • ')
-        : 'Completed maintenance work orders for current month',
+        : 'Recorded operating and maintenance expenses',
       items: (monthlyExpensesData?.records || []).map((exp) => ({
         id: exp.id,
         title: `${exp.description} • ${exp.vendor}`,
@@ -512,10 +465,46 @@ function PropertyManagerDashboardView({
         statusColor: '#10B981',
       })),
     },
+    pending: {
+      heading: `Pending & Overdue Invoices (${pendingInvoicesList.length})`,
+      sub: 'Live unpaid invoices from billing ledger',
+      items: pendingInvoicesList.map((inv) => ({
+        id: inv.id,
+        title: `${inv.invoiceNo} • ${inv.propertyName} (${inv.unitNumber})`,
+        subtitle: `Tenant: ${inv.tenantName} • Due ${inv.dueDate}`,
+        rightValue: formatCurrency(Number(inv.balanceDue ?? inv.amount ?? 0)),
+        status: String(inv.status || 'PENDING'),
+        statusColor: String(inv.status || '').toUpperCase() === 'OVERDUE' ? '#EF4444' : '#F59E0B',
+      })),
+    },
+    maintenance: {
+      heading: `Open Maintenance Requests (${openMaintenanceCount})`,
+      sub: 'Active repair tickets from maintenance queue',
+      items: openMaintenanceList.map((m) => ({
+        id: m.id,
+        title: `${m.title}`,
+        subtitle: `${m.propertyName || 'Property'} • ${m.category || 'General'} (${m.reportedDate || ''})`,
+        rightValue: String(m.priority || 'MEDIUM'),
+        status: String(m.status || 'OPEN'),
+        statusColor: '#38BDF8',
+      })),
+    },
+    expiring: {
+      heading: `Upcoming Lease Expirations (${expiringLeasesList.length})`,
+      sub: 'Active leases ending within the next 60 days',
+      items: expiringLeasesList.map((l) => ({
+        id: l.id,
+        title: `Unit ${l.unitNumber} • ${l.tenantName}`,
+        subtitle: `${l.propertyName} • Ends ${l.endDate} (${l.daysLeft} days left)`,
+        rightValue: formatCurrency(Number(l.monthlyRent || 0)),
+        status: 'Expiring Soon',
+        statusColor: '#F59E0B',
+      })),
+    },
   };
 
   const currentDrilldown = activeDrilldownKey
-    ? dynamicDrilldownDatasets[activeDrilldownKey] || DRILLDOWN_DATASETS[activeDrilldownKey]
+    ? dynamicDrilldownDatasets[activeDrilldownKey] || null
     : null;
 
   const filteredDrilldownItems =
@@ -861,7 +850,7 @@ function PropertyManagerDashboardView({
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardTitle}>Occupancy Rate</Text>
                 <View style={styles.greenPill}>
-                  <Text style={styles.greenPillText}>↗ +4.2%</Text>
+                  <Text style={styles.greenPillText}>{occupiedUnitsCount}/{totalUnitsCount} Units</Text>
                 </View>
               </View>
 
@@ -992,9 +981,9 @@ function PropertyManagerDashboardView({
                 </View>
               </View>
 
-              {INCOME_EXPENSE_DATA.map((d) =>
+              {cashflowSeries.map((d) =>
                 d.month === selectedMonth ? (
-                  <View key={d.month} style={styles.selectedMonthBanner}>
+                  <View key={d.key} style={styles.selectedMonthBanner}>
                     <View style={styles.selectedMonthTitleWrap}>
                       <Ionicons name="calendar-outline" size={13} color="#1765F5" />
                       <Text style={styles.selectedMonthTitle}>
@@ -1020,17 +1009,15 @@ function PropertyManagerDashboardView({
               )}
 
               <View style={styles.barChartWrap}>
-                {INCOME_EXPENSE_DATA.map((item) => {
-                  const incHeight = Math.round((item.income / 100000) * 120);
-                  const expHeight = Math.max(
-                    4,
-                    Math.round((item.expense / 100000) * 120)
-                  );
+                {cashflowSeries.map((item) => {
+                  const scale = maxCashflowValue > 0 ? maxCashflowValue : 1;
+                  const incHeight = maxCashflowValue > 0 ? Math.max(4, Math.round((item.income / scale) * 120)) : 4;
+                  const expHeight = maxCashflowValue > 0 ? Math.max(4, Math.round((item.expense / scale) * 120)) : 4;
                   const active = selectedMonth === item.month;
 
                   return (
                     <TouchableOpacity
-                      key={item.month}
+                      key={item.key}
                       style={[styles.barCol, active && styles.barColActive]}
                       activeOpacity={0.8}
                       onPress={() => setSelectedMonth(item.month)}
@@ -1053,6 +1040,11 @@ function PropertyManagerDashboardView({
                   );
                 })}
               </View>
+              {maxCashflowValue === 0 && (
+                <Text style={[styles.cardSub, { textAlign: 'center', marginTop: 8 }]}>
+                  No payment or expense transactions recorded in the last 6 months.
+                </Text>
+              )}
             </View>
 
             {/* 4. REVENUE GROWTH & OCCUPANCY TREND */}
@@ -1098,19 +1090,21 @@ function PropertyManagerDashboardView({
                 <View style={{ marginTop: 16 }}>
                   <View style={styles.trendInfoRow}>
                     <Text style={styles.cardSub}>
-                      Gross rent collected (May – Oct)
+                      Rent collected (Trailing 6 months)
                     </Text>
-                    <Text style={styles.cyanHighlightText}>$135,000</Text>
+                    <Text style={styles.cyanHighlightText}>
+                      {formatCurrency(totalSixMonthIncome)}
+                    </Text>
                   </View>
 
                   <View style={styles.areaBarsRow}>
-                    {REVENUE_GROWTH_DATA.map((pt) => (
-                      <View key={pt.month} style={styles.areaCol}>
+                    {revenueGrowthSeries.map((pt) => (
+                      <View key={pt.key} style={styles.areaCol}>
                         <View style={styles.areaTrack}>
                           <View
                             style={[
                               styles.areaFill,
-                              { height: Math.round(pt.pct * 115) },
+                              { height: Math.max(4, Math.round(pt.pct * 115)) },
                             ]}
                           >
                             <View style={styles.areaTopLine} />
@@ -1125,26 +1119,15 @@ function PropertyManagerDashboardView({
                 <View style={{ marginTop: 16 }}>
                   <View style={styles.trendInfoRow}>
                     <Text style={styles.cardSub}>
-                      Portfolio occupancy rate (Jan – Jun)
+                      Current unit occupancy ({occupiedUnitsCount} of {totalUnitsCount} units)
                     </Text>
-                    <Text style={styles.purpleHighlightText}>93%</Text>
+                    <Text style={styles.purpleHighlightText}>{occupancyRate}%</Text>
                   </View>
 
-                  <View style={styles.areaBarsRow}>
-                    {OCCUPANCY_TREND_DATA.map((pt) => {
-                      const h = Math.round(((pt.rate - 60) / 40) * 115);
-                      return (
-                        <View key={pt.month} style={styles.areaCol}>
-                          <View style={styles.areaTrack}>
-                            <View style={[styles.purpleStem, { height: h }]} />
-                            <View
-                              style={[styles.purpleDot, { bottom: h - 5 }]}
-                            />
-                          </View>
-                          <Text style={styles.barMonthText}>{pt.month}</Text>
-                        </View>
-                      );
-                    })}
+                  <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                    <Text style={styles.cardSub}>
+                      Historical monthly occupancy trend is unavailable without snapshot history.
+                    </Text>
                   </View>
                 </View>
               )}
@@ -1161,7 +1144,7 @@ function PropertyManagerDashboardView({
                 }}
               >
                 <Text style={[styles.quickStatVal, { color: '#10B981' }]}>
-                  $0
+                  {formatCurrency(pendingRentAmount)}
                 </Text>
                 <Text style={styles.quickStatLabel} numberOfLines={1}>
                   Pending Rent
@@ -1178,7 +1161,7 @@ function PropertyManagerDashboardView({
                 }}
               >
                 <Text style={[styles.quickStatVal, { color: '#38BDF8' }]}>
-                  1
+                  {openMaintenanceCount}
                 </Text>
                 <Text style={styles.quickStatLabel} numberOfLines={1}>
                   Open Maintenance
@@ -1195,7 +1178,7 @@ function PropertyManagerDashboardView({
                 }}
               >
                 <Text style={[styles.quickStatVal, { color: '#F59E0B' }]}>
-                  1
+                  {expiringLeasesList.length}
                 </Text>
                 <Text style={styles.quickStatLabel} numberOfLines={1}>
                   Expiring Soon
@@ -1204,19 +1187,19 @@ function PropertyManagerDashboardView({
               </TouchableOpacity>
             </View>
 
-            {/* 6. RESIDENT PORTAL ADOPTION & QUICK OPERATIONAL ACTIONS */}
+            {/* 6. PORTFOLIO LEASE COVERAGE & QUICK OPERATIONAL ACTIONS */}
             <View style={styles.premiumCard}>
               <View style={styles.cardHeaderRow}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Text style={styles.cardTitle}>
-                    Resident Portal & Autopay Adoption
+                    Leased Unit Coverage & Quick Actions
                   </Text>
                   <Text style={styles.cardSub}>
-                    Mobile app activation & recurring rent autopay status
+                    {occupiedUnitsCount} of {totalUnitsCount} units leased ({occupancyRate}%)
                   </Text>
                 </View>
                 <View style={styles.greenPill}>
-                  <Text style={styles.greenPillText}>92% Active</Text>
+                  <Text style={styles.greenPillText}>{occupancyRate}% Leased</Text>
                 </View>
               </View>
 
@@ -1232,7 +1215,7 @@ function PropertyManagerDashboardView({
               >
                 <View
                   style={{
-                    width: '92%',
+                    width: `${Math.max(0, Math.min(100, occupancyRate))}%`,
                     height: '100%',
                     backgroundColor: '#3B82F6',
                     borderRadius: 4,
@@ -1249,19 +1232,14 @@ function PropertyManagerDashboardView({
               >
                 <TouchableOpacity
                   style={styles.opQuickBtn}
-                  onPress={() =>
-                    Alert.alert(
-                      'WhatsApp & Email Reminder Sent',
-                      'Automated rent reminder dispatched to pending tenants.'
-                    )
-                  }
+                  onPress={() => router.push('/communications' as any)}
                 >
                   <Ionicons
-                    name="logo-whatsapp"
+                    name="chatbubbles-outline"
                     size={13}
                     color="#10B981"
                   />
-                  <Text style={styles.opQuickBtnText}>Send Rent Reminder</Text>
+                  <Text style={styles.opQuickBtnText}>Message Residents</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1278,19 +1256,14 @@ function PropertyManagerDashboardView({
 
                 <TouchableOpacity
                   style={styles.opQuickBtn}
-                  onPress={() =>
-                    Alert.alert(
-                      'Lease Renewal Offer Dispatched',
-                      '1-Year renewal notice sent to Divyansh Pal 2 (Room1).'
-                    )
-                  }
+                  onPress={() => router.push('/leasing' as any)}
                 >
                   <Ionicons
                     name="document-text-outline"
                     size={13}
                     color="#F59E0B"
                   />
-                  <Text style={styles.opQuickBtnText}>Send Renewal Notice</Text>
+                  <Text style={styles.opQuickBtnText}>Manage Renewals</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1429,20 +1402,27 @@ export default function DashboardScreen() {
   const [tenantMenu] = useTenantMenu();
 
   useEffect(() => {
-    const lockedRole = getAuthenticatedRoleSync();
-    if (lockedRole) {
-      const lockedDashboard: DashboardId = lockedRole as DashboardId;
-      setActiveDashboard(lockedDashboard);
-      if (role !== lockedRole) {
-        setRole(lockedRole);
+    let active = true;
+    (async () => {
+      const session = await readPersistedSession();
+      if (!active) return;
+      if (session.authenticated && session.role) {
+        const lockedDashboard: DashboardId = session.role as DashboardId;
+        setActiveDashboard(lockedDashboard);
+        if (role !== session.role) {
+          setRole(session.role);
+        }
+        return;
       }
-      return;
-    }
-    if (params.role) {
-      const resolvedDashboard: DashboardId = params.role as DashboardId;
-      setActiveDashboard(resolvedDashboard);
-      setRole(params.role as any);
-    }
+      if (params.role) {
+        const resolvedDashboard: DashboardId = params.role as DashboardId;
+        setActiveDashboard(resolvedDashboard);
+        setRole(params.role as any);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [params.role, role, setRole]);
 
   if (activeDashboard === 'owner' || role === 'owner') {

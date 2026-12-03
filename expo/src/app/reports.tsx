@@ -13,9 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { drawerStore } from '@/store/drawerStore';
-import { pmStore } from '@/store/pmStore';
 import { apiFetch } from '@/config/api';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile, exportExcelFile, exportTablePdfFile } from '@/utils/exportFile';
@@ -30,11 +30,6 @@ export interface ReportDefinition {
   iconColor: string;
   iconBg: string;
   iconBorder: string;
-  totalIncome: string;
-  totalExpenses: string;
-  netProfit: string;
-  revenues: { label: string; amount: string }[];
-  expenses: { label: string; amount: string }[];
 }
 
 export const REPORTS_CATALOG: ReportDefinition[] = [
@@ -50,15 +45,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#3B82F6',
     iconBg: 'rgba(59, 130, 246, 0.12)',
     iconBorder: 'rgba(59, 130, 246, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [
-      { label: 'Rental Revenue (Property 1 • Room1 & R2)', amount: '$8,000.00' },
-    ],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
   {
     id: 'occupancy',
@@ -71,13 +57,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#818CF8',
     iconBg: 'rgba(129, 140, 248, 0.12)',
     iconBorder: 'rgba(129, 140, 248, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [{ label: 'Rental Revenue (100% Occupancy)', amount: '$8,000.00' }],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
   {
     id: 'delinquency',
@@ -91,13 +70,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#EF4444',
     iconBg: 'rgba(239, 68, 68, 0.12)',
     iconBorder: 'rgba(239, 68, 68, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [{ label: 'Rental Revenue', amount: '$8,000.00' }],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
   {
     id: 'profit-loss',
@@ -111,13 +83,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#10B981',
     iconBg: 'rgba(16, 185, 129, 0.12)',
     iconBorder: 'rgba(16, 185, 129, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [{ label: 'Rental Revenue', amount: '$8,000.00' }],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
   {
     id: 'maintenance-log',
@@ -131,13 +96,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#F97316',
     iconBg: 'rgba(249, 115, 22, 0.12)',
     iconBorder: 'rgba(249, 115, 22, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [{ label: 'Rental Revenue', amount: '$8,000.00' }],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
   {
     id: 'payment-history',
@@ -151,13 +109,6 @@ export const REPORTS_CATALOG: ReportDefinition[] = [
     iconColor: '#14B8A6',
     iconBg: 'rgba(20, 184, 166, 0.12)',
     iconBorder: 'rgba(20, 184, 166, 0.28)',
-    totalIncome: '$8,000.00',
-    totalExpenses: '$400.00',
-    netProfit: '$7,600.00',
-    revenues: [{ label: 'Rental Revenue', amount: '$8,000.00' }],
-    expenses: [
-      { label: 'Property Maintenance & Repairs', amount: '$400.00' },
-    ],
   },
 ];
 
@@ -171,37 +122,36 @@ interface ExportLogItem {
 
 const INITIAL_EXPORT_LOGS: ExportLogItem[] = [];
 
-const PROPERTY_FILTER_OPTIONS = [
-  'All Properties',
-  'Property 1',
-  'Oakridge Heights',
-];
-const UNIT_FILTER_OPTIONS = ['All Units', 'Room1', 'R2', 'Suite B / 204'];
-const TENANT_FILTER_OPTIONS = [
-  'All Tenants',
-  'Divyansh Pal 2',
-  'Marcus Vance',
-  'Elena Rostova',
-];
+function buildExportLogItem(reportName: string, format: 'CSV' | 'Excel' | 'PDF', rowCount: number): ExportLogItem {
+  return {
+    id: `exp-${Date.now()}`,
+    reportName,
+    format,
+    timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    size: `${Math.max(1, rowCount)} rows`,
+  };
+}
 
 export function ReportsModuleContent() {
   useCurrency();
   const [selectedReport, setSelectedReport] =
     useState<ReportDefinition | null>(null);
-  const [liveUnits, setLiveUnits] = useState<any[] | null>(null);
-  const [liveTenants, setLiveTenants] = useState<any[] | null>(null);
-  const [livePayments, setLivePayments] = useState<any[] | null>(null);
-  const [liveMaintenance, setLiveMaintenance] = useState<any[] | null>(null);
+  const [liveUnits, setLiveUnits] = useState<any[]>([]);
+  const [liveTenants, setLiveTenants] = useState<any[]>([]);
+  const [livePayments, setLivePayments] = useState<any[]>([]);
+  const [liveExpenses, setLiveExpenses] = useState<any[]>([]);
+  const [liveMaintenance, setLiveMaintenance] = useState<any[]>([]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [propRes, tenRes, payRes, maintRes] = await Promise.all([
+        const [propRes, tenRes, payRes, maintRes, expRes] = await Promise.all([
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/tenants'),
           apiFetch('/api/v1/payments'),
           apiFetch('/api/v1/maintenance'),
+          apiFetch('/api/v1/expenses'),
         ]);
         if (!active) return;
 
@@ -216,13 +166,20 @@ export function ReportsModuleContent() {
                   ? p.units
                   : [];
               rawUnits.forEach((u: any) => {
+                const activeLease = Array.isArray(u.leases) ? u.leases[0] : undefined;
                 units.push({
                   id: u.id,
                   unitNumber: u.unitNumber || 'Unit',
                   property: p.name || 'Property',
-                  tenant: u.tenant && u.tenant !== 'Available' ? u.tenant : u.leases?.[0]?.tenant?.name || '',
+                  tenant: u.tenant && u.tenant !== 'Available' ? u.tenant : activeLease?.tenant?.name || '',
                   status: String(u.status || '').toUpperCase() === 'OCCUPIED' || u.status === 'Occupied' ? 'Occupied' : 'Vacant',
-                  rent: Number(u.rentAmount ?? u.monthlyRent ?? 0),
+                  rent: Number(u.rentAmount ?? u.monthlyRent ?? activeLease?.monthlyRent ?? 0),
+                  securityDeposit: Number(activeLease?.securityDeposit ?? u.securityDeposit ?? 0),
+                  leaseStart: activeLease?.startDate ? String(activeLease.startDate).split('T')[0] : '',
+                  leaseEnd: activeLease?.endDate ? String(activeLease.endDate).split('T')[0] : '',
+                  beds: u.bedrooms ?? u.beds ?? null,
+                  baths: u.bathrooms ?? u.baths ?? null,
+                  sqft: u.sqft ?? null,
                 });
               });
             });
@@ -237,8 +194,12 @@ export function ReportsModuleContent() {
               tens.map((t: any) => ({
                 id: t.id,
                 name: t.fullName || t.name || 'Tenant',
+                fullName: t.fullName || t.name || 'Tenant',
                 property: t.property || 'Property',
                 unit: t.unit || 'Unit',
+                unitNumber: t.unitNumber || t.unit || 'Unit',
+                phone: t.phone || '',
+                email: t.email || '',
                 balanceDue: Number(t.balanceDue ?? t.balance ?? 0),
               })),
             );
@@ -256,7 +217,7 @@ export function ReportsModuleContent() {
                 unitNumber: p.unitNumber || 'Unit',
                 amount: Number(p.amount || 0),
                 method: p.method || 'ACH',
-                date: p.paidDate || '',
+                date: p.paidDate ? String(p.paidDate).split('T')[0] : '',
                 status: p.status || 'PAID',
               })),
             );
@@ -275,13 +236,34 @@ export function ReportsModuleContent() {
                 category: m.category || 'General',
                 priority: m.priority || 'MEDIUM',
                 status: m.status || 'OPEN',
+                reportedDate: m.reportedDate ? String(m.reportedDate).split('T')[0] : '',
                 estimatedCost: Number(m.estimatedCost || 0),
               })),
             );
           }
         }
+
+        if (expRes.ok) {
+          const expBody = await expRes.json();
+          const expRows = Array.isArray(expBody?.items)
+            ? expBody.items
+            : Array.isArray(expBody)
+              ? expBody
+              : [];
+          setLiveExpenses(
+            expRows.map((e: any) => ({
+              id: e.id,
+              propertyName: e.property?.name || e.propertyName || 'Portfolio',
+              category: e.category || 'General',
+              vendorName: e.vendorName || e.vendor || '',
+              description: e.description || e.category || 'Operating Expense',
+              amount: Number(e.amount || 0),
+              expenseDate: e.expenseDate ? String(e.expenseDate).split('T')[0] : '',
+            })),
+          );
+        }
       } catch {
-        // Keep local fallback if offline
+        // Keep empty DB state when offline
       }
     })();
     return () => {
@@ -321,7 +303,7 @@ export function ReportsModuleContent() {
     const slug = rTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 
     let headers: string[] = ['Category', 'Amount'];
-    let rows: Array<Array<unknown>> = [];
+    let rows: unknown[][] = [];
 
     if (selectedReport?.id === 'rent_payments' || selectedReport?.id === 'payment-history') {
       headers = ['Tenant', 'Property', 'Unit', 'Amount', 'Method', 'Date', 'Status'];
@@ -362,8 +344,8 @@ export function ReportsModuleContent() {
     } else if (selectedReport) {
       headers = ['Type', 'Item', 'Amount'];
       rows = [
-        ...selectedReport.revenues.map((r) => ['Revenue', r.label, r.amount]),
-        ...selectedReport.expenses.map((e) => ['Expense', e.label, e.amount]),
+        ...computedRevenues.map((r) => ['Revenue', r.label, r.amount]),
+        ...computedExpenses.map((e) => ['Expense', e.label, e.amount]),
       ];
     }
 
@@ -377,23 +359,62 @@ export function ReportsModuleContent() {
     }
 
     if (ok) {
-      const newLog: ExportLogItem = {
-        id: `exp-${Date.now()}`,
-        reportName: rTitle,
-        format,
-        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-        size: `${Math.max(1, rows.length)} rows`,
-      };
+      const newLog = buildExportLogItem(rTitle, format, rows.length);
       setExportLogs((prev) => [newLog, ...prev]);
     }
   };
 
+  const propertyFilterOptions = [
+    'All Properties',
+    ...Array.from(new Set(liveUnits.map((u) => u.property).filter(Boolean))),
+  ];
+  const unitFilterOptions = [
+    'All Units',
+    ...Array.from(new Set(liveUnits.map((u) => u.unitNumber).filter(Boolean))),
+  ];
+  const tenantFilterOptions = [
+    'All Tenants',
+    ...Array.from(
+      new Set(
+        [...liveTenants.map((t) => t.name), ...liveUnits.map((u) => u.tenant)].filter(Boolean),
+      ),
+    ),
+  ];
+
+  const filteredPaymentsBase = livePayments.filter((p) => {
+    const matchProp = filterProperty === 'All Properties' || p.propertyName === filterProperty;
+    const matchUnit = filterUnit === 'All Units' || p.unitNumber === filterUnit;
+    const matchTenant = filterTenant === 'All Tenants' || p.tenantName === filterTenant;
+    return matchProp && matchUnit && matchTenant;
+  });
+
+  const filteredExpensesBase = liveExpenses.filter((e) => {
+    const matchProp = filterProperty === 'All Properties' || e.propertyName === filterProperty;
+    return matchProp;
+  });
+
+  const totalIncomeNumber = filteredPaymentsBase.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const totalExpensesNumber = filteredExpensesBase.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const netProfitNumber = totalIncomeNumber - totalExpensesNumber;
+  const formattedTotalIncome = formatCurrency(totalIncomeNumber);
+  const formattedTotalExpenses = formatCurrency(totalExpensesNumber);
+  const formattedNetProfit = formatCurrency(netProfitNumber);
+
+  const computedRevenues: { label: string; amount: string }[] = filteredPaymentsBase.map((p) => ({
+    label: `${p.propertyName} • Unit ${p.unitNumber} (${p.tenantName})`,
+    amount: formatCurrency(Number(p.amount || 0)),
+  }));
+  const computedExpenses: { label: string; amount: string }[] = filteredExpensesBase.map((e) => ({
+    label: `${e.category}: ${e.description}${e.vendorName ? ` • ${e.vendorName}` : ''}`,
+    amount: formatCurrency(Number(e.amount || 0)),
+  }));
+
   if (selectedReport) {
     // ========================================================================
-    // GENERATED REPORT DETAIL VIEW (EXACT MATCH TO IMAGES 3 & 4)
+    // GENERATED REPORT DETAIL VIEW
     // ========================================================================
-    const allUnits = liveUnits !== null ? liveUnits : pmStore.getUnits();
-    const allTenants = liveTenants !== null ? liveTenants : pmStore.getTenants();
+    const allUnits = liveUnits;
+    const allTenants = liveTenants;
 
     const filteredUnits = allUnits.filter((u) => {
       const matchProp = filterProperty === 'All Properties' || u.property === filterProperty;
@@ -413,13 +434,17 @@ export function ReportsModuleContent() {
     ).length;
     const vacantUnitsCount = Math.max(0, totalUnitsCount - occupiedUnitsCount);
     const occupancyPercentage =
-      totalUnitsCount > 0 ? Math.round((occupiedUnitsCount / totalUnitsCount) * 100) : 100;
+      totalUnitsCount > 0 ? Math.round((occupiedUnitsCount / totalUnitsCount) * 100) : 0;
 
     const delinquentTenants = allTenants.filter(
       (t) => t.balanceDue && t.balanceDue > 0
     );
+    const onTimeRatePercentage =
+      allTenants.length > 0
+        ? Math.round(((allTenants.length - delinquentTenants.length) / allTenants.length) * 100)
+        : 0;
 
-    const filteredMaintenance = (liveMaintenance || []).filter((m) => {
+    const filteredMaintenance = liveMaintenance.filter((m) => {
       const matchSearch =
         !searchQuery.trim() ||
         m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -429,7 +454,7 @@ export function ReportsModuleContent() {
       return matchSearch;
     });
 
-    const filteredPayments = (livePayments || []).filter((p) => {
+    const filteredPayments = filteredPaymentsBase.filter((p) => {
       const matchSearch =
         !searchQuery.trim() ||
         p.tenantName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -439,14 +464,14 @@ export function ReportsModuleContent() {
       return matchSearch;
     });
 
-    const filteredRevenues = selectedReport.revenues.filter(
+    const filteredRevenues = computedRevenues.filter(
       (item) =>
         !searchQuery.trim() ||
         item.label.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
         item.amount.toLowerCase().includes(searchQuery.trim().toLowerCase())
     );
 
-    const filteredExpenses = selectedReport.expenses.filter(
+    const filteredExpenses = computedExpenses.filter(
       (item) =>
         !searchQuery.trim() ||
         item.label.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
@@ -569,7 +594,7 @@ export function ReportsModuleContent() {
 
             {openDropdown === 'property' && (
               <View style={styles.dropdownOptionsCard}>
-                {PROPERTY_FILTER_OPTIONS.map((opt) => {
+                {propertyFilterOptions.map((opt) => {
                   const selected = filterProperty === opt;
                   return (
                     <TouchableOpacity
@@ -599,7 +624,7 @@ export function ReportsModuleContent() {
 
             {openDropdown === 'unit' && (
               <View style={styles.dropdownOptionsCard}>
-                {UNIT_FILTER_OPTIONS.map((opt) => {
+                {unitFilterOptions.map((opt) => {
                   const selected = filterUnit === opt;
                   return (
                     <TouchableOpacity
@@ -665,7 +690,7 @@ export function ReportsModuleContent() {
 
             {openDropdown === 'tenant' && (
               <View style={styles.dropdownOptionsCard}>
-                {TENANT_FILTER_OPTIONS.map((opt) => {
+                {tenantFilterOptions.map((opt) => {
                   const selected = filterTenant === opt;
                   return (
                     <TouchableOpacity
@@ -742,7 +767,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiIncomeCard}>
                   <View>
                     <Text style={styles.kpiIncomeLabel}>TOTAL RENTAL INCOME</Text>
-                    <Text style={styles.kpiIncomeValue}>{selectedReport.totalIncome}</Text>
+                    <Text style={styles.kpiIncomeValue}>{formattedTotalIncome}</Text>
                   </View>
                   <View style={styles.kpiIncomeIconBox}>
                     <Ionicons name="trending-up-outline" size={20} color="#34D399" />
@@ -752,7 +777,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiExpenseCard}>
                   <View>
                     <Text style={styles.kpiExpenseLabel}>TOTAL EXPENSES</Text>
-                    <Text style={styles.kpiExpenseValue}>{selectedReport.totalExpenses}</Text>
+                    <Text style={styles.kpiExpenseValue}>{formattedTotalExpenses}</Text>
                   </View>
                   <View style={styles.kpiExpenseIconBox}>
                     <Ionicons name="trending-down-outline" size={20} color="#F87171" />
@@ -762,7 +787,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiNetProfitCard}>
                   <View>
                     <Text style={styles.kpiNetProfitLabel}>NET PROFIT</Text>
-                    <Text style={styles.kpiNetProfitValue}>{selectedReport.netProfit}</Text>
+                    <Text style={styles.kpiNetProfitValue}>{formattedNetProfit}</Text>
                   </View>
                   <View style={styles.kpiNetProfitIconBox}>
                     <Text style={styles.kpiDollarSymbol}>$</Text>
@@ -806,19 +831,19 @@ export function ReportsModuleContent() {
                           <View>
                             <Text style={{ fontSize: 11, color: '#64748B' }}>MONTHLY RENT</Text>
                             <Text style={{ fontSize: 13, fontWeight: '800', color: '#10B981' }}>
-                              ${u.rent ? Number(u.rent).toLocaleString() : '2,000'}/mo
+                              {formatCurrency(Number(u.rent || 0))}/mo
                             </Text>
                           </View>
                           <View>
                             <Text style={{ fontSize: 11, color: '#64748B' }}>SECURITY DEPOSIT</Text>
                             <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
-                              ${u.rent ? Number(u.rent).toLocaleString() : '2,000'}
+                              {u.securityDeposit > 0 ? formatCurrency(u.securityDeposit) : '—'}
                             </Text>
                           </View>
                           <View style={{ alignItems: 'flex-end' }}>
                             <Text style={{ fontSize: 11, color: '#64748B' }}>LEASE PERIOD</Text>
                             <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>
-                              {u.leaseStart || '2026-10-01'} to {u.leaseEnd || '2027-09-30'}
+                              {u.leaseStart && u.leaseEnd ? `${u.leaseStart} to ${u.leaseEnd}` : 'Unleased'}
                             </Text>
                           </View>
                         </View>
@@ -888,7 +913,7 @@ export function ReportsModuleContent() {
                             Unit {u.unitNumber} • {u.property}
                           </Text>
                           <Text style={styles.repItemSub}>
-                            {u.beds || '1'} Beds • {u.baths || '1'} Baths • {u.sqft || '750'} sqft
+                            {u.beds ?? '—'} Beds • {u.baths ?? '—'} Baths • {u.sqft ? `${u.sqft} sqft` : 'Area N/A'}
                           </Text>
                         </View>
                         <View style={isOccupied ? styles.repBadgeSuccess : styles.repBadgeWarning}>
@@ -924,7 +949,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiIncomeCard}>
                   <View>
                     <Text style={styles.kpiIncomeLabel}>TOTAL COLLECTIONS</Text>
-                    <Text style={styles.kpiIncomeValue}>{selectedReport.totalIncome}</Text>
+                    <Text style={styles.kpiIncomeValue}>{formattedTotalIncome}</Text>
                   </View>
                   <View style={styles.kpiIncomeIconBox}>
                     <Ionicons name="shield-checkmark-outline" size={20} color="#34D399" />
@@ -944,7 +969,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiNetProfitCard}>
                   <View>
                     <Text style={styles.kpiNetProfitLabel}>ON-TIME RATE</Text>
-                    <Text style={styles.kpiNetProfitValue}>100%</Text>
+                    <Text style={styles.kpiNetProfitValue}>{onTimeRatePercentage}%</Text>
                   </View>
                   <View style={styles.kpiNetProfitIconBox}>
                     <Text style={styles.kpiDollarSymbol}>%</Text>
@@ -1062,7 +1087,7 @@ export function ReportsModuleContent() {
                       <View style={{ alignItems: 'flex-end' }}>
                         <Text style={{ fontSize: 11, color: '#64748B' }}>ESTIMATED COST</Text>
                         <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
-                          ${m.estimatedCost || 150}
+                          {formatCurrency(Number(m.estimatedCost || 0))}
                         </Text>
                       </View>
                     </View>
@@ -1077,7 +1102,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiIncomeCard}>
                   <View>
                     <Text style={styles.kpiIncomeLabel}>TOTAL COLLECTED</Text>
-                    <Text style={styles.kpiIncomeValue}>{selectedReport.totalIncome}</Text>
+                    <Text style={styles.kpiIncomeValue}>{formattedTotalIncome}</Text>
                   </View>
                   <View style={styles.kpiIncomeIconBox}>
                     <Ionicons name="card-outline" size={20} color="#34D399" />
@@ -1097,7 +1122,9 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiNetProfitCard}>
                   <View>
                     <Text style={styles.kpiNetProfitLabel}>COLLECTION STATUS</Text>
-                    <Text style={styles.kpiNetProfitValue}>Verified</Text>
+                    <Text style={styles.kpiNetProfitValue}>
+                      {filteredPayments.length > 0 ? 'Recorded' : 'Empty'}
+                    </Text>
                   </View>
                   <View style={styles.kpiNetProfitIconBox}>
                     <Ionicons name="shield-checkmark-outline" size={20} color="#60A5FA" />
@@ -1116,7 +1143,7 @@ export function ReportsModuleContent() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.repItemTitle}>{p.tenantName}</Text>
                         <Text style={styles.repItemSub}>
-                          {p.propertyName} • {p.unitNumber} • {p.paidDate}
+                          {p.propertyName} • {p.unitNumber} • {p.date || 'Date N/A'}
                         </Text>
                       </View>
                       <View style={styles.repBadgeSuccess}>
@@ -1147,7 +1174,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiIncomeCard}>
                   <View>
                     <Text style={styles.kpiIncomeLabel}>TOTAL INCOME</Text>
-                    <Text style={styles.kpiIncomeValue}>{selectedReport.totalIncome}</Text>
+                    <Text style={styles.kpiIncomeValue}>{formattedTotalIncome}</Text>
                   </View>
                   <View style={styles.kpiIncomeIconBox}>
                     <Ionicons name="trending-up-outline" size={20} color="#34D399" />
@@ -1157,7 +1184,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiExpenseCard}>
                   <View>
                     <Text style={styles.kpiExpenseLabel}>TOTAL EXPENSES</Text>
-                    <Text style={styles.kpiExpenseValue}>{selectedReport.totalExpenses}</Text>
+                    <Text style={styles.kpiExpenseValue}>{formattedTotalExpenses}</Text>
                   </View>
                   <View style={styles.kpiExpenseIconBox}>
                     <Ionicons name="trending-down-outline" size={20} color="#F87171" />
@@ -1167,7 +1194,7 @@ export function ReportsModuleContent() {
                 <View style={styles.kpiNetProfitCard}>
                   <View>
                     <Text style={styles.kpiNetProfitLabel}>NET PROFIT</Text>
-                    <Text style={styles.kpiNetProfitValue}>{selectedReport.netProfit}</Text>
+                    <Text style={styles.kpiNetProfitValue}>{formattedNetProfit}</Text>
                   </View>
                   <View style={styles.kpiNetProfitIconBox}>
                     <Text style={styles.kpiDollarSymbol}>$</Text>
@@ -1362,8 +1389,8 @@ export function ReportsModuleContent() {
                     style={styles.exportLogDownloadBtn}
                     onPress={() =>
                       Alert.alert(
-                        'Audit File Downloaded',
-                        `Downloaded ${log.reportName} (${log.format} • ${log.size}).`
+                        'Session Export Record',
+                        `${log.reportName} (${log.format} • ${log.size}) was generated in this session. Open the report and click ${log.format} to generate a fresh file.`
                       )
                     }
                   >
@@ -1387,47 +1414,49 @@ export function ReportsModuleContent() {
 export default function ReportsScreen() {
   const { displayName, roleLabel } = useActiveUserBadge();
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar style="dark" />
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/reports']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <StatusBar style="dark" />
 
-      {/* Top Enterprise Header */}
-      <View style={styles.topHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {/* Top Enterprise Header */}
+        <View style={styles.topHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <TouchableOpacity
+              style={styles.backToMenuBtn}
+              onPress={() => router.back()}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="arrow-back" size={16} color="#142544" />
+              <Text style={styles.backToMenuText}>Back</Text>
+            </TouchableOpacity>
+            <Text style={styles.brandTitle}>Reports</Text>
+          </View>
+
           <TouchableOpacity
-            style={styles.backToMenuBtn}
-            onPress={() => router.back()}
+            style={styles.userBadge}
+            onPress={() => router.push('/profile' as any)}
             activeOpacity={0.85}
           >
-            <Ionicons name="arrow-back" size={16} color="#142544" />
-            <Text style={styles.backToMenuText}>Back</Text>
+            <View style={styles.userIconCircle}>
+              <Ionicons name="person-outline" size={14} color="#1765F5" />
+            </View>
+            <View>
+              <Text style={styles.userName}>{displayName}</Text>
+              <Text style={styles.userRole}>{roleLabel}</Text>
+            </View>
           </TouchableOpacity>
-          <Text style={styles.brandTitle}>Reports</Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.userBadge}
-          onPress={() => router.push('/profile' as any)}
-          activeOpacity={0.85}
+        <ScrollView
+          style={styles.scrollView}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.userIconCircle}>
-            <Ionicons name="person-outline" size={14} color="#1765F5" />
-          </View>
-          <View>
-            <Text style={styles.userName}>{displayName}</Text>
-            <Text style={styles.userRole}>{roleLabel}</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <ReportsModuleContent />
-      </ScrollView>
-    </SafeAreaView>
+          <ReportsModuleContent />
+        </ScrollView>
+      </SafeAreaView>
+    </AuthRouteGate>
   );
 }
 

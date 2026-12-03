@@ -1,5 +1,4 @@
 import '@/global.css';
-import { Platform } from 'react-native';
 
 export const FontFamilies = {
   regular: 'Nohemi-Regular',

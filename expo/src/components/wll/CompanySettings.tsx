@@ -1,12 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BrandHeader } from './BrandHeader';
-import { apiFetch } from '@/config/api';
-import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
-import { useAppRole } from '@/store/roleStore';
-import { router } from 'expo-router';
-
-const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 import {
   View,
   Text,
@@ -17,6 +10,12 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { apiFetch } from '@/config/api';
+import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
+import { useAppRole } from '@/store/roleStore';
+
+const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 
 export const SETTINGS_TABS = [
   'Company Profile',
@@ -82,7 +81,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         // Keep local defaults if offline
       }
     })();
-  }, []);
+  }, [isCompanyManager]);
 
   const { code: activeCurrencyCode, rate: activeCurrencyRate } = useCurrency();
 
@@ -119,16 +118,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
     }
   };
 
-  // ── Inner layout helpers ──────────────────────────────────────────────────
-  const Title = ({ t, sub }: { t: string; sub: string }) => (
-    <View style={s.titleWrap}>
-      <Text style={s.pageTitle}>{t}</Text>
-      <Text style={s.pageSub}>{sub}</Text>
-      <View style={s.titleDiv} />
-    </View>
-  );
-
-  // ─────────────────────────────────────────────────────────────────────────
   const visibleTabs = isCompanyManager
     ? SETTINGS_TABS
     : (['Profile', 'Notifications'] as const);
@@ -177,7 +166,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         <View style={{ gap: 14 }}>
           <Title
             t="Company Profile & Settings"
-            sub="Configure default branding profile, regional timezones, base currency, and automated late fee grace period rules."
+            sub="Configure default branding profile, regional timezones, and base currency."
           />
 
           {/* View-mode banner */}
@@ -268,6 +257,16 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 }
 
 // ─── Helper Components ────────────────────────────────────────────────────────
+function Title({ t, sub }: { t: string; sub: string }) {
+  return (
+    <View style={s.titleWrap}>
+      <Text style={s.pageTitle}>{t}</Text>
+      <Text style={s.pageSub}>{sub}</Text>
+      <View style={s.titleDiv} />
+    </View>
+  );
+}
+
 interface FieldProps {
   label: string;
   v: string;
