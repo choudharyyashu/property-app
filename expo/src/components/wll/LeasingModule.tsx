@@ -701,7 +701,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             <TouchableOpacity
               style={s.filterDropdown}
               onPress={() => {
-                const props = ['All Properties', '133-24 SANFORD AVENUE', 'Property 1'];
+                const propNames = Array.from(
+                  new Set([
+                    ...pmStore.getProperties().map((p) => p.name),
+                    ...leads.map((l) => l.property).filter((p) => p && p !== 'Unassigned Property'),
+                  ]),
+                );
+                const props = ['All Properties', ...propNames];
                 const cur = props.indexOf(leadPropFilter);
                 setLeadPropFilter(props[(cur + 1) % props.length]);
               }}
@@ -1187,7 +1193,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             <TouchableOpacity
               style={s.filterDropdown}
               onPress={() => {
-                const props = ['All Properties', 'Property 1'];
+                const propNames = Array.from(
+                  new Set([
+                    ...pmStore.getProperties().map((p) => p.name),
+                    ...leases.map((l) => l.property).filter((p) => p && p !== 'Property'),
+                  ]),
+                );
+                const props = ['All Properties', ...propNames];
                 const cur = props.indexOf(leasePropFilter);
                 setLeasePropFilter(props[(cur + 1) % props.length]);
               }}
@@ -1739,7 +1751,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
                 <TouchableOpacity
                   style={s.blueActionBtn}
-                  onPress={() => Alert.alert('Bound to Property', `${tmpl.name} bound to Property 1 Move-In / Move-Out workflows.`)}
+                  onPress={() => Alert.alert('Template Selected', `${tmpl.name} selected for Move-In / Move-Out inspection workflows.`)}
                 >
                   <Ionicons name="link-outline" size={14} color="#FFFFFF" />
                   <Text style={s.blueActionBtnText}>Bind to Properties</Text>
@@ -1808,7 +1820,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 <TextInput
                   value={newLeadProp}
                   onChangeText={setNewLeadProp}
-                  placeholder="e.g. 133-24 SANFORD AVENUE"
+                  placeholder="e.g. Sunset Apartments"
                   placeholderTextColor="#64748B"
                   style={s.modalTextInput}
                 />
@@ -1902,7 +1914,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         name: payload.name,
                         email: payload.email,
                         phone: payload.phone,
-                        property: newLeadProp.trim() || 'Property 1',
+                        property: newLeadProp.trim() || 'Unassigned Property',
                         monthlyRent: payload.budget,
                         targetDate: payload.desiredMoveIn,
                         priority: newLeadPriority,
