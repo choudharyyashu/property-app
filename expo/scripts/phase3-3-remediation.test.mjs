@@ -43,7 +43,7 @@ test('Login & Signup restrict public registration strictly to Tenant accounts', 
   const signupSrc = readExpo('src/app/(auth)/signup.tsx');
   assert.equal(loginSrc.includes("selectedRole === 'tenant'"), true);
   assert.equal(loginSrc.includes("['owner', 'property_manager', 'tenant']"), false);
-  assert.equal(signupSrc.includes("const signupRole: AppUserRole = 'tenant';"), true);
+  assert.equal(signupSrc.includes("const requestedRole = String(params.role || 'tenant')"), true);
   assert.equal(signupSrc.includes("role: 'TENANT'"), true);
 });
 

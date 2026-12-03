@@ -25,7 +25,6 @@ export default function SignupScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
   const requestedRole = String(params.role || 'tenant').toLowerCase();
   const isPrivilegedRoleRequest = requestedRole !== 'tenant';
-  const signupRole: AppUserRole = 'tenant';
   const isOwner = false;
   const isPropertyManager = false;
 
@@ -53,14 +52,6 @@ export default function SignupScreen() {
       Alert.alert('Password Mismatch', 'Passwords do not match. Please re-enter.');
       return;
     }
-
-    const backendRoleMap: Record<AppUserRole, string> = {
-      super_admin: 'SUPER_ADMIN',
-      property_manager: 'PROPERTY_MANAGER',
-      owner: 'OWNER',
-      tenant: 'TENANT',
-      staff: 'STAFF',
-    };
 
     const completeActivation = (targetRole: AppUserRole) => {
       roleStore.setRole(targetRole);
