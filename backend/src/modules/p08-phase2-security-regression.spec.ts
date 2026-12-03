@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   ExecutionContext,
   ForbiddenException,
@@ -99,7 +98,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
         [BillingController, 'createInvoice'],
         [ExpensesController, 'create'],
         [MaintenanceController, 'create'],
-        [DocumentsController, 'uploadFile'],
+        [DocumentsController, 'create'],
         [CommunicationsController, 'createBroadcast'],
       ];
 
@@ -143,15 +142,15 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       expect(queryArg.include.user.select.passwordHash).toBeUndefined();
       expect(queryArg.include.payments.where).toEqual({
         OR: [
-          { invoice: { lease: { unit: { property: { ownerId: 'owner-A' } } } } },
+          { invoice: { lease: { unit: { property: { companyId: 'comp-1', ownerId: 'owner-A' } } } } },
           { invoiceId: null },
         ],
       });
       expect(res.user.passwordHash).toBeUndefined();
-      expect(res.idNumber).toBeUndefined();
-      expect(res.govIdFile).toBeUndefined();
-      expect(res.incomeProofFile).toBeUndefined();
-      expect(res.monthlyIncome).toBeUndefined();
+      expect(res.idNumber).toBeNull();
+      expect(res.govIdFile).toBeNull();
+      expect(res.incomeProofFile).toBeNull();
+      expect(res.monthlyIncome).toBeNull();
     });
 
     it('create blocks email takeover of existing OWNER or cross-company TENANT user', async () => {
@@ -171,7 +170,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
         tenantProfile: null,
       });
       await expect(
-        service.create({ name: 'X Y', email: 'owner@example.com' } as any, 'comp-1'),
+        service.create({ firstName: 'X', lastName: 'Y', email: 'owner@example.com' } as any, 'comp-1'),
       ).rejects.toThrow(ConflictException);
 
       prisma.user.findUnique.mockResolvedValueOnce({
@@ -183,7 +182,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
         tenantProfile: null,
       });
       await expect(
-        service.create({ name: 'X Y', email: 'other@example.com' } as any, 'comp-1'),
+        service.create({ firstName: 'X', lastName: 'Y', email: 'other@example.com' } as any, 'comp-1'),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -196,7 +195,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       await service.listPackages('comp-1', { id: 'staff-1', role: 'STAFF' });
       const whereArg = prisma.packageDelivery.findMany.mock.calls[0][0].where;
       expect(whereArg.tenant.leases.some.unit.property.staffAssignments).toEqual({
-        some: { userId: 'staff-1' },
+        some: { staffId: 'staff-1' },
       });
     });
   });
@@ -218,24 +217,32 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
     });
 
     it('LeasesService.create scopes tenant lookup by companyId and excludes leases on other PM properties', async () => {
-      const prisma: any = {
+      const tx: any = {
+        propertyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 'unit-1', status: 'VACANT' }) },
+        lease: { findFirst: jest.fn().mockResolvedValue(null) },
         tenant: { findFirst: jest.fn().mockResolvedValue(null) },
-        unit: { findFirst: jest.fn() },
+      };
+      const prisma: any = {
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
       };
       const service = new LeasesService(prisma);
 
       await expect(
         service.create(
-          { tenantId: 'ten-other', unitId: 'unit-1', startDate: '2026-01-01', endDate: '2026-12-31', rentAmount: 1500 } as any,
+          { tenantId: 'ten-other', unitId: 'unit-1', startDate: '2026-01-01', endDate: '2026-12-31', monthlyRent: 1500 } as any,
           'comp-1',
           'pm-1',
         ),
       ).rejects.toThrow(NotFoundException);
 
-      expect(prisma.tenant.findFirst).toHaveBeenCalledWith({
+      expect(tx.tenant.findFirst).toHaveBeenCalledWith({
         where: {
           id: 'ten-other',
-          companyId: 'comp-1',
+          OR: [
+            { companyId: 'comp-1' },
+            { user: { companyId: 'comp-1' } },
+            { leases: { some: { unit: { property: { companyId: 'comp-1' } } } } },
+          ],
           leases: {
             none: {
               status: LeaseStatus.ACTIVE,
@@ -277,6 +284,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
             property: { companyId: 'comp-1', managerId: 'pm-1' },
           },
         },
+        select: { id: true },
       });
     });
 
@@ -321,38 +329,42 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
             id: 'staff-B',
             role: UserRole.STAFF,
             companyId: 'comp-1',
-            staffAssignments: [{ property: { ownerId: 'owner-B' } }],
+            fullName: 'Staff B',
+            email: 'staffb@example.com',
           }),
         },
         propertyStaff: {
+          findFirst: jest.fn()
+            .mockResolvedValueOnce({ id: 'assign-other-owner' })
+            .mockResolvedValueOnce(null),
           upsert: jest.fn(),
           findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
         },
-        inspection: { create: jest.fn() },
+        propertyInspection: { create: jest.fn() },
       };
       const service = new MaintenanceService(prisma);
 
       await expect(
         service.assignStaffToProperty(
-          { propertyId: 'prop-A', userId: 'staff-B', role: 'MAINTENANCE' } as any,
+          { propertyId: 'prop-A', staffId: 'staff-B', role: 'MAINTENANCE' } as any,
           'comp-1',
           'pm-A',
           'owner-A',
         ),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(ForbiddenException);
 
       await expect(
         service.createInspection(
           {
             propertyId: 'prop-A',
             inspectorId: 'staff-B',
-            inspectionDate: '2026-02-01',
-            type: 'ROUTINE',
+            scheduledDate: '2026-02-01',
           } as any,
           'comp-1',
           'pm-A',
         ),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -363,10 +375,10 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       } as unknown as BillingService;
       const controller = new BillingController(billingService);
 
-      await controller.getOwnerSummary('comp-1', { id: 'owner-1', role: 'OWNER' });
+      await controller.getOwnerSummary('comp-1', { id: 'owner-1', role: 'OWNER', companyId: 'comp-1' });
       expect(billingService.getOwnerFinancialSummary).toHaveBeenCalledWith('comp-1', 'owner-1', undefined);
 
-      await controller.getOwnerSummary('comp-1', { id: 'pm-1', role: 'PROPERTY_MANAGER' });
+      await controller.getOwnerSummary('comp-1', { id: 'pm-1', role: 'PROPERTY_MANAGER', companyId: 'comp-1' });
       expect(billingService.getOwnerFinancialSummary).toHaveBeenCalledWith('comp-1', undefined, 'pm-1');
     });
 
@@ -495,34 +507,40 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
         lease: { findMany: jest.fn().mockResolvedValue([{ unit: { property: { managerId: 'pm-1' } } }]) },
         user: {
           findMany: jest.fn().mockResolvedValue([
-            { id: 'pm-1', name: 'PM One', email: 'pm1@example.com', role: UserRole.PROPERTY_MANAGER, phone: null, createdAt: new Date() },
+            { id: 'pm-1', fullName: 'PM One', email: 'pm1@example.com', role: UserRole.PROPERTY_MANAGER, phone: null, createdAt: new Date() },
           ]),
         },
         chatConversation: {
-          findMany: jest.fn().mockResolvedValue([
-            {
-              id: 'conv-valid',
-              companyId: 'comp-1',
-              name: 'PM One',
-              roleTag: 'PROPERTY_MANAGER',
-              unreadCount: 0,
-              updatedAt: new Date(),
-              participantUserId: 'pm-1',
-              messages: [],
-            },
-            {
-              id: 'conv-stale',
-              companyId: 'comp-1',
-              name: 'Foreign User',
-              roleTag: 'PROPERTY_MANAGER',
-              unreadCount: 0,
-              updatedAt: new Date(),
-              participantUserId: 'pm-foreign',
-              messages: [],
-            },
-          ]),
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+          findMany: jest.fn()
+            .mockResolvedValueOnce([{ participantAId: 'pm-1', participantBId: 'u-ten-1' }])
+            .mockResolvedValueOnce([
+              {
+                id: 'conv-valid',
+                companyId: 'comp-1',
+                name: 'PM One',
+                role: 'PROPERTY_MANAGER',
+                unreadCount: 0,
+                updatedAt: new Date(),
+                participantAId: 'u-ten-1',
+                participantBId: 'pm-1',
+                messages: [],
+              },
+              {
+                id: 'conv-stale',
+                companyId: 'comp-1',
+                name: 'Foreign User',
+                role: 'PROPERTY_MANAGER',
+                unreadCount: 0,
+                updatedAt: new Date(),
+                participantAId: 'u-ten-1',
+                participantBId: 'pm-foreign',
+                messages: [],
+              },
+            ]),
+          create: jest.fn(),
         },
-        broadcast: { findMany: jest.fn().mockResolvedValue([]) },
+        broadcastRecord: { findMany: jest.fn().mockResolvedValue([]) },
       };
       const service = new CommunicationsService(prisma);
 
@@ -536,7 +554,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
           findUnique: jest.fn().mockResolvedValue(null),
           create: jest.fn().mockResolvedValue({
             id: 'u-new',
-            name: 'Owner Two',
+            fullName: 'Owner Two',
             email: 'o2@example.com',
             role: UserRole.OWNER,
             companyId: 'comp-2',
@@ -552,7 +570,7 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       await expect(
         service.createForCompany(
           'comp-1',
-          { name: 'Staff', email: 's@example.com', password: 'Password1!', role: UserRole.STAFF } as any,
+          { fullName: 'Staff', email: 's@example.com', password: 'Password1!', role: UserRole.STAFF } as any,
           UserRole.SUPER_ADMIN,
         ),
       ).rejects.toThrow(ForbiddenException);
@@ -560,14 +578,14 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       await expect(
         service.createForCompany(
           'comp-1',
-          { name: 'Owner2', email: 'o2@example.com', password: 'Password1!', role: UserRole.OWNER } as any,
+          { fullName: 'Owner2', email: 'o2@example.com', password: 'Password1!', role: UserRole.OWNER } as any,
           UserRole.OWNER,
         ),
       ).rejects.toThrow(ForbiddenException);
 
       await service.createForCompany(
         'comp-2',
-        { name: 'Owner2', email: 'o2@example.com', password: 'Password1!', role: UserRole.OWNER } as any,
+        { fullName: 'Owner2', email: 'o2@example.com', password: 'Password1!', role: UserRole.OWNER } as any,
         UserRole.SUPER_ADMIN,
       );
       expect(prisma.user.create).toHaveBeenCalled();
