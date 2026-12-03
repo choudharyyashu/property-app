@@ -868,20 +868,75 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   );
 
   // Submit Create Invoice
-  const handleSaveAndSendInvoice = () => {
+  const handleSaveAndSendInvoice = async () => {
     const chosenTenant =
-      invTenant === 'Select Resident...' ? 'Divyansh Pal 2' : invTenant;
+      invTenant === 'Select Resident...' ? '' : invTenant;
+    if (!chosenTenant) {
+      Alert.alert('Select Resident', 'Please choose a resident before creating an invoice.');
+      return;
+    }
     const resObj = residentOptions.find((r) => r.label === chosenTenant);
-    const unitLoc = resObj ? resObj.unitLocation : 'Property 1 • Unit Room1';
+    const unitLoc = resObj ? resObj.unitLocation : 'Assigned Unit';
     const total = invoiceSubtotal;
+    if (!Number.isFinite(total) || total <= 0) {
+      Alert.alert('Invalid Amount', 'Total invoice amount must be greater than $0.00.');
+      return;
+    }
     const summaryDesc = invLineItems.map((l) => l.description).join(', ');
+    const matchedLease = leasesMapRef.current[chosenTenant.toLowerCase()];
+    if (!matchedLease?.leaseId) {
+      Alert.alert(
+        'Active Lease Required',
+        'No active backend lease found for this resident.',
+      );
+      return;
+    }
 
+    const generatedNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+    const dueStr = invDueDate || '28-10-2026';
+    let isoDate = new Date().toISOString().split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dueStr)) {
+      isoDate = dueStr;
+    } else if (/^\d{2}-\d{2}-\d{4}$/.test(dueStr)) {
+      const [dd, mm, yyyy] = dueStr.split('-');
+      isoDate = `${yyyy}-${mm}-${dd}`;
+    }
+
+    let createdInvoice: any = null;
+    try {
+      const response = await apiFetch('/api/v1/invoices', {
+        method: 'POST',
+        body: JSON.stringify({
+          leaseId: matchedLease.leaseId,
+          invoiceNo: generatedNo,
+          amount: total,
+          dueDate: isoDate,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(payload?.message)
+          ? payload.message[0]
+          : payload?.error?.message || payload?.message || 'Backend rejected invoice creation.';
+        Alert.alert('Invoice Creation Failed', String(msg));
+        return;
+      }
+      createdInvoice = payload;
+    } catch (err: any) {
+      Alert.alert(
+        'Invoice Creation Error',
+        err?.message || 'Unable to reach server to create invoice.',
+      );
+      return;
+    }
+
+    const confirmedNo = createdInvoice?.invoiceNo || generatedNo;
     const newInvoice: CreatedInvoiceItem = {
-      id: `inv-${Date.now()}`,
-      invoiceNo: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: createdInvoice?.id || `inv-${Date.now()}`,
+      invoiceNo: confirmedNo,
       tenant: chosenTenant,
       unitLocation: unitLoc,
-      dueDate: invDueDate || '28-10-2026',
+      dueDate: dueStr,
       sortOrder: invoicesList.length + 10,
       lineItemsCount: invLineItems.length,
       lineItemsSummary: summaryDesc,
@@ -896,7 +951,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     const prevBal = getTenantPendingBalance(chosenTenant);
     const newLedgerRow: LedgerEntryItem = {
       id: `led-${Date.now()}`,
-      date: invDueDate || '28-10-2026',
+      date: dueStr,
       resident: chosenTenant,
       unit: unitLoc,
       description: `Invoice ${newInvoice.invoiceNo} (${summaryDesc})`,
@@ -910,32 +965,12 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     setInvoicesList((prev) => [newInvoice, ...prev]);
     setLedgerList((prev) => [newLedgerRow, ...prev]);
 
-    const matchedLease = leasesMapRef.current[chosenTenant.toLowerCase()];
-    if (matchedLease?.leaseId) {
-      let isoDate = new Date().toISOString().split('T')[0];
-      if (/^\d{4}-\d{2}-\d{2}$/.test(newInvoice.dueDate)) {
-        isoDate = newInvoice.dueDate;
-      } else if (/^\d{2}-\d{2}-\d{4}$/.test(newInvoice.dueDate)) {
-        const [dd, mm, yyyy] = newInvoice.dueDate.split('-');
-        isoDate = `${yyyy}-${mm}-${dd}`;
-      }
-      apiFetch('/api/v1/invoices', {
-        method: 'POST',
-        body: JSON.stringify({
-          leaseId: matchedLease.leaseId,
-          invoiceNo: newInvoice.invoiceNo,
-          amount: total,
-          dueDate: isoDate,
-        }),
-      }).catch(() => {});
-    }
-
     resetCreateInvoiceForm();
     setActiveFormView('none');
     setActiveSubMenu('Invoices');
     Alert.alert(
       'Invoice Sent (Debit Recorded)',
-      `Invoice ${newInvoice.invoiceNo} (${formatCurrency(total)}) sent to ${chosenTenant} with Status: Sent.`
+      `Invoice ${newInvoice.invoiceNo} (${formatCurrency(total)}) saved and sent to ${chosenTenant}.`
     );
   };
 
