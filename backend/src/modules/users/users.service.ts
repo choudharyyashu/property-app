@@ -133,19 +133,34 @@ export class UsersService {
     throw new ForbiddenException('Your role is not permitted to create user accounts');
   }
 
-  private assertCanManageTargetRole(actorRole: string | undefined, targetRole: UserRole) {
+  private assertCanManageTargetRole(
+    actorRole: string | undefined,
+    targetRole: UserRole,
+    nextRole?: UserRole,
+  ) {
     const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
     if (actor === 'SUPER_ADMIN') {
+      if (nextRole !== undefined && nextRole !== targetRole && nextRole !== UserRole.OWNER) {
+        throw new ForbiddenException('SUPER_ADMIN can only assign the OWNER role');
+      }
       return;
     }
-    if (targetRole === UserRole.SUPER_ADMIN) {
+    if (targetRole === UserRole.SUPER_ADMIN || nextRole === UserRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only SUPER_ADMIN can manage SUPER_ADMIN accounts');
     }
-    if (targetRole === UserRole.OWNER) {
+    if (targetRole === UserRole.OWNER || nextRole === UserRole.OWNER) {
       throw new ForbiddenException('Only SUPER_ADMIN can manage OWNER accounts');
     }
-    if (actor === 'PROPERTY_MANAGER' && targetRole === UserRole.PROPERTY_MANAGER) {
-      throw new ForbiddenException('PROPERTY_MANAGER cannot manage other PROPERTY_MANAGER accounts');
+    if (actor === 'OWNER') {
+      if (targetRole !== UserRole.PROPERTY_MANAGER || (nextRole !== undefined && nextRole !== UserRole.PROPERTY_MANAGER)) {
+        throw new ForbiddenException('OWNER can only manage PROPERTY_MANAGER accounts');
+      }
+      return;
+    }
+    if (actor === 'PROPERTY_MANAGER') {
+      if (targetRole === UserRole.PROPERTY_MANAGER || nextRole === UserRole.PROPERTY_MANAGER) {
+        throw new ForbiddenException('PROPERTY_MANAGER cannot manage PROPERTY_MANAGER accounts');
+      }
     }
   }
 
@@ -374,15 +389,17 @@ export class UsersService {
     actorId?: string,
     actorRole?: string,
   ) {
-    if (!companyId) {
+    const normalizedActor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (!companyId && normalizedActor !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Verified company context is required');
     }
     const visibility =
       actorId && id === actorId
         ? null
         : await this.buildActorVisibilityWhere(companyId, actorId, actorRole);
+    const idAndCompanyFilter: Prisma.UserWhereInput = companyId ? { id, companyId } : { id };
     const existing = await this.prisma.user.findFirst({
-      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+      where: visibility ? { AND: [idAndCompanyFilter, visibility] } : idAndCompanyFilter,
     });
     if (!existing) {
       throw new NotFoundException('User not found');
@@ -395,12 +412,8 @@ export class UsersService {
       }
     }
 
-    this.assertCanManageTargetRole(actorRole, existing.role);
-
     const nextRole = dto.role !== undefined ? this.mapRoleInput(dto.role) : undefined;
-    if (nextRole !== undefined) {
-      this.assertCanManageTargetRole(actorRole, nextRole);
-    }
+    this.assertCanManageTargetRole(actorRole, existing.role, nextRole);
 
     let normalizedEmail: string | undefined;
     if (dto.email !== undefined) {
@@ -425,14 +438,15 @@ export class UsersService {
     });
 
     if (updated.role === UserRole.TENANT) {
+      const targetCompanyId = companyId || updated.companyId;
       const existingTenant = await this.prisma.tenant.findUnique({
         where: { userId: updated.id },
         select: { id: true },
       });
-      if (!existingTenant) {
+      if (!existingTenant && targetCompanyId) {
         await this.prisma.tenant.create({
           data: {
-            companyId,
+            companyId: targetCompanyId,
             userId: updated.id,
             name: updated.fullName,
             email: updated.email,
@@ -460,15 +474,17 @@ export class UsersService {
     actorId?: string,
     actorRole?: string,
   ) {
-    if (!companyId) {
+    const normalizedActor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (!companyId && normalizedActor !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Verified company context is required');
     }
     if (actorId && id === actorId && status !== 'Active') {
       throw new BadRequestException('You cannot suspend or revoke your own account');
     }
     const visibility = await this.buildActorVisibilityWhere(companyId, actorId, actorRole);
+    const idAndCompanyFilter: Prisma.UserWhereInput = companyId ? { id, companyId } : { id };
     const existing = await this.prisma.user.findFirst({
-      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+      where: visibility ? { AND: [idAndCompanyFilter, visibility] } : idAndCompanyFilter,
     });
     if (!existing) {
       throw new NotFoundException('User not found');
@@ -488,15 +504,17 @@ export class UsersService {
     currentUserId?: string,
     actorRole?: string,
   ) {
-    if (!companyId) {
+    const normalizedActor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (!companyId && normalizedActor !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Verified company context is required');
     }
     if (currentUserId && id === currentUserId) {
       throw new BadRequestException('You cannot delete your own currently logged-in account');
     }
     const visibility = await this.buildActorVisibilityWhere(companyId, currentUserId, actorRole);
+    const idAndCompanyFilter: Prisma.UserWhereInput = companyId ? { id, companyId } : { id };
     const existing = await this.prisma.user.findFirst({
-      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+      where: visibility ? { AND: [idAndCompanyFilter, visibility] } : idAndCompanyFilter,
     });
     if (!existing) {
       throw new NotFoundException('User not found');

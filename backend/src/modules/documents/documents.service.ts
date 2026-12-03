@@ -64,7 +64,12 @@ export class DocumentsService {
         { tenant: { userId: user.id } },
         { lease: { tenant: { userId: user.id } } },
         { uploadedByUserId: user.id },
-        { category: { in: ['Policy', 'Policies', 'Notice', 'Notices'] } },
+        {
+          category: { in: ['Policy', 'Policies', 'Notice', 'Notices'] },
+          property: {
+            units: { some: { leases: { some: { tenant: { userId: user.id } } } } },
+          },
+        },
       ];
     } else {
       const scoped = this.buildOwnerOrManagerScope(companyId, user);
@@ -115,6 +120,9 @@ export class DocumentsService {
       companyId,
       ...(ownerId ? { ownerId } : {}),
       ...(managerId ? { managerId } : {}),
+      ...(isTenant && ownTenantId
+        ? { units: { some: { leases: { some: { tenantId: ownTenantId } } } } }
+        : {}),
     };
 
     if (refs.propertyId) {
@@ -247,6 +255,18 @@ export class DocumentsService {
       include: {
         tenant: { select: { userId: true } },
         lease: { include: { tenant: { select: { userId: true } } } },
+        property: {
+          select: {
+            units: {
+              select: {
+                leases: {
+                  where: user?.id ? { tenant: { userId: user.id } } : undefined,
+                  select: { id: true },
+                },
+              },
+            },
+          },
+        },
       },
     });
     if (!doc) {
@@ -254,11 +274,14 @@ export class DocumentsService {
     }
 
     if (user?.role?.toUpperCase() === 'TENANT' && user.id) {
+      const isLeasedPropertyNotice =
+        ['Policy', 'Policies', 'Notice', 'Notices'].includes(doc.category) &&
+        Boolean(doc.property?.units?.some((u) => (u.leases?.length ?? 0) > 0));
       const isOwner =
         doc.tenant?.userId === user.id ||
         doc.lease?.tenant?.userId === user.id ||
         doc.uploadedByUserId === user.id ||
-        ['Policy', 'Policies', 'Notice', 'Notices'].includes(doc.category);
+        isLeasedPropertyNotice;
       if (!isOwner) {
         throw new ForbiddenException('You do not have permission to access this document');
       }

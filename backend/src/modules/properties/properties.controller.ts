@@ -56,7 +56,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(
@@ -72,7 +72,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Patch('units/:unitId')
   async updateUnit(
     @Param('unitId') unitId: string,
@@ -88,7 +88,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Delete('units/:unitId')
   async deleteUnit(
     @Param('unitId') unitId: string,
@@ -116,7 +116,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Post(':id/units')
   @HttpCode(HttpStatus.CREATED)
   async createUnit(
@@ -147,7 +147,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Patch(':id')
   async update(
     @Param('id') id: string,
@@ -163,7 +163,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'OWNER')
+  @Roles('OWNER')
   @Patch(':id/assign-manager')
   async assignManager(
     @Param('id') id: string,
@@ -178,7 +178,7 @@ export class PropertiesController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Delete(':id')
   async delete(
     @Param('id') id: string,

@@ -26,7 +26,7 @@ export class UsersController {
     requestedCompanyId?: string,
   ): string | undefined {
     if (user?.role?.toUpperCase() === 'SUPER_ADMIN') {
-      return requestedCompanyId || user?.companyId || undefined;
+      return requestedCompanyId || undefined;
     }
     return user?.companyId || undefined;
   }

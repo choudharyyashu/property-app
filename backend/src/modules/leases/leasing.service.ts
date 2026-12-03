@@ -167,7 +167,7 @@ export class LeasingService {
       where,
       include: {
         property: { select: { id: true, name: true } },
-        screenings: true,
+        ...(ownerId ? {} : { screenings: true }),
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -188,7 +188,10 @@ export class LeasingService {
             }
           : {}),
       },
-      include: { property: { select: { id: true, name: true } }, screenings: true },
+      include: {
+        property: { select: { id: true, name: true } },
+        ...(ownerId ? {} : { screenings: true }),
+      },
     });
     if (!app) throw new NotFoundException('Lease application not found');
     return app;

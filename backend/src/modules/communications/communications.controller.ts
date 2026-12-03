@@ -83,7 +83,7 @@ export class CommunicationsController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post('broadcasts')
   createBroadcast(
     @Body() body: CreateBroadcastDto,

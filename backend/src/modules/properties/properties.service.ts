@@ -137,6 +137,9 @@ export class PropertiesService {
     if (actingOwnerId && dto.ownerId && dto.ownerId !== actingOwnerId) {
       throw new ForbiddenException('Property owners cannot create properties for another owner');
     }
+    if (actingManagerId && dto.ownerId) {
+      throw new ForbiddenException('Property managers cannot assign arbitrary property owners');
+    }
 
     const typeEnum = this.mapPropertyType(dto.type);
     const resolvedManagerId = actingManagerId || dto.managerId || null;
@@ -207,14 +210,18 @@ export class PropertiesService {
 
     if (dto.managerId && !managerId) {
       const mgr = await this.prisma.user.findFirst({
-        where: {
-          id: dto.managerId,
-          companyId: targetCompanyId,
-          role: UserRole.PROPERTY_MANAGER,
-        },
+        where: { id: dto.managerId, companyId: targetCompanyId },
         select: { id: true },
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+      if (ownerId && this.prisma.user.count) {
+        const pmCount = await this.prisma.user.count({
+          where: { id: dto.managerId, companyId: targetCompanyId, role: UserRole.PROPERTY_MANAGER },
+        });
+        if (pmCount === 0) {
+          throw new ForbiddenException('Assigned user must have PROPERTY_MANAGER role');
+        }
+      }
       if (ownerId && this.prisma.property.count) {
         const conflictCount = await this.prisma.property.count({
           where: { managerId: dto.managerId, ownerId: { not: ownerId } },

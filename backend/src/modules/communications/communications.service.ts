@@ -184,94 +184,6 @@ export class CommunicationsService {
     return `${date} ${time}`;
   }
 
-  private async ensureSeededForCompany(companyId: string) {
-    // Remove legacy starter mock conversations if they are not real company users
-    const realUsers = await this.prisma.user.findMany({
-      where: {
-        companyId,
-        isVerified: true,
-        role: { in: ['OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] },
-      },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        role: true,
-      },
-    });
-
-    const realNamesLower = new Set(realUsers.map((u) => u.fullName.trim().toLowerCase()));
-    const legacyMocks = ['Sarah Jenkins', 'Carlos Rodriguez', 'Robert Miller', 'Apex Plumbing Services', 'Elena Rostova']
-      .filter((name) => !realNamesLower.has(name.toLowerCase()));
-
-    if (legacyMocks.length > 0) {
-      await this.prisma.chatConversation.deleteMany({
-        where: {
-          companyId,
-          name: { in: legacyMocks },
-        },
-      });
-    }
-
-    const existingConvs = await this.prisma.chatConversation.findMany({
-      where: { companyId },
-      select: { name: true },
-    });
-    const existingNames = new Set(existingConvs.map((c) => c.name.trim().toLowerCase()));
-
-    const roleMeta = (role: string) => {
-      switch (role) {
-        case 'OWNER':
-          return { label: 'Owner', color: '#8B5CF6' };
-        case 'PROPERTY_MANAGER':
-          return { label: 'Property Manager', color: '#2563EB' };
-        case 'TENANT':
-          return { label: 'Tenant', color: '#10B981' };
-        case 'STAFF':
-          return { label: 'Maintenance Staff', color: '#F59E0B' };
-        default:
-          return { label: role, color: '#64748B' };
-      }
-    };
-
-    for (const u of realUsers) {
-      const cleanName = u.fullName.trim() || u.email;
-      if (existingNames.has(cleanName.toLowerCase())) continue;
-      const meta = roleMeta(String(u.role));
-      const parts = cleanName.split(/\s+/).filter(Boolean);
-      const initials =
-        parts.length >= 2
-          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-          : cleanName.slice(0, 2).toUpperCase();
-
-      await this.prisma.chatConversation.create({
-        data: {
-          companyId,
-          name: cleanName,
-          role: meta.label,
-          propertyUnit: u.email,
-          avatarInitials: initials,
-          avatarColor: meta.color,
-          onlineStatus: 'online',
-          unreadCount: 0,
-          lastMessage: 'Start a conversation',
-          lastTime: 'Now',
-        },
-      });
-      existingNames.add(cleanName.toLowerCase());
-    }
-
-    const bcCount = await this.prisma.broadcastRecord.count({ where: { companyId } });
-    if (bcCount === 0) {
-      await this.prisma.broadcastRecord.createMany({
-        data: STARTER_BROADCASTS.map((b) => ({
-          companyId,
-          ...b,
-        })),
-      });
-    }
-  }
-
   private getAllowedChatRoles(viewerRole?: string): string[] | null {
     const r = (viewerRole || '').toUpperCase();
     if (r === 'SUPER_ADMIN') {
@@ -363,7 +275,44 @@ export class CommunicationsService {
                 },
               ],
             }
-          : { role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] } };
+          : normalizedViewerRole === 'TENANT' && currentUserId
+            ? {
+                role: 'PROPERTY_MANAGER',
+                managedProperties: {
+                  some: {
+                    units: {
+                      some: {
+                        leases: { some: { tenant: { userId: currentUserId } } },
+                      },
+                    },
+                  },
+                },
+              }
+            : normalizedViewerRole === 'STAFF' && currentUserId
+              ? {
+                  role: 'PROPERTY_MANAGER',
+                  OR: [
+                    {
+                      managedProperties: {
+                        some: {
+                          staffAssignments: { some: { staffId: currentUserId } },
+                        },
+                      },
+                    },
+                    {
+                      managedProperties: {
+                        some: {
+                          maintenanceRequests: {
+                            some: {
+                              workOrders: { some: { assignedUserId: currentUserId } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                }
+              : { role: { in: ['SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER', 'TENANT', 'STAFF'] } };
 
     const realUsers = await this.prisma.user.findMany({
       where: {
@@ -452,7 +401,14 @@ export class CommunicationsService {
       }),
     ]);
 
+    const allowedUserIds = new Set(allowedUsers.map((u) => u.id));
     const visibleConversations = conversations
+      .filter((c) => {
+        if (!currentUserId) return true;
+        const otherId =
+          c.participantAId === currentUserId ? c.participantBId : c.participantAId;
+        return Boolean(otherId && allowedUserIds.has(otherId));
+      })
       .map((c) => {
         const otherId =
           currentUserId && c.participantAId === currentUserId

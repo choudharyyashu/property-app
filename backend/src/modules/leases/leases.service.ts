@@ -121,9 +121,20 @@ export class LeasesService {
           ? {
               id: dto.tenantId,
               OR: [
+                { companyId },
                 { user: { companyId } },
                 { leases: { some: { unit: { property: { companyId } } } } },
               ],
+              ...(managerId
+                ? {
+                    leases: {
+                      none: {
+                        status: LeaseStatus.ACTIVE,
+                        unit: { property: { managerId: { not: managerId } } },
+                      },
+                    },
+                  }
+                : {}),
             }
           : { id: dto.tenantId },
       });

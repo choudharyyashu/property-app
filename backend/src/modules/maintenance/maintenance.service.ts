@@ -76,25 +76,56 @@ export class MaintenanceService {
     companyId?: string,
     user?: { id?: string; role?: string },
   ) {
-    const property = await this.prisma.property.findFirst({
-      where: companyId ? { id: dto.propertyId, companyId } : { id: dto.propertyId },
-    });
-    if (!property) throw new NotFoundException('Property not found');
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const isTenant = role === 'TENANT' && Boolean(user?.id);
 
     let resolvedTenantId = dto.tenantId || null;
-    if (user?.role?.toUpperCase() === 'TENANT' && user.id) {
+    if (isTenant && user?.id) {
       const ownTenant = await this.prisma.tenant.findFirst({ where: { userId: user.id } });
       if (!ownTenant) throw new NotFoundException('Tenant profile not found');
       resolvedTenantId = ownTenant.id;
-    } else if (dto.tenantId && companyId) {
+    }
+
+    const property = await this.prisma.property.findFirst({
+      where: {
+        id: dto.propertyId,
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(isTenant && resolvedTenantId
+          ? {
+              units: {
+                some: {
+                  leases: {
+                    some: { tenantId: resolvedTenantId },
+                  },
+                },
+              },
+            }
+          : {}),
+      },
+    });
+    if (!property) {
+      if (isTenant) {
+        throw new ForbiddenException('Tenants can only create maintenance requests for their leased property');
+      }
+      throw new NotFoundException('Property not found');
+    }
+
+    if (!isTenant && dto.tenantId && companyId) {
       const tenant = await this.prisma.tenant.findFirst({
-        where: {
-          id: dto.tenantId,
-          OR: [
-            { user: { companyId } },
-            { leases: { some: { unit: { property: { companyId } } } } },
-          ],
-        },
+        where: managerId
+          ? {
+              id: dto.tenantId,
+              leases: { some: { unit: { property: { companyId, managerId } } } },
+            }
+          : {
+              id: dto.tenantId,
+              OR: [
+                { user: { companyId } },
+                { leases: { some: { unit: { property: { companyId } } } } },
+              ],
+            },
       });
       if (!tenant) throw new NotFoundException('Tenant not found');
     }
@@ -481,6 +512,7 @@ export class MaintenanceService {
         isVerified: true,
         lastActiveAt: true,
         staffAssignments: {
+          ...(ownerId || managerId ? { where: { property: scopedPropertyFilter } } : {}),
           select: {
             propertyId: true,
             property: { select: { id: true, name: true } },
@@ -571,7 +603,7 @@ export class MaintenanceService {
         ...(managerId ? { managerId } : {}),
         ...(ownerId ? { ownerId } : {}),
       },
-      select: { id: true, companyId: true, name: true },
+      select: { id: true, companyId: true, ownerId: true, name: true },
     });
     if (!property) {
       throw new NotFoundException('Property not found');
@@ -590,11 +622,12 @@ export class MaintenanceService {
       throw new NotFoundException('Staff member not found in company');
     }
 
-    if (ownerId && this.prisma.propertyStaff?.findFirst) {
+    const effectiveOwnerId = ownerId || property.ownerId || undefined;
+    if (effectiveOwnerId && this.prisma.propertyStaff?.findFirst) {
       const otherOwnerAssignment = await this.prisma.propertyStaff.findFirst({
         where: {
           staffId: staffUser.id,
-          property: { ownerId: { not: ownerId } },
+          property: { ownerId: { not: effectiveOwnerId } },
         },
         select: { id: true },
       });
@@ -744,10 +777,21 @@ export class MaintenanceService {
 
     if (dto.inspectorId) {
       const inspector = await this.prisma.user.findFirst({
-        where: { id: dto.inspectorId, companyId },
+        where: { id: dto.inspectorId, companyId, role: UserRole.STAFF },
         select: { id: true },
       });
-      if (!inspector) throw new NotFoundException('Inspector user not found in company');
+      if (!inspector) {
+        throw new NotFoundException('Inspector must be a STAFF user in the company');
+      }
+      if (this.prisma.propertyStaff?.findFirst) {
+        const assigned = await this.prisma.propertyStaff.findFirst({
+          where: { propertyId: dto.propertyId, staffId: dto.inspectorId },
+          select: { id: true },
+        });
+        if (!assigned) {
+          throw new ForbiddenException('Inspector is not assigned to this property');
+        }
+      }
     }
 
     return this.prisma.propertyInspection.create({

@@ -40,7 +40,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post('invoices')
   createInvoice(
     @Body() body: { leaseId: string; invoiceNo?: string; amount: number; dueDate: string },
@@ -50,7 +50,7 @@ export class BillingController {
     return this.billingService.createInvoice(body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Get('invoices/:id/late-fee-preview')
   previewLateFee(
     @Param('id') id: string,
@@ -78,13 +78,13 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'TENANT')
+  @Roles('PROPERTY_MANAGER', 'TENANT')
   @Post('payments/quote')
   quotePayment(@Body() body: { amount: number; method?: PaymentMethod }) {
     return this.billingService.quotePayment(body.amount, body.method);
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post('payments')
   recordPayment(
     @Body()
@@ -115,10 +115,13 @@ export class BillingController {
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const ownerId = user?.role?.toUpperCase() === 'OWNER' ? user?.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
     return this.billingService.getOwnerFinancialSummary(
       this.resolveCompanyId(user, companyId),
       ownerId,
+      managerId,
     );
   }
 
@@ -212,7 +215,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Patch('invoices/:id')
   updateInvoice(
     @Param('id') id: string,
@@ -223,7 +226,7 @@ export class BillingController {
     return this.billingService.updateInvoice(id, body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Delete('invoices/:id')
   deleteInvoice(
     @Param('id') id: string,

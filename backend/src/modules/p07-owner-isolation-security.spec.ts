@@ -112,17 +112,19 @@ describe('P0.7 Critical Security — Strict Owner-to-Owner Data Isolation & 5-Ro
       }),
     );
 
-    // OWNER B cannot mutate or delete Owner A's property/units
-    const guard = new RolesGuard(new Reflector());
-    expect(() =>
-      guard.canActivate(
-        createRolesCtx(PropertiesController.prototype.createUnit, PropertiesController, {
-          id: 'owner-b',
-          role: 'OWNER',
-          companyId: 'comp-b',
-        }),
+    // OWNER B cannot add units to or delete OWNER A's property (scoped by ownerId)
+    await expect(
+      controller.createUnit(
+        'prop-a1',
+        { unitNumber: '999', rentAmount: 1000 } as any,
+        { id: 'owner-b', role: 'OWNER', companyId: 'comp-shared' },
       ),
-    ).toThrow(ForbiddenException);
+    ).rejects.toThrow(NotFoundException);
+
+    await expect(
+      controller.delete('prop-a1', { id: 'owner-b', role: 'OWNER', companyId: 'comp-shared' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.property.delete).not.toHaveBeenCalled();
   });
 
   it('2. OWNER A creates PM; OWNER B cannot list/edit/delete or assign OWNER A PM even in shared company', async () => {
@@ -350,7 +352,10 @@ describe('P0.7 Critical Security — Strict Owner-to-Owner Data Isolation & 5-Ro
   it('6. CommunicationsService isolates OWNER A from OWNER B and OWNER B users in chat hub', async () => {
     const commPrisma = {
       user: { findMany: jest.fn().mockResolvedValue([]) },
-      chatConversation: { findMany: jest.fn().mockResolvedValue([]) },
+      chatConversation: {
+        findMany: jest.fn().mockResolvedValue([]),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       broadcastRecord: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const commService = new CommunicationsService(commPrisma);
