@@ -180,9 +180,16 @@ export class BillingController {
   @Get('billing/monthly-expenses')
   getMonthlyExpensesSummary(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.billingService.getMonthlyExpensesSummary(this.resolveCompanyId(user, companyId));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.billingService.getMonthlyExpensesSummary(
+      this.resolveCompanyId(user, companyId),
+      managerId,
+      ownerId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')

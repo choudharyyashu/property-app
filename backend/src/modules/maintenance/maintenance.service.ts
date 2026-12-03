@@ -215,10 +215,30 @@ export class MaintenanceService {
     });
   }
 
-  async getOverview(companyId?: string) {
-    const where: Prisma.MaintenanceRequestWhereInput = companyId
-      ? { property: { companyId } }
-      : {};
+  async getOverview(
+    companyId?: string,
+    managerId?: string,
+    ownerId?: string,
+    staffUserId?: string,
+  ) {
+    const propFilter: Prisma.PropertyWhereInput | undefined =
+      companyId || managerId || ownerId
+        ? {
+            ...(companyId ? { companyId } : {}),
+            ...(managerId ? { managerId } : {}),
+            ...(ownerId ? { ownerId } : {}),
+          }
+        : undefined;
+
+    const where: Prisma.MaintenanceRequestWhereInput = {
+      ...(propFilter ? { property: propFilter } : {}),
+      ...(staffUserId ? { workOrders: { some: { assignedUserId: staffUserId } } } : {}),
+    };
+    const woWhere: Prisma.WorkOrderWhereInput = {
+      ...(propFilter ? { request: { property: propFilter } } : {}),
+      ...(staffUserId ? { assignedUserId: staffUserId } : {}),
+    };
+
     const [open, inProgress, scheduled, completed, urgent, totalWorkOrders] = await Promise.all([
       this.prisma.maintenanceRequest.count({ where: { ...where, status: MaintenanceStatus.OPEN } }),
       this.prisma.maintenanceRequest.count({
@@ -233,9 +253,7 @@ export class MaintenanceService {
       this.prisma.maintenanceRequest.count({
         where: { ...where, priority: PriorityLevel.URGENT, status: { not: MaintenanceStatus.COMPLETED } },
       }),
-      this.prisma.workOrder.count({
-        where: companyId ? { request: { property: { companyId } } } : {},
-      }),
+      this.prisma.workOrder.count({ where: woWhere }),
     ]);
     return { open, inProgress, scheduled, completed, urgent, totalWorkOrders };
   }
@@ -280,9 +298,22 @@ export class MaintenanceService {
     return { deleted: true, id };
   }
 
-  async listWorkOrders(companyId?: string, staffUserId?: string) {
+  async listWorkOrders(
+    companyId?: string,
+    staffUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const where: Prisma.WorkOrderWhereInput = {};
-    if (companyId) where.request = { property: { companyId } };
+    if (companyId || managerId || ownerId) {
+      where.request = {
+        property: {
+          ...(companyId ? { companyId } : {}),
+          ...(managerId ? { managerId } : {}),
+          ...(ownerId ? { ownerId } : {}),
+        },
+      };
+    }
     if (staffUserId) where.assignedUserId = staffUserId;
     return this.prisma.workOrder.findMany({
       where,
@@ -405,25 +436,42 @@ export class MaintenanceService {
     return { deleted: true, id: workOrderId };
   }
 
-  async listStaff(companyId?: string, propertyId?: string, managerId?: string) {
-    return this.prisma.user.findMany({
-      where: {
-        ...(companyId ? { companyId } : {}),
-        role: 'STAFF',
-        ...(propertyId
-          ? {
-              staffAssignments: {
-                some: {
-                  propertyId,
-                  property: {
-                    ...(companyId ? { companyId } : {}),
-                    ...(managerId ? { managerId } : {}),
-                  },
-                },
+  async listStaff(
+    companyId?: string,
+    propertyId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    const scopedPropertyFilter: Prisma.PropertyWhereInput = {
+      ...(companyId ? { companyId } : {}),
+      ...(managerId ? { managerId } : {}),
+      ...(ownerId ? { ownerId } : {}),
+    };
+
+    const where: Prisma.UserWhereInput = {
+      ...(companyId ? { companyId } : {}),
+      role: 'STAFF',
+      ...(propertyId
+        ? {
+            staffAssignments: {
+              some: {
+                propertyId,
+                property: scopedPropertyFilter,
               },
+            },
+          }
+        : ownerId || managerId
+          ? {
+              OR: [
+                { staffAssignments: { some: { property: scopedPropertyFilter } } },
+                { assignedTasks: { some: { request: { property: scopedPropertyFilter } } } },
+              ],
             }
           : {}),
-      },
+    };
+
+    return this.prisma.user.findMany({
+      where,
       select: {
         id: true,
         fullName: true,
@@ -540,6 +588,19 @@ export class MaintenanceService {
     });
     if (!staffUser) {
       throw new NotFoundException('Staff member not found in company');
+    }
+
+    if (ownerId && this.prisma.propertyStaff?.findFirst) {
+      const otherOwnerAssignment = await this.prisma.propertyStaff.findFirst({
+        where: {
+          staffId: staffUser.id,
+          property: { ownerId: { not: ownerId } },
+        },
+        select: { id: true },
+      });
+      if (otherOwnerAssignment) {
+        throw new ForbiddenException('Staff member belongs to another owner portfolio');
+      }
     }
 
     const existing = await this.prisma.propertyStaff.findUnique({

@@ -61,9 +61,18 @@ export class MaintenanceController {
   @Get('overview')
   getOverview(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.getOverview(this.resolveCompanyId(user, companyId));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    return this.maintenanceService.getOverview(
+      this.resolveCompanyId(user, companyId),
+      managerId,
+      ownerId,
+      staffUserId,
+    );
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
@@ -73,11 +82,14 @@ export class MaintenanceController {
     @Query('propertyId') propertyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.maintenanceService.listStaff(
       this.resolveCompanyId(user, companyId),
       propertyId,
       managerId,
+      ownerId,
     );
   }
 
@@ -213,10 +225,15 @@ export class MaintenanceController {
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const staffUserId = user?.role?.toUpperCase() === 'STAFF' ? user.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.maintenanceService.listWorkOrders(
       this.resolveCompanyId(user, companyId),
       staffUserId,
+      managerId,
+      ownerId,
     );
   }
 

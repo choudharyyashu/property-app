@@ -161,8 +161,8 @@ export class DocumentsController {
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.documentsService.remove(id, this.resolveCompanyId(user));
+    return this.documentsService.remove(id, this.resolveCompanyId(user), user);
   }
 }

@@ -1,6 +1,17 @@
 jest.mock('../common/guards/jwt-auth.guard', () => ({
   JwtAuthGuard: class MockJwtAuthGuard {},
 }));
+jest.mock('@nestjs/jwt', () => ({
+  JwtService: class MockJwtService {},
+}));
+jest.mock('@nestjs/passport', () => ({
+  PassportStrategy: () => class MockPassportStrategy {},
+  AuthGuard: () => class MockAuthGuard {},
+}));
+jest.mock('passport-jwt', () => ({
+  ExtractJwt: { fromAuthHeaderAsBearerToken: () => jest.fn() },
+  Strategy: class MockStrategy {},
+}));
 
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';

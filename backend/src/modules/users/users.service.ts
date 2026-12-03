@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
-import { User, UserRole } from '@prisma/client';
+import { Prisma, User, UserRole } from '@prisma/client';
 
 @Injectable()
 export class UsersService {
@@ -110,6 +110,29 @@ export class UsersService {
     return UserRole.PROPERTY_MANAGER;
   }
 
+  private assertCanCreateTargetRole(actorRole: string | undefined, targetRole: UserRole) {
+    const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (actor === 'SUPER_ADMIN') {
+      if (targetRole !== UserRole.OWNER) {
+        throw new ForbiddenException('SUPER_ADMIN can only create OWNER accounts');
+      }
+      return;
+    }
+    if (actor === 'OWNER') {
+      if (targetRole !== UserRole.PROPERTY_MANAGER) {
+        throw new ForbiddenException('OWNER can only create PROPERTY_MANAGER accounts');
+      }
+      return;
+    }
+    if (actor === 'PROPERTY_MANAGER') {
+      if (targetRole !== UserRole.TENANT && targetRole !== UserRole.STAFF) {
+        throw new ForbiddenException('PROPERTY_MANAGER can only create TENANT and STAFF accounts');
+      }
+      return;
+    }
+    throw new ForbiddenException('Your role is not permitted to create user accounts');
+  }
+
   private assertCanManageTargetRole(actorRole: string | undefined, targetRole: UserRole) {
     const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
     if (actor === 'SUPER_ADMIN') {
@@ -121,6 +144,85 @@ export class UsersService {
     if (targetRole === UserRole.OWNER) {
       throw new ForbiddenException('Only SUPER_ADMIN can manage OWNER accounts');
     }
+    if (actor === 'PROPERTY_MANAGER' && targetRole === UserRole.PROPERTY_MANAGER) {
+      throw new ForbiddenException('PROPERTY_MANAGER cannot manage other PROPERTY_MANAGER accounts');
+    }
+  }
+
+  private async buildActorVisibilityWhere(
+    companyId: string | null | undefined,
+    actorId?: string,
+    actorRole?: string,
+  ): Promise<Prisma.UserWhereInput | null> {
+    const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (!actor || actor === 'SUPER_ADMIN') {
+      return null;
+    }
+    if (!actorId) {
+      return { id: '__unauthorized__' };
+    }
+
+    if (actor === 'OWNER') {
+      const otherOwnerCount =
+        companyId && this.prisma.user.count
+          ? await this.prisma.user.count({
+              where: {
+                companyId,
+                role: UserRole.OWNER,
+                id: { not: actorId },
+              },
+            })
+          : 0;
+
+      const ownerPmCondition: Prisma.UserWhereInput =
+        otherOwnerCount > 0
+          ? {
+              role: UserRole.PROPERTY_MANAGER,
+              managedProperties: { some: { ownerId: actorId } },
+            }
+          : { role: UserRole.PROPERTY_MANAGER };
+
+      return {
+        OR: [
+          ownerPmCondition,
+          {
+            role: UserRole.STAFF,
+            OR: [
+              { staffAssignments: { some: { property: { ownerId: actorId } } } },
+              { assignedTasks: { some: { request: { property: { ownerId: actorId } } } } },
+            ],
+          },
+          {
+            role: UserRole.TENANT,
+            tenantProfile: {
+              leases: { some: { unit: { property: { ownerId: actorId } } } },
+            },
+          },
+        ],
+      };
+    }
+
+    if (actor === 'PROPERTY_MANAGER') {
+      return {
+        OR: [
+          {
+            role: UserRole.STAFF,
+            OR: [
+              { staffAssignments: { some: { property: { managerId: actorId } } } },
+              { assignedTasks: { some: { request: { property: { managerId: actorId } } } } },
+            ],
+          },
+          {
+            role: UserRole.TENANT,
+            tenantProfile: {
+              leases: { some: { unit: { property: { managerId: actorId } } } },
+            },
+          },
+        ],
+      };
+    }
+
+    return { id: actorId };
   }
 
   private formatRoleLabel(role: UserRole): string {
@@ -140,14 +242,32 @@ export class UsersService {
     }
   }
 
-  async listForCompany(companyId?: string | null, roleFilter?: string) {
-    if (!companyId) {
+  async listForCompany(
+    companyId?: string | null,
+    roleFilter?: string,
+    actorId?: string,
+    actorRole?: string,
+  ) {
+    const normalizedActor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    if (!companyId && normalizedActor !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Verified company context is required');
     }
-    const where: { companyId: string; role?: UserRole } = { companyId };
-    if (roleFilter && roleFilter.trim()) {
-      where.role = this.mapRoleInput(roleFilter);
+
+    const clauses: Prisma.UserWhereInput[] = [];
+    if (companyId) {
+      clauses.push({ companyId });
     }
+    if (roleFilter && roleFilter.trim()) {
+      clauses.push({ role: this.mapRoleInput(roleFilter) });
+    }
+    const visibility = await this.buildActorVisibilityWhere(companyId, actorId, actorRole);
+    if (visibility) {
+      clauses.push(visibility);
+    }
+
+    const where: Prisma.UserWhereInput =
+      clauses.length === 0 ? {} : clauses.length === 1 ? clauses[0] : { AND: clauses };
+
     const users = await this.prisma.user.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -175,11 +295,8 @@ export class UsersService {
     dto: { fullName: string; email: string; phone?: string; role?: string; password?: string },
     actorRole?: string,
   ) {
-    if (!companyId) {
-      throw new ForbiddenException('Verified company context is required');
-    }
     const targetRole = this.mapRoleInput(dto.role);
-    this.assertCanManageTargetRole(actorRole, targetRole);
+    this.assertCanCreateTargetRole(actorRole, targetRole);
 
     const normalizedEmail = dto.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -190,10 +307,33 @@ export class UsersService {
       throw new ConflictException('A user with this email already exists');
     }
 
+    const actor = (actorRole || '').toUpperCase().replace(/\s+/g, '_');
+    let resolvedCompanyId = companyId;
+    if (actor === 'SUPER_ADMIN' && targetRole === UserRole.OWNER && this.prisma.company?.create) {
+      const ownerCompany = await this.prisma.company.create({
+        data: {
+          name: `${dto.fullName.trim()} Portfolio`,
+          settings: {
+            create: {
+              lateFeeType: 'PERCENTAGE',
+              lateFeeAmount: 5.0,
+              gracePeriodDays: 5,
+              mgmtFeePct: 8.0,
+            },
+          },
+        },
+      });
+      resolvedCompanyId = ownerCompany.id;
+    }
+
+    if (!resolvedCompanyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+
     const passwordHash = await bcrypt.hash(dto.password?.trim() || 'Staff@123', 10);
     const created = await this.prisma.user.create({
       data: {
-        companyId,
+        companyId: resolvedCompanyId,
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         phone: dto.phone?.trim() || null,
@@ -206,7 +346,7 @@ export class UsersService {
     if (targetRole === UserRole.TENANT) {
       await this.prisma.tenant.create({
         data: {
-          companyId,
+          companyId: resolvedCompanyId,
           userId: created.id,
           name: created.fullName,
           email: created.email,
@@ -218,6 +358,7 @@ export class UsersService {
 
     return {
       id: created.id,
+      companyId: resolvedCompanyId,
       name: created.fullName,
       email: created.email,
       phone: created.phone || '',
@@ -236,12 +377,16 @@ export class UsersService {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
-    const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
+    const visibility =
+      actorId && id === actorId
+        ? null
+        : await this.buildActorVisibilityWhere(companyId, actorId, actorRole);
+    const existing = await this.prisma.user.findFirst({
+      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+    });
     if (!existing) {
       throw new NotFoundException('User not found');
     }
-
-    this.assertCanManageTargetRole(actorRole, existing.role);
 
     if (actorId && id === actorId && dto.role !== undefined) {
       const requestedRole = this.mapRoleInput(dto.role);
@@ -249,6 +394,8 @@ export class UsersService {
         throw new ForbiddenException('You cannot modify your own role');
       }
     }
+
+    this.assertCanManageTargetRole(actorRole, existing.role);
 
     const nextRole = dto.role !== undefined ? this.mapRoleInput(dto.role) : undefined;
     if (nextRole !== undefined) {
@@ -319,7 +466,10 @@ export class UsersService {
     if (actorId && id === actorId && status !== 'Active') {
       throw new BadRequestException('You cannot suspend or revoke your own account');
     }
-    const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
+    const visibility = await this.buildActorVisibilityWhere(companyId, actorId, actorRole);
+    const existing = await this.prisma.user.findFirst({
+      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+    });
     if (!existing) {
       throw new NotFoundException('User not found');
     }
@@ -344,7 +494,10 @@ export class UsersService {
     if (currentUserId && id === currentUserId) {
       throw new BadRequestException('You cannot delete your own currently logged-in account');
     }
-    const existing = await this.prisma.user.findFirst({ where: { id, companyId } });
+    const visibility = await this.buildActorVisibilityWhere(companyId, currentUserId, actorRole);
+    const existing = await this.prisma.user.findFirst({
+      where: visibility ? { AND: [{ id, companyId }, visibility] } : { id, companyId },
+    });
     if (!existing) {
       throw new NotFoundException('User not found');
     }
