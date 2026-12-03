@@ -73,7 +73,7 @@ export function GlobalNavigationDrawer() {
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
     owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
-    staff: ['Overview', 'Maintenance', 'Properties', 'Communications'],
+    staff: ['Overview', 'Maintenance', 'Communications'],
   };
 
   const canViewDrawerItem = (id: string) => {
