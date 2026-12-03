@@ -394,7 +394,7 @@ function PropertyManagerDashboardView({
       try {
         const [propResult, saResult] = await Promise.allSettled([
           apiFetch('/api/v1/properties'),
-          role === 'super_admin'
+          activeDashboard === 'super_admin'
             ? apiFetch('/api/v1/billing/superadmin-summary')
             : Promise.resolve(new Response(null, { status: 204 })),
         ]);
@@ -446,7 +446,7 @@ function PropertyManagerDashboardView({
           }
         }
 
-        if (role === 'super_admin' && saResult.status === 'fulfilled' && saResult.value.ok && active) {
+        if (activeDashboard === 'super_admin' && saResult.status === 'fulfilled' && saResult.value.ok && active) {
           const saData = await saResult.value.json();
           if (saData && typeof saData.activeUsers === 'number') {
             setSuperAdminStats(saData);
@@ -459,7 +459,7 @@ function PropertyManagerDashboardView({
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeDashboard]);
 
   const propertiesList = liveProperties !== null ? liveProperties : storePropertiesList;
   const unitsList = liveUnits !== null ? liveUnits : storeUnitsList;

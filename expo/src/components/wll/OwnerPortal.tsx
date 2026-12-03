@@ -2403,7 +2403,7 @@ export function OwnerPortalContent({
 
                 <TouchableOpacity
                   style={styles.submitAddPropBtn}
-                  onPress={() => {
+                  onPress={async () => {
                     if (!addPropName.trim()) {
                       Alert.alert(
                         language === 'ES' ? 'Requerido' : 'Required',
@@ -2411,52 +2411,52 @@ export function OwnerPortalContent({
                       );
                       return;
                     }
-                    const rentNum = Number(addPropRent) || 3000;
-                    const newProp: OwnerProperty = {
-                      id: `prop-${Date.now()}`,
-                      name: addPropName.trim(),
-                      type: addPropType,
-                      address: addPropAddress.trim() || 'Indore, MP',
-                      sqft: addPropSqft.trim() || '6,000 sq ft',
-                      yearBuilt: addPropYear.trim() || 'Built 2022',
-                      share: addPropShare,
-                      valuation: addPropValuation.trim() || '$1,000,000',
-                      managementCompany: 'Apex Property Management',
-                      units: [
-                        {
-                          unit: 'Unit 1',
-                          sqft: '3,000 sq ft',
-                          typeBeds: 'Main Floor Suite',
-                          rent: Math.round(rentNum / 2),
-                          deposit: Math.round(rentNum / 2) * 2,
-                          status: 'Occupied',
-                          resident: 'Active Tenant',
-                          leaseStart: '2026-01-01',
-                          leaseEnd: '2026-12-31',
-                        },
-                        {
-                          unit: 'Unit 2',
-                          sqft: '3,000 sq ft',
-                          typeBeds: 'Upper Floor Suite',
-                          rent: Math.round(rentNum / 2),
-                          deposit: Math.round(rentNum / 2) * 2,
-                          status: 'Vacant',
-                          resident: '',
-                          leaseStart: '2026-01-01',
-                          leaseEnd: '2026-12-31',
-                        },
-                      ],
-                    };
-                    setPropertiesList([...propertiesList, newProp]);
-                    setShowAddPropModal(false);
-                    setAddPropName('');
-                    setAddPropAddress('');
-                    Alert.alert(
-                      language === 'ES' ? 'Éxito' : 'Success',
-                      language === 'ES'
-                        ? `"${newProp.name}" ha sido agregada a su portafolio.`
-                        : `"${newProp.name}" added to your managed portfolio.`
-                    );
+                    try {
+                      const res = await apiFetch('/api/v1/properties', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          name: addPropName.trim(),
+                          address: addPropAddress.trim() || 'Address on file',
+                          type: addPropType,
+                          monthlyRevenue: Number(addPropRent) || 0,
+                        }),
+                      });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not create property.';
+                        Alert.alert('Create Property Failed', msg);
+                        return;
+                      }
+                      const created = await res.json();
+                      const newProp: OwnerProperty = {
+                        id: created.id,
+                        name: created.name || addPropName.trim(),
+                        type: String(created.type || addPropType).toUpperCase(),
+                        address: created.address || addPropAddress.trim() || 'Address on file',
+                        sqft: addPropSqft.trim() || '6,000 sq ft',
+                        yearBuilt: addPropYear.trim() || 'Built 2022',
+                        share: addPropShare,
+                        valuation: addPropValuation.trim() || '$1,000,000',
+                        managementCompany: created.manager || 'Unassigned',
+                        units: [],
+                      };
+                      setPropertiesList((prev) => [newProp, ...prev]);
+                      pmStore.setProperties([
+                        { id: created.id, name: newProp.name, type: newProp.type, address: newProp.address, mgmtCompany: newProp.managementCompany } as any,
+                        ...pmStore.getProperties(),
+                      ]);
+                      setShowAddPropModal(false);
+                      setAddPropName('');
+                      setAddPropAddress('');
+                      Alert.alert(
+                        language === 'ES' ? 'Éxito' : 'Success',
+                        language === 'ES'
+                          ? `"${newProp.name}" ha sido agregada a su portafolio.`
+                          : `"${newProp.name}" added to your portfolio.`
+                      );
+                    } catch {
+                      Alert.alert('Network Error', 'Could not reach server to create property.');
+                    }
                   }}
                   activeOpacity={0.85}
                 >
@@ -3674,16 +3674,6 @@ export function OwnerPortalContent({
               <Text style={[styles.finActionPillText, { color: '#172B4D' }]}>
                 {t('columns')}
               </Text>
-            </TouchableOpacity>
-
-            {/* + Record Live Payment Button */}
-            <TouchableOpacity
-              style={styles.finAddPostingBtn}
-              onPress={() => setShowAddPaymentModal(true)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="add" size={16} color="#FFFFFF" />
-              <Text style={styles.finAddPostingText}>{t('recordPayment')}</Text>
             </TouchableOpacity>
           </View>
 

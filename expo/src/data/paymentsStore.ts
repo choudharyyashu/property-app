@@ -128,7 +128,7 @@ class PaymentsStore {
       invoiceNumber: data.invoiceNumber || 'Manual Receipt',
       notes: data.notes || '',
       isManual: true,
-      recordedBy: 'demo collection user',
+      recordedBy: 'Property Manager',
     };
 
     this.records.unshift(newRecord);

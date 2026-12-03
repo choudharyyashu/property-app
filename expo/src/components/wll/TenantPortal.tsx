@@ -608,14 +608,14 @@ export function TenantPortalContent({
       }
 
       try {
-        const [, invRes, payRes, , notifRes, meRes, tenantsRes] = await Promise.all([
+        const [leaseRes, invRes, payRes, maintRes, notifRes, meRes, tenantMeRes] = await Promise.all([
           apiFetch('/api/v1/leases'),
           apiFetch('/api/v1/invoices'),
           apiFetch('/api/v1/payments'),
-          apiFetch('/api/v1/maintenance/requests'),
+          apiFetch('/api/v1/maintenance'),
           apiFetch('/api/v1/notifications'),
           apiFetch('/api/v1/auth/me'),
-          apiFetch('/api/v1/tenants'),
+          apiFetch('/api/v1/tenants/me'),
         ]);
 
         if (meRes.ok) {
@@ -626,27 +626,70 @@ export function TenantPortalContent({
           }
         }
 
-        if (tenantsRes.ok) {
-          const tData = await tenantsRes.json();
-          if (Array.isArray(tData)) {
-            pmStore.setTenants(tData);
+        if (tenantMeRes.ok) {
+          const tData = await tenantMeRes.json();
+          if (tData && tData.id) {
+            setTenantMeProfile(tData);
+            if (tData.name) setTenantName(String(tData.name));
+            if (tData.phone) setTenantPhone(String(tData.phone));
+          }
+        }
+
+        if (leaseRes.ok) {
+          const leasesData = await leaseRes.json();
+          if (Array.isArray(leasesData) && leasesData.length > 0) {
+            const firstActive = leasesData.find((l: any) => l.status === 'ACTIVE') || leasesData[0];
+            if (firstActive?.unit?.property?.id) {
+              setTenantPropertyId(String(firstActive.unit.property.id));
+            }
+            if (firstActive?.monthlyRent !== undefined) {
+              const formatted = `$${Number(firstActive.monthlyRent).toLocaleString()}`;
+              setCurrentRentAmount(formatted);
+            }
+          }
+        }
+
+        if (maintRes.ok) {
+          const mRows = await maintRes.json();
+          if (Array.isArray(mRows)) {
+            setTickets(
+              mRows.map((m: any) => ({
+                id: m.id,
+                title: m.title || 'Maintenance Request',
+                category: m.category || 'General',
+                priority: m.priority === 'URGENT' ? 'Urgent' : m.priority === 'HIGH' ? 'High' : m.priority === 'LOW' ? 'Low' : 'Medium',
+                status: m.status === 'COMPLETED' ? 'Completed' : m.status === 'IN_PROGRESS' ? 'In Progress' : m.status === 'SCHEDULED' ? 'Assigned' : 'New',
+                preferredWindow: 'Standard Hours',
+                date: m.createdAt ? String(m.createdAt).slice(0, 10) : '',
+                desc: m.description || '',
+                techName: m.workOrders?.[0]?.assignedUser?.fullName || 'Pending Dispatch',
+                eta: 'Scheduled',
+                location: m.propertyName || m.property?.name || 'Property',
+                comments: [],
+                urgency: m.priority === 'URGENT' ? 'Urgent' : 'Standard',
+                stage: m.status === 'COMPLETED' ? 'completed' : 'submitted',
+              }) as unknown as MaintenanceTicketItem)
+            );
           }
         }
 
         if (notifRes.ok) {
           const notifs = await notifRes.json();
-          if (Array.isArray(notifs)) {
-            setNotifications(
-              notifs.map((n: any) => ({
-                id: n.id,
-                title: n.title || 'Notification',
-                message: n.message || '',
-                time: n.createdAt ? String(n.createdAt).slice(0, 10) : '',
-                read: Boolean(n.read),
-                type: n.type || 'info',
-              }) as unknown as TenantNotification)
-            );
-          }
+          const notifArray = Array.isArray(notifs?.items)
+            ? notifs.items
+            : Array.isArray(notifs)
+              ? notifs
+              : [];
+          setNotifications(
+            notifArray.map((n: any) => ({
+              id: n.id,
+              title: n.title || 'Notification',
+              message: n.message || '',
+              time: n.createdAt ? String(n.createdAt).slice(0, 10) : '',
+              read: Boolean(n.read),
+              type: n.type || 'info',
+            }) as unknown as TenantNotification)
+          );
         }
 
         if (payRes.ok) {
@@ -730,6 +773,8 @@ export function TenantPortalContent({
     phone?: string;
     tenantProfile?: { id?: string } | null;
   } | null>(null);
+  const [tenantMeProfile, setTenantMeProfile] = useState<any>(null);
+  const [tenantPropertyId, setTenantPropertyId] = useState<string>('');
 
   // pmStore synchronization with strict tenant data isolation
   const [storeTenants] = useTenants();
@@ -1241,51 +1286,74 @@ export function TenantPortalContent({
     );
   };
 
-  const handleCreateRepairTicket = () => {
+  const handleCreateRepairTicket = async () => {
     if (!repairTitle.trim()) {
       Alert.alert('Problem Summary Required', 'Please enter a problem summary title.');
       return;
     }
-    const newId = `REQ-${Math.floor(1000 + Math.random() * 9000)}`;
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const resolvedPropId =
+      tenantPropertyId || tenantMeProfile?.leases?.[0]?.unit?.propertyId || '';
+    if (!resolvedPropId) {
+      Alert.alert('No Active Lease', 'An active lease on a property is required to submit a repair request.');
+      return;
+    }
 
-    const newTicket: MaintenanceTicketItem = {
-      id: newId,
-      title: repairTitle.trim(),
-      category: 'Plumbing',
-      priority: repairPriority,
-      status: 'New',
-      preferredWindow: repairPreferredWindow,
-      date: dateStr,
-      desc: repairDesc.trim() || 'No additional details provided.',
-      techName: 'Pending Dispatch',
-      eta: 'Scheduled within 24 hours',
-      location: 'Unit 202 - Apt 4B • Skyline Metro Apartments',
-      comments: [
-        {
-          id: `tc-${Date.now()}`,
-          sender: 'tenant',
-          senderName: `${tenantName} (Resident)`,
-          text: `Ticket filed: ${repairTitle.trim()}. Preferred Window: ${repairPreferredWindow}.`,
-          time: 'Just now',
-        },
-      ],
-      urgency: repairPriority === 'Emergency' || repairPriority === 'Urgent' ? 'Urgent' : 'Standard',
-      stage: 'submitted',
+    const priorityMap: Record<string, string> = {
+      Low: 'LOW',
+      Medium: 'MEDIUM',
+      High: 'HIGH',
+      Urgent: 'URGENT',
+      Emergency: 'URGENT',
     };
 
-    setTickets((prev) => [newTicket, ...prev]);
-    setShowSubmitRepairModal(false);
-    setShowAiDiyTips(false);
-    setRepairTitle('');
-    setRepairDesc('');
-    setHasPhotoAttached(false);
+    try {
+      const res = await apiFetch('/api/v1/maintenance', {
+        method: 'POST',
+        body: JSON.stringify({
+          propertyId: resolvedPropId,
+          title: repairTitle.trim(),
+          priority: priorityMap[repairPriority] || 'MEDIUM',
+          description: repairDesc.trim() || `Preferred Window: ${repairPreferredWindow}`,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not submit repair request.';
+        Alert.alert('Request Failed', msg);
+        return;
+      }
+      const saved = await res.json();
+      const newTicket: MaintenanceTicketItem = {
+        id: saved.id,
+        title: saved.title || repairTitle.trim(),
+        category: saved.category || 'GENERAL',
+        priority: repairPriority,
+        status: 'New',
+        preferredWindow: repairPreferredWindow,
+        date: saved.createdAt ? String(saved.createdAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        desc: saved.description || repairDesc.trim() || 'No additional details provided.',
+        techName: 'Pending Dispatch',
+        eta: 'Scheduled within 24 hours',
+        location: tenantMeProfile?.leases?.[0]?.unit?.property?.name || 'Leased Property',
+        comments: [],
+        urgency: repairPriority === 'Emergency' || repairPriority === 'Urgent' ? 'Urgent' : 'Standard',
+        stage: 'submitted',
+      };
 
-    Alert.alert(
-      'Service Request Registered! 🔧',
-      `Ticket #${newId} has been registered and dispatched to maintenance.\nPriority: ${repairPriority}\nPreferred Window: ${repairPreferredWindow}`
-    );
+      setTickets((prev) => [newTicket, ...prev]);
+      setShowSubmitRepairModal(false);
+      setShowAiDiyTips(false);
+      setRepairTitle('');
+      setRepairDesc('');
+      setHasPhotoAttached(false);
+
+      Alert.alert(
+        'Service Request Registered!',
+        `Ticket #${String(saved.id).slice(0, 8).toUpperCase()} has been persisted and sent to maintenance.`
+      );
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to submit repair request.');
+    }
   };
 
   const handleSendTicketComment = () => {
@@ -1559,12 +1627,18 @@ export function TenantPortalContent({
     return unitMatch && residentMatch;
   };
 
-  const handleNotificationTap = (n: TenantNotification) => {
-    // Mark selected notification as read immediately
+  const handleNotificationTap = async (n: TenantNotification) => {
+    // Mark selected notification as read on backend + local state
     setNotifications((prev) =>
       prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
     );
     setShowNotifModal(false);
+
+    try {
+      await apiFetch(`/api/v1/notifications/${n.id}/read`, { method: 'PATCH' });
+    } catch {
+      // Non-blocking: UI already optimistic and redirect continues
+    }
 
     // Smart auto-redirect action to target module
     if (n.type === 'rent') {
@@ -1580,17 +1654,37 @@ export function TenantPortalContent({
     }
   };
 
-  const handleMarkSingleNotificationRead = (id: string, e?: any) => {
+  const handleMarkSingleNotificationRead = async (id: string, e?: any) => {
     if (e && e.stopPropagation) e.stopPropagation();
+    const prevSnapshot = notifications;
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, read: true } : item))
     );
+    try {
+      const res = await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+      if (!res.ok) {
+        setNotifications(prevSnapshot);
+      }
+    } catch {
+      setNotifications(prevSnapshot);
+    }
   };
 
-  const handleMarkAllNotificationsRead = () => {
-    // PATCH /portal/tenant/notifications/all/read
+  const handleMarkAllNotificationsRead = async () => {
+    const prevSnapshot = notifications;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    Alert.alert('All Marked as Read ✓', 'All residency notifications have been marked as seen.');
+    try {
+      const res = await apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' });
+      if (!res.ok) {
+        setNotifications(prevSnapshot);
+        Alert.alert('Update Failed', 'Could not mark all notifications as read.');
+        return;
+      }
+      Alert.alert('All Marked as Read ✓', 'All residency notifications have been marked as seen.');
+    } catch {
+      setNotifications(prevSnapshot);
+      Alert.alert('Network Error', 'Unable to reach server to mark notifications as read.');
+    }
   };
 
   const handleClearAllReadNotifications = () => {
@@ -1646,7 +1740,7 @@ export function TenantPortalContent({
     setProfileMode('edit');
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     if (!editFirstName.trim() || !editLastName.trim()) {
       Alert.alert('Required Fields', 'First Name and Last Name are required.');
       return;
@@ -1656,20 +1750,36 @@ export function TenantPortalContent({
       return;
     }
 
-    setTenantFirstName(editFirstName.trim());
-    setTenantLastName(editLastName.trim());
     const fullName = `${editFirstName.trim()} ${editLastName.trim()}`;
-    setTenantName(fullName);
-    setTenantPhone(editPhone.trim());
-    setTenantLanguage(editLanguage);
+    try {
+      const res = await apiFetch('/api/v1/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName,
+          phone: editPhone.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Update Failed', err?.message || 'Could not update profile.');
+        return;
+      }
+      setTenantFirstName(editFirstName.trim());
+      setTenantLastName(editLastName.trim());
+      setTenantName(fullName);
+      setTenantPhone(editPhone.trim());
+      setTenantLanguage(editLanguage);
 
-    setProfileSuccessMsg('Tenant profile details updated successfully.');
-    Alert.alert('Profile Saved ✓', 'Tenant profile details updated successfully.');
-    setProfileMode('view');
+      setProfileSuccessMsg('Tenant profile details updated successfully.');
+      Alert.alert('Profile Saved', 'Tenant profile details updated successfully.');
+      setProfileMode('view');
 
-    setTimeout(() => {
-      setProfileSuccessMsg(null);
-    }, 4000);
+      setTimeout(() => {
+        setProfileSuccessMsg(null);
+      }, 4000);
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to update profile.');
+    }
   };
 
   const handleStartResetPassword = () => {
@@ -1683,13 +1793,13 @@ export function TenantPortalContent({
     setProfileMode('password');
   };
 
-  const handleUpdatePassword = () => {
+  const handleUpdatePassword = async () => {
     if (!currentPassword.trim()) {
       setPasswordError('Please enter your current active password.');
       return;
     }
-    if (newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters in length.');
+    if (newPassword.trim().length < 8) {
+      setPasswordError('New password must be at least 8 characters in length.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -1697,17 +1807,33 @@ export function TenantPortalContent({
       return;
     }
 
-    setPasswordError(null);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setProfileSuccessMsg('Password reset successfully!');
-    Alert.alert('Password Updated 🔒', 'Your security password has been updated successfully.');
+    try {
+      const res = await apiFetch('/api/v1/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: currentPassword.trim(),
+          newPassword: newPassword.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setPasswordError(err?.message || 'Password reset failed.');
+        return;
+      }
+      setPasswordError(null);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setProfileSuccessMsg('Password reset successfully!');
+      Alert.alert('Password Updated', 'Your security password has been updated successfully.');
 
-    setTimeout(() => {
-      setProfileMode('view');
-      setProfileSuccessMsg(null);
-    }, 2500);
+      setTimeout(() => {
+        setProfileMode('view');
+        setProfileSuccessMsg(null);
+      }, 2500);
+    } catch {
+      setPasswordError('Network error updating password.');
+    }
   };
 
   const handleSavePermits = () => {
@@ -1720,26 +1846,45 @@ export function TenantPortalContent({
     }, 4000);
   };
 
-  const handleCreateVisitorPass = () => {
+  const handleCreateVisitorPass = async () => {
     if (!newGuestName.trim()) {
       Alert.alert('Guest Name Required', 'Please enter your guest name.');
       return;
     }
-    const newPass: VisitorPass = {
-      id: `vp-${Date.now()}`,
-      guestName: newGuestName.trim(),
-      vehiclePlate: newGuestPlate.trim() || 'No Vehicle',
-      validDate: 'Today (Valid 24h)',
-      pin: `${Math.floor(1000 + Math.random() * 9000)}`,
-      status: 'Active',
-    };
-    setVisitorPasses([newPass, ...visitorPasses]);
-    setNewGuestName('');
-    setNewGuestPlate('');
-    Alert.alert(
-      'Visitor Pass Issued! 🎟️',
-      `Guest: ${newPass.guestName}\nOne-Time Gate PIN: ${newPass.pin}\n\nShare this PIN or QR pass with your guest for entrance security scanning.`
-    );
+    try {
+      const res = await apiFetch('/api/v1/tenants/services/gate-passes', {
+        method: 'POST',
+        body: JSON.stringify({
+          visitorName: newGuestName.trim(),
+          purpose: newGuestPlate.trim() ? `Vehicle: ${newGuestPlate.trim()}` : undefined,
+          visitDate: new Date().toISOString().slice(0, 10),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not issue visitor pass.';
+        Alert.alert('Visitor Pass Failed', msg);
+        return;
+      }
+      const saved = await res.json();
+      const newPass: VisitorPass = {
+        id: saved.id,
+        guestName: saved.visitorName || newGuestName.trim(),
+        vehiclePlate: newGuestPlate.trim() || 'No Vehicle',
+        validDate: saved.visitDate ? String(saved.visitDate).slice(0, 10) : 'Today (Valid 24h)',
+        pin: saved.passCode || 'GP-PASS',
+        status: 'Active',
+      };
+      setVisitorPasses((prev) => [newPass, ...prev]);
+      setNewGuestName('');
+      setNewGuestPlate('');
+      Alert.alert(
+        'Visitor Pass Issued!',
+        `Guest: ${newPass.guestName}\nGate Code: ${newPass.pin}`
+      );
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to issue visitor pass.');
+    }
   };
 
   const handleAiAsk = (query: string) => {

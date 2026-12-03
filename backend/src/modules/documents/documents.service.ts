@@ -116,10 +116,13 @@ export class DocumentsService {
       }
     }
 
-    const propertyScope: Prisma.PropertyWhereInput = {
+    const basePropertyScope: Prisma.PropertyWhereInput = {
       companyId,
       ...(ownerId ? { ownerId } : {}),
       ...(managerId ? { managerId } : {}),
+    };
+    const tenantScopedPropertyWhere: Prisma.PropertyWhereInput = {
+      ...basePropertyScope,
       ...(isTenant && ownTenantId
         ? { units: { some: { leases: { some: { tenantId: ownTenantId } } } } }
         : {}),
@@ -127,7 +130,7 @@ export class DocumentsService {
 
     if (refs.propertyId) {
       const prop = await this.prisma.property.findFirst({
-        where: { id: refs.propertyId, ...propertyScope },
+        where: { id: refs.propertyId, ...tenantScopedPropertyWhere },
         select: { id: true },
       });
       if (!prop) throw new NotFoundException('Referenced property not found in authorized scope');
@@ -137,7 +140,7 @@ export class DocumentsService {
         where: ownerId || managerId
           ? {
               id: refs.tenantId,
-              leases: { some: { unit: { property: propertyScope } } },
+              leases: { some: { unit: { property: basePropertyScope } } },
             }
           : {
               id: refs.tenantId,
@@ -155,7 +158,7 @@ export class DocumentsService {
       const lease = await this.prisma.lease.findFirst({
         where: {
           id: refs.leaseId,
-          unit: { property: propertyScope },
+          unit: { property: basePropertyScope },
           ...(isTenant && uploadedByUserId ? { tenant: { userId: uploadedByUserId } } : {}),
         },
         select: { id: true },

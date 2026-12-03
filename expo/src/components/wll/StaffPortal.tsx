@@ -476,46 +476,77 @@ export function StaffPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const res = await apiFetch('/api/v1/maintenance/requests');
-        if (!res.ok) return;
-        const data = await res.json();
+        const [woRes, propRes, meRes] = await Promise.all([
+          apiFetch('/api/v1/maintenance/work-orders'),
+          apiFetch('/api/v1/maintenance/assigned-properties'),
+          apiFetch('/api/v1/auth/me'),
+        ]);
+        if (meRes.ok) {
+          const me = await meRes.json();
+          if (me) {
+            setTechProfile((prev) => ({
+              ...prev,
+              name: me.fullName || prev.name,
+              email: me.email || prev.email,
+              phone: me.phone || prev.phone,
+            }));
+            setEditName(me.fullName || '');
+            setEditPhone(me.phone || '');
+            setEditEmail(me.email || '');
+          }
+        }
+        if (propRes.ok) {
+          const props = await propRes.json();
+          if (Array.isArray(props)) {
+            const propNames = props.map((p: any) => p.property?.name || p.name).filter(Boolean).join(', ');
+            if (propNames) {
+              setTechProfile((prev) => ({ ...prev, assignedProperties: propNames }));
+            }
+          }
+        }
+        if (!woRes.ok) return;
+        const data = await woRes.json();
         if (!Array.isArray(data)) return;
-        const mapped: StaffTask[] = data.map((m: any) => ({
-          id: m.id,
-          woNumber: m.workOrderNo || `WO-${String(m.id).slice(-4).toUpperCase()}`,
-          title: m.title || 'Maintenance Task',
-          description: m.description || '',
-          property: m.propertyName || m.property?.name || 'Property',
-          unit: m.unitNumber || m.unit?.unitNumber || 'Unit',
-          tenantName: m.tenantName || 'Resident',
-          tenantPhone: m.tenantPhone || '',
-          tenantEmail: m.tenantEmail || '',
+        const mapped: StaffTask[] = data.map((w: any) => ({
+          id: w.id,
+          woNumber: w.workOrderNo || `WO-${String(w.id).slice(-4).toUpperCase()}`,
+          title: w.request?.title || w.title || 'Maintenance Task',
+          description: w.instructions || w.request?.description || '',
+          property: w.request?.property?.name || 'Property',
+          unit: w.request?.unit?.unitNumber || 'Unit',
+          tenantName: w.request?.tenant?.name || 'Resident',
+          tenantPhone: '',
+          tenantEmail: '',
           preferredTime: 'Morning (9 AM - 12 PM)',
-          category: m.category || 'General',
+          category: w.request?.category || 'General',
           priority:
-            m.priority === 'URGENT'
+            w.request?.priority === 'URGENT'
               ? 'Urgent'
-              : m.priority === 'HIGH'
+              : w.request?.priority === 'HIGH'
                 ? 'High'
-                : m.priority === 'LOW'
+                : w.request?.priority === 'LOW'
                   ? 'Low'
                   : 'Medium',
           status:
-            m.status === 'COMPLETED'
+            w.status === 'COMPLETED'
               ? 'Completed'
-              : m.status === 'IN_PROGRESS'
+              : w.status === 'IN_PROGRESS'
                 ? 'In Progress'
-                : m.status === 'CANCELLED'
+                : w.status === 'CANCELLED'
                   ? 'Rejected'
                   : 'Assigned',
-          scheduledDate: m.createdAt ? String(m.createdAt).slice(0, 10) : 'Today',
-          estimatedBudget: Number(m.estimatedCost || 0),
-          actualCost: Number(m.actualCost || 0),
+          scheduledDate: w.scheduledDate
+            ? String(w.scheduledDate).slice(0, 10)
+            : w.createdAt
+              ? String(w.createdAt).slice(0, 10)
+              : 'Today',
+          estimatedBudget: Number(w.request?.estimatedCost || 0),
+          actualCost: Number(w.actualCost || 0),
           extraExpenses: 0,
         }) as unknown as StaffTask);
         setTasks(mapped);
       } catch {
-        // Keep local fallback when offline
+        // Keep empty list when offline
       }
     })();
   }, []);
@@ -706,8 +737,32 @@ export function StaffPortalContent({
     }
   };
 
+  const syncWorkOrderUpdate = async (
+    workOrderId: string,
+    payload: { status?: string; actualCost?: number; instructions?: string },
+  ): Promise<boolean> => {
+    try {
+      const res = await apiFetch(`/api/v1/maintenance/work-orders/${workOrderId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Work order update failed';
+        Alert.alert('Update Failed', msg);
+        return false;
+      }
+      return true;
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to update work order.');
+      return false;
+    }
+  };
+
   // 2. Accept Work Order (New -> Assigned)
-  const handleAcceptTask = (task: StaffTask) => {
+  const handleAcceptTask = async (task: StaffTask) => {
+    const ok = await syncWorkOrderUpdate(task.id, { status: 'SCHEDULED' });
+    if (!ok) return;
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, status: 'Assigned' as TaskStatus } : t))
     );
@@ -728,12 +783,15 @@ export function StaffPortalContent({
   };
 
   // 4. Submit Rejection
-  const handleSubmitRejection = () => {
+  const handleSubmitRejection = async () => {
     if (!taskToReject) return;
     if (!rejectionReasonInput.trim()) {
       Alert.alert('Required Field', 'Please provide a clear reason for declining this work order.');
       return;
     }
+
+    const ok = await syncWorkOrderUpdate(taskToReject.id, { status: 'CANCELLED' });
+    if (!ok) return;
 
     setTasks((prev) =>
       prev.map((t) =>
@@ -765,7 +823,7 @@ export function StaffPortalContent({
   };
 
   // 5. Start Work (Assigned -> In Progress)
-  const handleStartWork = (task: StaffTask) => {
+  const handleStartWork = async (task: StaffTask) => {
     if (!onDuty) {
       Alert.alert(
         'Off Duty Alert',
@@ -773,6 +831,9 @@ export function StaffPortalContent({
       );
       return;
     }
+
+    const ok = await syncWorkOrderUpdate(task.id, { status: 'IN_PROGRESS' });
+    if (!ok) return;
 
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, status: 'In Progress' as TaskStatus } : t))
@@ -801,7 +862,7 @@ export function StaffPortalContent({
   };
 
   // 7. Submit Resolution & Complete Job
-  const handleSubmitCompletion = () => {
+  const handleSubmitCompletion = async () => {
     if (!taskToComplete) return;
     const labor = parseFloat(actualLaborCost) || 0;
     const extra = parseFloat(extraExpensesInput) || 0;
@@ -810,6 +871,12 @@ export function StaffPortalContent({
       Alert.alert('Required Field', 'Please provide brief resolution notes of what was repaired.');
       return;
     }
+
+    const ok = await syncWorkOrderUpdate(taskToComplete.id, {
+      status: 'COMPLETED',
+      actualCost: labor + extra,
+    });
+    if (!ok) return;
 
     setTasks((prev) =>
       prev.map((t) =>
@@ -871,39 +938,56 @@ export function StaffPortalContent({
     );
   };
 
-  // 10. Save Profile Details (with loading & success banner)
-  const handleSaveProfile = () => {
+  // 10. Save Profile Details (persisted to backend PATCH /api/v1/auth/me)
+  const handleSaveProfile = async () => {
     if (!editName.trim()) {
       setProfileErrorMsg('Full name cannot be empty.');
       return;
     }
     setProfileErrorMsg(null);
     setIsSavingProfile(true);
-    setTimeout(() => {
+    try {
+      const res = await apiFetch('/api/v1/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: editName.trim(),
+          phone: editPhone.trim() || undefined,
+          email: editEmail.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setProfileErrorMsg(err?.message || 'Could not update profile.');
+        return;
+      }
       setTechProfile((prev) => ({
         ...prev,
         name: editName.trim(),
         phone: editPhone.trim(),
+        email: editEmail.trim() || prev.email,
         specialty: editSpecialty.trim(),
       }));
-      setIsSavingProfile(false);
       setProfileSuccessMsg('Staff profile updated successfully.');
       setProfileTab('view');
       setTimeout(() => {
         setProfileSuccessMsg(null);
       }, 4000);
-    }, 600);
+    } catch {
+      setProfileErrorMsg('Network error updating profile.');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
-  // 11. Update Password (with strict 6-char validation & matching check)
-  const handleUpdatePassword = () => {
+  // 11. Update Password (persisted to backend POST /api/v1/auth/change-password)
+  const handleUpdatePassword = async () => {
     setProfileErrorMsg(null);
     if (!oldPass) {
       setProfileErrorMsg('Current password is required.');
       return;
     }
-    if (newPass.length < 6) {
-      setProfileErrorMsg('New password must be at least 6 characters.');
+    if (newPass.trim().length < 8) {
+      setProfileErrorMsg('New password must be at least 8 characters.');
       return;
     }
     if (newPass !== confirmPass) {
@@ -912,8 +996,16 @@ export function StaffPortalContent({
     }
 
     setIsUpdatingPassword(true);
-    setTimeout(() => {
-      setIsUpdatingPassword(false);
+    try {
+      const res = await apiFetch('/api/v1/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: oldPass, newPassword: newPass.trim() }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setProfileErrorMsg(err?.message || 'Password reset failed.');
+        return;
+      }
       setProfileSuccessMsg('Password reset successfully!');
       setOldPass('');
       setNewPass('');
@@ -922,7 +1014,11 @@ export function StaffPortalContent({
         setProfileSuccessMsg(null);
         setProfileTab('view');
       }, 2500);
-    }, 700);
+    } catch {
+      setProfileErrorMsg('Network error updating password.');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
 
   // 12. Sign Out
@@ -932,8 +1028,8 @@ export function StaffPortalContent({
       {
         text: t('signOut'),
         style: 'destructive',
-        onPress: () => {
-          roleStore.setRole('property_manager');
+        onPress: async () => {
+          await roleStore.logout();
           router.replace('/(auth)/login' as any);
         },
       },

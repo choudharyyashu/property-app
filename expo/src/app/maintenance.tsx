@@ -418,7 +418,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
               const u = String(st || '').toUpperCase();
               if (u === 'COMPLETED') return 'Completed';
               if (u === 'IN_PROGRESS') return 'In Progress';
-              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Dispatched';
+              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Pending';
               return 'Pending';
             };
             setTickets(
@@ -447,7 +447,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
               const u = String(st || '').toUpperCase();
               if (u === 'COMPLETED') return 'Completed';
               if (u === 'IN_PROGRESS') return 'In Progress';
-              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Dispatched';
+              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Pending';
               return 'Pending';
             };
             setWorkOrders(

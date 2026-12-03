@@ -2,7 +2,7 @@
 
 **Project:** WhatsLandlord (`whatslandlordapp`)  
 **Date:** 2026-11-27  
-**Mode:** STRICT READ-ONLY TECHNOLOGY VERIFICATION (No code, packages, or folders created/modified)
+**Mode:** STRICT READ-ONLY  TECHNOLOGY VERIFICATION (No code, packages, or folders created/modified)
 
 ---
 
