@@ -184,6 +184,14 @@ export function GlobalNavigationDrawer() {
       ],
     },
     {
+      id: 'Property Managers',
+      label: 'Property Managers',
+      icon: 'people-circle-outline',
+      action: () => {
+        router.push('/managers' as any);
+      },
+    },
+    {
       id: 'Owners',
       label: role === 'owner' ? 'My Payouts' : 'Owners',
       icon: 'person-circle-outline',

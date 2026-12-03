@@ -48,6 +48,7 @@ function defaultMatrixPerm(role, mod) {
 const ALL_DRAWER_MENUS = [
   'Overview',
   'Properties',
+  'Property Managers',
   'Tenants',
   'Owners',
   'Leasing',
@@ -75,6 +76,7 @@ test('Drawer permissions: OWNER sees only authorized owner menus (no Settings by
   assert.deepEqual(visible, [
     'Overview',
     'Properties',
+    'Property Managers',
     'Owners',
     'Communications',
     'Documents',

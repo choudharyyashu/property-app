@@ -75,3 +75,40 @@ test('roleStore.logout clears all user/company/RBAC caches while preserving app 
     assert.equal(clearedBlock.includes(prefKey), false, `Preference key ${prefKey} must be preserved on logout`);
   }
 });
+
+test('Portals and i18n remove hardcoded dummy records and fallback demo datasets', () => {
+  const tenantPortalSrc = readExpo('src/components/wll/TenantPortal.tsx');
+  const i18nSrc = readExpo('src/utils/i18n.ts');
+  const staffSrc = readExpo('src/components/wll/StaffPortal.tsx');
+  const ownerSrc = readExpo('src/components/wll/OwnerPortal.tsx');
+  const maintSrc = readExpo('src/app/maintenance.tsx');
+
+  for (const forbidden of [
+    'test new fan',
+    'David Miller • PIN: 4912',
+    'Smart Locker #14 • PIN: 8821',
+    '$18,500.00',
+    'RCP-847291-ZTR',
+    'tenant_ledger_sarah_connor',
+  ]) {
+    assert.equal(tenantPortalSrc.includes(forbidden), false, `TenantPortal must not contain hardcoded "${forbidden}"`);
+  }
+
+  assert.equal(i18nSrc.includes('David Miller'), false);
+  assert.equal(i18nSrc.includes('Smart Locker #14'), false);
+  assert.equal(staffSrc.includes('const INITIAL_STAFF_TASKS'), false);
+  assert.equal(maintSrc.includes('const INITIAL_SERVICE_TICKETS'), false);
+  assert.equal(maintSrc.includes('const INITIAL_WORK_ORDERS'), false);
+  assert.equal(ownerSrc.includes('Divyansh Pal 2'), false);
+});
+
+test('Owner Property Managers route (/managers) is restricted exclusively to owner role and wired to backend /users API', () => {
+  const managersSrc = readExpo('src/app/managers.tsx');
+  const drawerSrc = readExpo('src/components/wll/GlobalNavigationDrawer.tsx');
+  assert.equal(managersSrc.includes("ROUTE_ALLOWED_ROLES['/managers']"), true);
+  assert.equal(managersSrc.includes("role: 'PROPERTY_MANAGER'"), true);
+  assert.equal(managersSrc.includes('/api/v1/users?role=PROPERTY_MANAGER'), true);
+  assert.equal(managersSrc.includes('/assign-manager'), true);
+  assert.equal(drawerSrc.includes("router.push('/managers'"), true);
+});
+

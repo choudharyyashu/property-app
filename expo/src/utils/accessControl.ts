@@ -6,6 +6,7 @@ export const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
   Properties: 'Properties',
   Tenants: 'Tenants',
   Owners: 'Owners (Owner Payouts)',
+  'Property Managers': 'Properties',
   Leasing: 'Leasing',
   Maintenance: 'Maintenance',
   Accounting: 'Accounting (Vendor Bills & Ledgers)',
@@ -22,7 +23,7 @@ export const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
  */
 export const ROLE_ALLOWED_DRAWER_MENUS: Record<AppUserRole, readonly string[]> = {
   super_admin: ['Overview', 'Owners', 'Settings'],
-  owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
+  owner: ['Overview', 'Properties', 'Property Managers', 'Owners', 'Communications', 'Documents', 'Reports'],
   property_manager: [
     'Overview',
     'Properties',
@@ -50,6 +51,7 @@ export const ROUTE_ALLOWED_ROLES = {
   '/settings': ['super_admin', 'property_manager'] as readonly AppUserRole[],
   '/communications': ['property_manager', 'owner', 'tenant', 'staff'] as readonly AppUserRole[],
   '/property/[id]': ['super_admin', 'property_manager', 'owner'] as readonly AppUserRole[],
+  '/managers': ['owner'] as readonly AppUserRole[],
 } as const;
 
 export function canViewDrawerMenu(
@@ -63,6 +65,9 @@ export function canViewDrawerMenu(
   }
 
   if (menuId === 'Owners' && role !== 'owner' && role !== 'super_admin') {
+    return false;
+  }
+  if (menuId === 'Property Managers' && role !== 'owner') {
     return false;
   }
 
