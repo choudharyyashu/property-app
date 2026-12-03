@@ -56,7 +56,7 @@ describe('P0.4 Security Remediation — COLLECTION Removal & STAFF Maintenance S
       );
     });
 
-    it('preserves ADMIN, PROPERTY_MANAGER, OWNER, and TENANT scoping in MaintenanceService.findAll()', async () => {
+    it('preserves SUPER_ADMIN, PROPERTY_MANAGER, OWNER, and TENANT scoping in MaintenanceService.findAll()', async () => {
       const prisma = createMockPrisma();
       const service = new MaintenanceService(prisma);
 
@@ -131,13 +131,13 @@ describe('P0.4 Security Remediation — COLLECTION Removal & STAFF Maintenance S
           }),
         ),
       ).toBe(true);
-      expect(
+      expect(() =>
         guard.canActivate(
           createMockContext(BillingController.prototype.createInvoice, BillingController, {
             role: 'ADMIN',
           }),
         ),
-      ).toBe(true);
+      ).toThrow(ForbiddenException);
       expect(
         guard.canActivate(
           createMockContext(BillingController.prototype.findAllInvoices, BillingController, {
@@ -168,7 +168,7 @@ describe('P0.4 Security Remediation — COLLECTION Removal & STAFF Maintenance S
       ).toBe(true);
     });
 
-    it('does not assign COLLECTION role when creating a user in UsersService', async () => {
+    it('rejects COLLECTION and ADMIN role assignment when creating a user in UsersService', async () => {
       const prisma = {
         user: {
           findUnique: jest.fn().mockResolvedValue(null),
@@ -183,23 +183,31 @@ describe('P0.4 Security Remediation — COLLECTION Removal & STAFF Maintenance S
       } as any;
       const usersService = new UsersService(prisma);
 
-      await usersService.createForCompany(
-        'comp-a',
-        {
-          fullName: 'Test User',
-          email: 'testuser@example.com',
-          role: 'COLLECTION',
-        },
-        'ADMIN',
-      );
+      await expect(
+        usersService.createForCompany(
+          'comp-a',
+          {
+            fullName: 'Test User',
+            email: 'testuser@example.com',
+            role: 'COLLECTION',
+          },
+          'OWNER',
+        ),
+      ).rejects.toThrow(ForbiddenException);
 
-      expect(prisma.user.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            role: UserRole.PROPERTY_MANAGER,
-          }),
-        }),
-      );
+      await expect(
+        usersService.createForCompany(
+          'comp-a',
+          {
+            fullName: 'Test Admin',
+            email: 'testadmin@example.com',
+            role: 'ADMIN',
+          },
+          'SUPER_ADMIN',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
   });
 });

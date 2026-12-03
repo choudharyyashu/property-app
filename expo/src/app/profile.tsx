@@ -167,12 +167,11 @@ export default function ProfileScreen() {
       }
       const updated = await res.json();
       await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(updated));
+      Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
+      setActiveTab('overview');
     } catch {
-      // Cached AsyncStorage update still persists locally
+      Alert.alert('Network Error', 'Could not reach server to update your profile.');
     }
-
-    Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
-    setActiveTab('overview');
   };
 
   const handleUpdatePassword = async () => {
@@ -230,18 +229,26 @@ export default function ProfileScreen() {
           </TouchableOpacity>
           <View>
             <Text style={styles.headerTitle}>
-              {role === 'property_manager'
-                ? 'Property Manager Profile'
-                : role === 'owner'
-                ? 'Property Owner Profile'
-                : 'Resident Profile'}
+              {role === 'super_admin'
+                ? 'Super Admin Profile'
+                : role === 'property_manager'
+                  ? 'Property Manager Profile'
+                  : role === 'owner'
+                    ? 'Property Owner Profile'
+                    : role === 'staff'
+                      ? 'Maintenance Staff Profile'
+                      : 'Resident Profile'}
             </Text>
             <Text style={styles.headerSubtitle}>
-              {role === 'property_manager'
-                ? 'Licensed Asset Management'
-                : role === 'owner'
-                ? 'Portfolio Investor'
-                : 'Active Resident Portal'}
+              {role === 'super_admin'
+                ? 'Platform Oversight'
+                : role === 'property_manager'
+                  ? 'Licensed Asset Management'
+                  : role === 'owner'
+                    ? 'Portfolio Investor'
+                    : role === 'staff'
+                      ? 'Field Maintenance Operations'
+                      : 'Active Resident Portal'}
             </Text>
           </View>
         </View>

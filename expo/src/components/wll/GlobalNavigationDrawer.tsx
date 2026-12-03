@@ -71,9 +71,15 @@ export function GlobalNavigationDrawer() {
   };
 
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
+    super_admin: ['Overview', 'Settings'],
     owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
+<<<<<<< HEAD
     tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
     staff: ['Overview', 'Maintenance', 'Communications'],
+=======
+    tenant: ['Overview', 'Documents', 'Communications'],
+    staff: ['Overview', 'Communications'],
+>>>>>>> 2e28c7f0292ba1f8a3d4b55780752bbcf4622d47
   };
 
   const canViewDrawerItem = (id: string) => {
@@ -105,8 +111,8 @@ export function GlobalNavigationDrawer() {
   const handleLogOut = () => {
     drawerStore.close();
 
-    const doLogout = () => {
-      roleStore.setRole('property_manager');
+    const doLogout = async () => {
+      await roleStore.logout();
       router.replace('/(auth)/login' as any);
     };
 
@@ -483,8 +489,6 @@ export function GlobalNavigationDrawer() {
                     ? 'Tenant'
                     : role === 'super_admin'
                     ? 'Super Admin'
-                    : role === 'admin'
-                    ? 'Admin'
                     : role === 'staff'
                     ? 'Maintenance Staff'
                     : role === 'owner'

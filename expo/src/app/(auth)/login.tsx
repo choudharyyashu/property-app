@@ -161,32 +161,25 @@ export default function LoginScreen() {
         signal: controller.signal,
       });
 
-      // Phase 1 backend does not expose /api/v1/auth/login yet (returns 404).
-      // Fall back to demo portal access until Phase 2 Auth is implemented.
-      if (response.status === 404) {
-        navigateToPortal(selectedRole);
-        return;
-      }
-
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        throw new Error(data.message || 'Invalid email or password');
+        const msg = Array.isArray(data?.error?.message)
+          ? data.error.message[0]
+          : data?.message || 'Invalid email or password';
+        throw new Error(msg);
       }
 
-      // Store JWT token and user profile
-      if (data.accessToken) {
-        await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
-        if (data.user) {
-          await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
-        }
+      if (!data?.accessToken || !data?.user?.role) {
+        throw new Error('Authentication server did not return a valid session token.');
       }
 
-      // Sync role from backend response or keep selected role
-      const backendRole = (data.user?.role || selectedRole).toLowerCase() as AppUserRole;
+      await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
+      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
+
+      const backendRole = String(data.user.role).toLowerCase() as AppUserRole;
       navigateToPortal(backendRole);
     } catch (err: any) {
-      // Network unreachable / timeout when running standalone mobile demo without backend auth
       const isNetworkOrTimeout =
         err?.name === 'AbortError' ||
         err instanceof TypeError ||
@@ -195,11 +188,11 @@ export default function LoginScreen() {
         );
 
       if (isNetworkOrTimeout) {
-        navigateToPortal(selectedRole);
+        setErrorMsg('Cannot reach authentication server. Please verify backend connectivity and try again.');
         return;
       }
 
-      setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
+      setErrorMsg(err?.message || 'Authentication failed. Please check your credentials.');
     } finally {
       clearTimeout(timeoutId);
       setLoading(false);
@@ -498,21 +491,23 @@ export default function LoginScreen() {
                 )}
               </TouchableOpacity>
 
-              {/* Secondary Action Button */}
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(auth)/signup',
-                    params: { role: selectedRole },
-                  } as any)
-                }
-                activeOpacity={0.85}
-              >
-                <Text style={styles.secondaryButtonText}>
-                  Create New Account for {currentRoleItem.portalName}
-                </Text>
-              </TouchableOpacity>
+              {/* Secondary Action Button — only for self-registrable roles */}
+              {['owner', 'property_manager', 'tenant'].includes(selectedRole) && (
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(auth)/signup',
+                      params: { role: selectedRole },
+                    } as any)
+                  }
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    Create New Account for {currentRoleItem.portalName}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Bottom Footer Credits */}

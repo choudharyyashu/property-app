@@ -115,10 +115,19 @@ export class ExpensesService {
 
     if (dto.workOrderId) {
       const wo = await this.prisma.workOrder.findFirst({
-        where: { id: dto.workOrderId, request: { property: { companyId } } },
+        where: {
+          id: dto.workOrderId,
+          request: {
+            propertyId: dto.propertyId,
+            property: {
+              companyId,
+              ...(managerId ? { managerId } : {}),
+            },
+          },
+        },
         select: { id: true },
       });
-      if (!wo) throw new NotFoundException('Work order not found in company');
+      if (!wo) throw new NotFoundException('Work order not found on referenced property');
     }
 
     const paidAmount = dto.paidAmount ?? 0;

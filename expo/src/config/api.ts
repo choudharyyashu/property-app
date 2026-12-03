@@ -39,9 +39,10 @@ export function apiUrl(path: string): string {
 
 export async function getAuthHeaders(
   extraHeaders?: Record<string, string>,
+  isFormData = false,
 ): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...extraHeaders,
   };
 
@@ -62,7 +63,11 @@ export async function apiFetch(
   options: RequestInit & { timeoutMs?: number } = {},
 ): Promise<Response> {
   const { timeoutMs = 30000, headers, signal, ...rest } = options;
-  const authHeaders = await getAuthHeaders(headers as Record<string, string> | undefined);
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
+  const authHeaders = await getAuthHeaders(
+    headers as Record<string, string> | undefined,
+    isFormData,
+  );
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);

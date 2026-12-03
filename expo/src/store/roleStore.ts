@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { i18nStore, TenantLangCode } from '@/utils/i18n';
 
 export type AppUserRole =
@@ -6,8 +7,7 @@ export type AppUserRole =
   | 'property_manager'
   | 'owner'
   | 'tenant'
-  | 'staff'
-  | 'admin';
+  | 'staff';
 
 export type OwnerPortalMenu =
   | 'dashboard'
@@ -40,7 +40,6 @@ export type TenantPortalMenu =
 export function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
   const r = (raw || '').toUpperCase();
   if (r.includes('SUPER')) return 'super_admin';
-  if (r === 'ADMIN') return 'admin';
   if (r.includes('OWNER')) return 'owner';
   if (r.includes('TENANT')) return 'tenant';
   if (r.includes('STAFF') || r.includes('MAINT')) return 'staff';
@@ -129,6 +128,26 @@ export const roleStore = {
   getLanguage: (): TenantLangCode => i18nStore.getLanguage(),
   setLanguage: (lang: TenantLangCode) => i18nStore.setLanguage(lang),
   subscribeLanguage: (listener: (lang: TenantLangCode) => void) => i18nStore.subscribe(listener),
+
+  logout: async () => {
+    try {
+      await AsyncStorage.multiRemove(['@whatslandlord_access_token', '@whatslandlord_user']);
+    } catch {
+      // Ignore AsyncStorage cleanup errors
+    }
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('@whatslandlord_access_token');
+        window.localStorage.removeItem('@whatslandlord_user');
+      }
+    } catch {
+      // Ignore localStorage cleanup errors
+    }
+    currentOwnerMenu = 'dashboard';
+    currentStaffMenu = 'dashboard';
+    currentTenantMenu = 'dashboard';
+    roleStore.setRole('property_manager');
+  },
 };
 
 export function useAppRole(): [AppUserRole, (role: AppUserRole) => void] {

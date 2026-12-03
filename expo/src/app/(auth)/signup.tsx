@@ -23,7 +23,11 @@ const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
 export default function SignupScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
-  const signupRole: AppUserRole = (params.role as AppUserRole) || 'tenant';
+  const rawRole = (params.role as AppUserRole) || 'tenant';
+  const signupRole: AppUserRole =
+    rawRole === 'owner' || rawRole === 'property_manager' || rawRole === 'tenant'
+      ? rawRole
+      : 'tenant';
   const isOwner = signupRole === 'owner';
   const isPropertyManager = signupRole === 'property_manager';
 
@@ -54,7 +58,6 @@ export default function SignupScreen() {
 
     const backendRoleMap: Record<AppUserRole, string> = {
       super_admin: 'SUPER_ADMIN',
-      admin: 'ADMIN',
       property_manager: 'PROPERTY_MANAGER',
       owner: 'OWNER',
       tenant: 'TENANT',
@@ -102,18 +105,22 @@ export default function SignupScreen() {
         return;
       }
 
-      if (data.accessToken) {
-        await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
-        if (data.user) {
-          await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
-        }
+      if (!data?.accessToken || !data?.user?.role) {
+        Alert.alert('Registration Failed', 'Server did not return a valid authentication session.');
+        return;
       }
 
-      const resolvedRole = ((data.user?.role as string) || signupRole).toLowerCase() as AppUserRole;
+      await AsyncStorage.setItem('@whatslandlord_access_token', data.accessToken);
+      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
+
+      const resolvedRole = String(data.user.role).toLowerCase() as AppUserRole;
       completeActivation(resolvedRole);
     } catch (err) {
       if (isNetworkOrTimeoutError(err)) {
-        completeActivation(signupRole);
+        Alert.alert(
+          'Connection Error',
+          'Cannot reach registration server. Please check your connection and try again.',
+        );
         return;
       }
       Alert.alert('Registration Error', 'Could not create account. Please try again.');

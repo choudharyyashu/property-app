@@ -8,7 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
 
 @UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
-@Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+@Roles('SUPER_ADMIN', 'OWNER', 'PROPERTY_MANAGER')
 @Controller('settings')
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}

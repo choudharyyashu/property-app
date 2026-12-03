@@ -89,6 +89,59 @@ export class BillingService {
     const entCount = companies.filter((c) => (c.plan || '').toUpperCase().includes('ENTERPRISE')).length;
     const starterCount = Math.max(0, companies.length - proCount - entCount);
 
+    const ownerUsers = this.prisma.user.findMany
+      ? await this.prisma.user.findMany({
+          where: { role: 'OWNER' },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            companyId: true,
+            isVerified: true,
+            ownedProperties: {
+              select: {
+                id: true,
+                managerId: true,
+                units: {
+                  select: {
+                    leases: {
+                      where: { status: 'ACTIVE' },
+                      select: { tenantId: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+
+    const ownerPortfolios = ownerUsers.map((o) => {
+      const props = o.ownedProperties || [];
+      const managerIds = new Set(
+        props.map((p) => p.managerId).filter((id): id is string => Boolean(id)),
+      );
+      const tenantIds = new Set<string>();
+      for (const p of props) {
+        for (const u of p.units || []) {
+          for (const l of u.leases || []) {
+            if (l.tenantId) tenantIds.add(l.tenantId);
+          }
+        }
+      }
+      return {
+        ownerId: o.id,
+        fullName: o.fullName,
+        email: o.email,
+        companyId: o.companyId || null,
+        status: o.isVerified ? 'Active' : 'Suspended',
+        propertiesCount: props.length,
+        assignedManagersCount: managerIds.size,
+        tenantsCount: tenantIds.size,
+      };
+    });
+
     return {
       activeCompanies,
       totalCompanies,
@@ -111,6 +164,7 @@ export class BillingService {
         tenants: roleMap['TENANT'] || 0,
         staff: roleMap['STAFF'] || 0,
       },
+      ownerPortfolios,
       recentProperties: recentProperties.map((p) => ({
         id: p.id,
         name: p.name,
@@ -228,30 +282,27 @@ export class BillingService {
     });
   }
 
-  async findAllPayments(
+  private buildScopedPaymentWhere(
     companyId?: string,
-    tenantUserId?: string,
     managerId?: string,
     ownerId?: string,
-  ) {
+    tenantUserId?: string,
+  ): Prisma.RentPaymentWhereInput {
     const where: Prisma.RentPaymentWhereInput = {};
     if (managerId || ownerId) {
-      where.tenant = {
-        leases: {
-          some: {
-            unit: {
-              property: {
-                ...(companyId ? { companyId } : {}),
-                ...(managerId ? { managerId } : {}),
-                ...(ownerId ? { ownerId } : {}),
-              },
-            },
-          },
-        },
+      const propFilter: Prisma.PropertyWhereInput = {
+        ...(companyId ? { companyId } : {}),
+        ...(managerId ? { managerId } : {}),
+        ...(ownerId ? { ownerId } : {}),
       };
+      where.OR = [
+        { invoice: { lease: { unit: { property: propFilter } } } },
+        { invoiceId: null, tenant: { leases: { some: { unit: { property: propFilter } } } } },
+      ];
     } else if (companyId) {
       where.tenant = {
         OR: [
+          { companyId },
           { user: { companyId } },
           { leases: { some: { unit: { property: { companyId } } } } },
         ],
@@ -263,6 +314,16 @@ export class BillingService {
         userId: tenantUserId,
       };
     }
+    return where;
+  }
+
+  async findAllPayments(
+    companyId?: string,
+    tenantUserId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    const where = this.buildScopedPaymentWhere(companyId, managerId, ownerId, tenantUserId);
 
     const payments = await this.prisma.rentPayment.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
@@ -475,31 +536,53 @@ export class BillingService {
     };
   }
 
-  async getOwnerFinancialSummary(companyId?: string, ownerId?: string) {
+  async getOwnerFinancialSummary(companyId?: string, ownerId?: string, managerId?: string) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
     }
 
-    const propWhere = { companyId, ...(ownerId ? { ownerId } : {}) };
+    const propWhere: Prisma.PropertyWhereInput = {
+      companyId,
+      ...(ownerId ? { ownerId } : {}),
+      ...(managerId ? { managerId } : {}),
+    };
 
-    const [payments, workOrders, settings] = await Promise.all([
+    const paymentWhere = this.buildScopedPaymentWhere(companyId, managerId, ownerId);
+
+    const [payments, workOrders, expenses, settings] = await Promise.all([
       this.prisma.rentPayment.findMany({
         where: {
+          ...paymentWhere,
           status: PaymentStatus.PAID,
-          tenant: { leases: { some: { unit: { property: propWhere } } } },
         },
       }),
       this.prisma.workOrder.findMany({
         where: { request: { property: propWhere } },
       }),
+      this.prisma.expense?.findMany
+        ? this.prisma.expense.findMany({
+            where: {
+              companyId,
+              paymentStatus: { not: 'CANCELLED' },
+              property: propWhere,
+            },
+          })
+        : Promise.resolve([]),
       this.prisma.companySetting.findUnique({ where: { companyId } }),
     ]);
 
+    const convertedWorkOrderIds = new Set(
+      (expenses || []).map((e) => e.workOrderId).filter((id): id is string => Boolean(id)),
+    );
     const grossCents = payments.reduce((sum, p) => sum + toCents(Number(p.amount)), 0);
-    const expenseCents = workOrders.reduce(
-      (sum, w) => sum + (w.actualCost ? toCents(Number(w.actualCost)) : 0),
+    const expenseTableCents = (expenses || []).reduce(
+      (sum, e) => sum + (e.amount ? toCents(Number(e.amount)) : 0),
       0,
     );
+    const unlinkedWoCents = workOrders
+      .filter((w) => !convertedWorkOrderIds.has(w.id))
+      .reduce((sum, w) => sum + (w.actualCost ? toCents(Number(w.actualCost)) : 0), 0);
+    const expenseCents = expenseTableCents + unlinkedWoCents;
     const mgmtFeePct = settings ? Number(settings.mgmtFeePct) : 8.0;
 
     return calculateOwnerStatement(fromCents(grossCents), fromCents(expenseCents), mgmtFeePct);
@@ -577,40 +660,23 @@ export class BillingService {
     managerId?: string,
     ownerId?: string,
   ) {
-    const where: Prisma.RentPaymentWhereInput = { id };
-    if (managerId || ownerId) {
-      where.tenant = {
-        leases: {
-          some: {
-            unit: {
-              property: {
-                ...(companyId ? { companyId } : {}),
-                ...(managerId ? { managerId } : {}),
-                ...(ownerId ? { ownerId } : {}),
-              },
-            },
-          },
-        },
-      };
-    } else if (companyId) {
-      where.tenant = {
-        OR: [
-          { companyId },
-          { user: { companyId } },
-          { leases: { some: { unit: { property: { companyId } } } } },
-        ],
-      };
-    }
-    if (tenantUserId) {
-      where.tenant = {
-        ...(where.tenant as Prisma.TenantWhereInput | undefined),
-        userId: tenantUserId,
-      };
-    }
+    const scoped = this.buildScopedPaymentWhere(companyId, managerId, ownerId, tenantUserId);
+    const where: Prisma.RentPaymentWhereInput = { id, ...scoped };
     const payment = await this.prisma.rentPayment.findFirst({
       where,
       include: {
-        tenant: true,
+        tenant: ownerId
+          ? {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                status: true,
+                balance: true,
+              },
+            }
+          : true,
         invoice: { include: { lease: { include: { unit: { include: { property: true } } } } } },
       },
     });
@@ -631,20 +697,7 @@ export class BillingService {
     const invWhere: Prisma.RentInvoiceWhereInput = propScope
       ? { lease: { unit: { property: propScope } } }
       : {};
-    const payWhere: Prisma.RentPaymentWhereInput =
-      managerId || ownerId
-        ? { tenant: { leases: { some: { unit: { property: propScope } } } } }
-        : companyId
-        ? {
-            tenant: {
-              OR: [
-                { companyId },
-                { user: { companyId } },
-                { leases: { some: { unit: { property: { companyId } } } } },
-              ],
-            },
-          }
-        : {};
+    const payWhere = this.buildScopedPaymentWhere(companyId, managerId, ownerId);
 
     const [invoices, payments] = await Promise.all([
       this.prisma.rentInvoice.findMany({ where: invWhere }),
@@ -729,20 +782,8 @@ export class BillingService {
 
     const paymentWhere: Prisma.RentPaymentWhereInput = {
       paidDate: { gte: monthStart, lt: monthEnd },
+      ...this.buildScopedPaymentWhere(companyId, managerId, ownerId),
     };
-    if (managerId || ownerId) {
-      paymentWhere.tenant = {
-        leases: { some: { unit: { property: propScope } } },
-      };
-    } else if (companyId) {
-      paymentWhere.tenant = {
-        OR: [
-          { companyId },
-          { user: { companyId } },
-          { leases: { some: { unit: { property: { companyId } } } } },
-        ],
-      };
-    }
 
     const [activeLeases, monthPayments] = await Promise.all([
       this.prisma.lease.findMany({
@@ -824,10 +865,23 @@ export class BillingService {
     };
   }
 
-  async getMonthlyExpensesSummary(companyId?: string) {
+  async getMonthlyExpensesSummary(
+    companyId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    const propFilter: Prisma.PropertyWhereInput | undefined =
+      companyId || managerId || ownerId
+        ? {
+            ...(companyId ? { companyId } : {}),
+            ...(managerId ? { managerId } : {}),
+            ...(ownerId ? { ownerId } : {}),
+          }
+        : undefined;
 
     const expenseWhere: Prisma.ExpenseWhereInput = {
       paymentStatus: { not: 'CANCELLED' },
@@ -836,14 +890,17 @@ export class BillingService {
     if (companyId) {
       expenseWhere.companyId = companyId;
     }
+    if (managerId || ownerId) {
+      expenseWhere.property = propFilter;
+    }
 
     const woWhere: Prisma.WorkOrderWhereInput = {
       status: 'COMPLETED',
       completedDate: { gte: monthStart, lt: monthEnd },
       actualCost: { gt: 0 },
     };
-    if (companyId) {
-      woWhere.request = { property: { companyId } };
+    if (propFilter) {
+      woWhere.request = { property: propFilter };
     }
 
     const [expenses, workOrders] = await Promise.all([

@@ -19,7 +19,7 @@ import { FontFamilies } from '@/constants/theme';
 const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
 export default function ForgotPasswordScreen() {
-  const [email, setEmail] = useState('admin@gmail.com');
+  const [email, setEmail] = useState('');
 
   const handleReset = () => {
     Alert.alert(

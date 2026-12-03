@@ -89,7 +89,15 @@ interface StaffUser {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTab }) {
   const [role] = useAppRole();
-  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'admin';
+  const isAdminOrPm = role === 'property_manager' || role === 'super_admin' || role === 'owner';
+  const creatableRoles: string[] =
+    role === 'super_admin'
+      ? ['Owner']
+      : role === 'owner'
+        ? ['Property Manager']
+        : role === 'property_manager'
+          ? ['Tenant', 'Staff']
+          : [];
   const [tab, setTab] = useState<SettingsTab>(initialTab || 'Company Profile');
 
   // ── 1. Company Profile ─────────────────────────────────────────────────────
@@ -143,18 +151,28 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         // Ignore storage read errors
       }
 
+      if (!isAdminOrPm) {
+        setLoadingUsers(false);
+        return;
+      }
+
       try {
         const [res, usersRes] = await Promise.all([
-          apiFetch('/api/v1/settings'),
+          role === 'super_admin' ? Promise.resolve(null) : apiFetch('/api/v1/settings'),
           apiFetch('/api/v1/users'),
         ]);
-        if (res.ok) {
+        if (res && res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
           if (data?.gracePeriodDays !== undefined) setGrace(String(data.gracePeriodDays));
           if (data?.lateFeeAmount !== undefined) setFeeAmt(String(data.lateFeeAmount));
           if (data?.lateFeeType) {
-            setFeeType(data.lateFeeType === 'FLAT' ? 'Flat Fee ($)' : 'Percentage (%)');
+            const feeTypeUpper = String(data.lateFeeType).toUpperCase();
+            setFeeType(
+              feeTypeUpper === 'FLAT' || feeTypeUpper === 'FIXED'
+                ? 'Flat Fee ($)'
+                : 'Percentage (%)',
+            );
           }
         }
         if (usersRes.ok) {
@@ -211,7 +229,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       await apiFetch('/api/v1/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          lateFeeType: feeType.startsWith('Flat') ? 'FLAT' : 'PERCENTAGE',
+          lateFeeType: feeType.startsWith('Flat') ? 'FIXED' : 'PERCENTAGE',
           lateFeeAmount: Number(feeAmt) || 0,
           gracePeriodDays: parseInt(grace, 10) || 5,
         }),
@@ -232,6 +250,12 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const [pPhone, setPPhone] = useState('');
   const [pRole, setPRole] = useState(STAFF_ROLES[0]);
   const [pPass, setPPass] = useState('Staff@123');
+
+  useEffect(() => {
+    if (creatableRoles.length > 0 && !creatableRoles.includes(pRole)) {
+      setPRole(creatableRoles[0]);
+    }
+  }, [role]);
   const [pPassVis, setPPassVis] = useState(false);
   const [selUser, setSelUser] = useState<string | null>(null);
   const [viewingUser, setViewingUser] = useState<StaffUser | null>(null);
@@ -525,21 +549,23 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <TextInput value={uSearch} onChangeText={setUSearch} placeholder="Search name or email..." placeholderTextColor="#64748B" style={s.searchIn} />
             </View>
             <Select label="" v={uRoleFilter} opts={['All Roles', ...STAFF_ROLES]} set={setURoleFilter} />
-            <TouchableOpacity style={s.btn} onPress={() => setShowAddUser(!showAddUser)}>
-              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-              <Text style={s.btnTxt}>{showAddUser ? 'Close' : 'Add User'}</Text>
-            </TouchableOpacity>
+            {creatableRoles.length > 0 && (
+              <TouchableOpacity style={s.btn} onPress={() => setShowAddUser(!showAddUser)}>
+                <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+                <Text style={s.btnTxt}>{showAddUser ? 'Close' : 'Add User'}</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Add User form */}
-          {showAddUser && (
+          {showAddUser && creatableRoles.length > 0 && (
             <View style={s.sub}>
-              <Text style={s.h}>PROVISION NEW STAFF ACCOUNT</Text>
+              <Text style={s.h}>PROVISION NEW USER ACCOUNT</Text>
               <View style={s.div} />
               <Field label="FULL NAME" v={pName} set={setPName} placeholder="Jane Doe" />
               <Field label="EMAIL ADDRESS" v={pEmail} set={setPEmail} placeholder="jane@company.com" />
               <Field label="MOBILE PHONE" v={pPhone} set={setPPhone} placeholder="+1 234 567 8901" />
-              <Select label="ASSIGNED ROLE" v={pRole} opts={STAFF_ROLES} set={setPRole} />
+              <Select label="ASSIGNED ROLE" v={pRole} opts={creatableRoles} set={setPRole} />
               <View>
                 <Text style={s.lbl}>TEMPORARY PASSWORD</Text>
                 <View style={[s.input, s.between]}>
@@ -761,7 +787,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Select
               label="ROLE"
               v={editRole}
-              opts={Array.from(new Set([editRole, 'Property Manager', 'Owner', 'Tenant', 'Maintenance Staff', 'Admin', 'Staff']))}
+              opts={
+                creatableRoles.length > 0
+                  ? Array.from(new Set([editRole, ...creatableRoles]))
+                  : [editRole]
+              }
               set={setEditRole}
             />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -784,7 +814,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <Ionicons name="shield-half-outline" size={18} color="#F43F5E" />
               <Text style={s.dangerTitle}>Master Authorization Required</Text>
             </View>
-            <Text style={s.help}>Enter your admin master password to confirm deletion. This action is irreversible.</Text>
+            <Text style={s.help}>Enter your account password to confirm deletion. This action is irreversible.</Text>
             <View style={s.div} />
             <Text style={s.lbl}>MASTER PASSWORD</Text>
             <View style={[s.input, s.between]}>

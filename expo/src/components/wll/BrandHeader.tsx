@@ -32,8 +32,14 @@ export function BrandHeader({
         const res = await apiFetch('/api/v1/notifications');
         if (!res.ok || !active) return;
         const data = await res.json();
-        if (Array.isArray(data) && active) {
-          setUnreadCount(data.filter((n: any) => !n.read).length);
+        if (active) {
+          if (typeof data?.unreadCount === 'number') {
+            setUnreadCount(data.unreadCount);
+          } else if (Array.isArray(data?.items)) {
+            setUnreadCount(data.items.filter((n: any) => !n.read).length);
+          } else if (Array.isArray(data)) {
+            setUnreadCount(data.filter((n: any) => !n.read).length);
+          }
         }
       } catch {
         // Keep 0 if offline

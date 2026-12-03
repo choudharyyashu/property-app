@@ -37,7 +37,7 @@ export class MaintenanceController {
     return user?.companyId || undefined;
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
   @Get()
   findAll(
     @Query('companyId') companyId?: string,
@@ -57,31 +57,43 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('overview')
   getOverview(
     @Query('companyId') companyId?: string,
-    @CurrentUser() user?: { role?: string; companyId?: string | null },
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.maintenanceService.getOverview(this.resolveCompanyId(user, companyId));
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    return this.maintenanceService.getOverview(
+      this.resolveCompanyId(user, companyId),
+      managerId,
+      ownerId,
+      staffUserId,
+    );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
   @Get('staff')
   listStaff(
     @Query('companyId') companyId?: string,
     @Query('propertyId') propertyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.maintenanceService.listStaff(
       this.resolveCompanyId(user, companyId),
       propertyId,
       managerId,
+      ownerId,
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post('staff')
   createStaff(
     @Body() body: { fullName: string; email: string; phone?: string; propertyId?: string },
@@ -91,7 +103,7 @@ export class MaintenanceController {
     return this.maintenanceService.createStaff(body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Post('staff/assign')
   assignStaffToProperty(
     @Body() body: { propertyId: string; staffId: string },
@@ -108,7 +120,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Roles('PROPERTY_MANAGER', 'OWNER')
   @Delete('staff/assign')
   unassignStaffFromProperty(
     @Body() body: { propertyId: string; staffId: string },
@@ -125,7 +137,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('assigned-properties')
   listAssignedProperties(
     @Query('companyId') companyId?: string,
@@ -143,7 +155,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('inspections')
   listInspections(
     @Query('companyId') companyId?: string,
@@ -161,7 +173,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post('inspections')
   createInspection(
     @Body()
@@ -178,7 +190,7 @@ export class MaintenanceController {
     return this.maintenanceService.createInspection(body, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
+  @Roles('PROPERTY_MANAGER', 'STAFF')
   @Patch('inspections/:id')
   updateInspection(
     @Param('id') id: string,
@@ -197,7 +209,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Delete('inspections/:id')
   removeInspection(
     @Param('id') id: string,
@@ -207,20 +219,25 @@ export class MaintenanceController {
     return this.maintenanceService.removeInspection(id, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF')
   @Get('work-orders')
   listWorkOrders(
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    const staffUserId = user?.role?.toUpperCase() === 'STAFF' ? user.id : undefined;
+    const role = user?.role?.toUpperCase();
+    const staffUserId = role === 'STAFF' ? user?.id : undefined;
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
     return this.maintenanceService.listWorkOrders(
       this.resolveCompanyId(user, companyId),
       staffUserId,
+      managerId,
+      ownerId,
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
+  @Roles('PROPERTY_MANAGER', 'STAFF')
   @Patch('work-orders/:workOrderId')
   updateWorkOrder(
     @Param('workOrderId') workOrderId: string,
@@ -239,7 +256,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Delete('work-orders/:workOrderId')
   removeWorkOrder(
     @Param('workOrderId') workOrderId: string,
@@ -253,7 +270,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'STAFF', 'TENANT')
   @Get(':id')
   findOne(
     @Param('id') id: string,
@@ -274,7 +291,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Delete(':id')
   remove(
     @Param('id') id: string,
@@ -284,7 +301,7 @@ export class MaintenanceController {
     return this.maintenanceService.remove(id, this.resolveCompanyId(user), managerId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'TENANT')
+  @Roles('PROPERTY_MANAGER', 'TENANT')
   @Post()
   create(
     @Body() body: CreateMaintenanceDto,
@@ -293,7 +310,7 @@ export class MaintenanceController {
     return this.maintenanceService.create(body, this.resolveCompanyId(user), user);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER', 'STAFF')
+  @Roles('PROPERTY_MANAGER', 'STAFF')
   @Patch(':id')
   updateStatus(
     @Param('id') id: string,
@@ -312,7 +329,7 @@ export class MaintenanceController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'PROPERTY_MANAGER')
+  @Roles('PROPERTY_MANAGER')
   @Post(':id/work-orders')
   dispatchWorkOrder(
     @Param('id') id: string,

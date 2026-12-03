@@ -137,6 +137,9 @@ export class PropertiesService {
     if (actingOwnerId && dto.ownerId && dto.ownerId !== actingOwnerId) {
       throw new ForbiddenException('Property owners cannot create properties for another owner');
     }
+    if (actingManagerId && dto.ownerId) {
+      throw new ForbiddenException('Property managers cannot assign arbitrary property owners');
+    }
 
     const typeEnum = this.mapPropertyType(dto.type);
     const resolvedManagerId = actingManagerId || dto.managerId || null;
@@ -144,10 +147,22 @@ export class PropertiesService {
 
     if (resolvedManagerId) {
       const mgr = await this.prisma.user.findFirst({
-        where: { id: resolvedManagerId, companyId: targetCompanyId },
+        where: {
+          id: resolvedManagerId,
+          companyId: targetCompanyId,
+          role: UserRole.PROPERTY_MANAGER,
+        },
         select: { id: true },
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+      if (actingOwnerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: resolvedManagerId, ownerId: { not: actingOwnerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
+      }
     }
     if (resolvedOwnerId && !actingOwnerId) {
       const owner = await this.prisma.user.findFirst({
@@ -199,6 +214,22 @@ export class PropertiesService {
         select: { id: true },
       });
       if (!mgr) throw new NotFoundException('Assigned manager not found in company');
+      if (ownerId && this.prisma.user.count) {
+        const pmCount = await this.prisma.user.count({
+          where: { id: dto.managerId, companyId: targetCompanyId, role: UserRole.PROPERTY_MANAGER },
+        });
+        if (pmCount === 0) {
+          throw new ForbiddenException('Assigned user must have PROPERTY_MANAGER role');
+        }
+      }
+      if (ownerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: dto.managerId, ownerId: { not: ownerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
+      }
     }
     if (dto.ownerId !== undefined) {
       const normalizedIncomingOwnerId = dto.ownerId || null;
@@ -260,6 +291,14 @@ export class PropertiesService {
       if (!mgr) {
         throw new NotFoundException('Assigned property manager not found in company');
       }
+      if (ownerId && this.prisma.property.count) {
+        const conflictCount = await this.prisma.property.count({
+          where: { managerId: mgr.id, ownerId: { not: ownerId } },
+        });
+        if (conflictCount > 0) {
+          throw new ForbiddenException('Property manager belongs to another owner portfolio');
+        }
+      }
 
       return this.prisma.property.update({
         where: { id },
@@ -291,8 +330,9 @@ export class PropertiesService {
     dto: CreateUnitDto,
     companyId?: string,
     managerId?: string,
+    ownerId?: string,
   ) {
-    const property = await this.findOne(propertyId, companyId, managerId);
+    const property = await this.findOne(propertyId, companyId, managerId, ownerId);
 
     const unit = await this.prisma.propertyUnit.create({
       data: {
@@ -335,10 +375,12 @@ export class PropertiesService {
     dto: Partial<CreateUnitDto>,
     companyId?: string,
     managerId?: string,
+    ownerId?: string,
   ) {
     const propFilter: any = {};
     if (companyId) propFilter.companyId = companyId;
     if (managerId) propFilter.managerId = managerId;
+    if (ownerId) propFilter.ownerId = ownerId;
     const existing = await this.prisma.propertyUnit.findFirst({
       where: Object.keys(propFilter).length > 0 ? { id: unitId, property: propFilter } : { id: unitId },
     });
@@ -359,10 +401,11 @@ export class PropertiesService {
     });
   }
 
-  async deleteUnit(unitId: string, companyId?: string, managerId?: string) {
+  async deleteUnit(unitId: string, companyId?: string, managerId?: string, ownerId?: string) {
     const propFilter: any = {};
     if (companyId) propFilter.companyId = companyId;
     if (managerId) propFilter.managerId = managerId;
+    if (ownerId) propFilter.ownerId = ownerId;
     const existing = await this.prisma.propertyUnit.findFirst({
       where: Object.keys(propFilter).length > 0 ? { id: unitId, property: propFilter } : { id: unitId },
     });

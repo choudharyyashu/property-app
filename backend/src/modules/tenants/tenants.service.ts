@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
@@ -138,6 +139,15 @@ export class TenantsService {
     const scopeWhere = this.buildCompanyScopeWhere(companyId, managerId, ownerId);
     const where: Prisma.TenantWhereInput = scopeWhere ? { AND: [{ id }, scopeWhere] } : { id };
 
+    const propPaymentFilter: Prisma.PropertyWhereInput | undefined =
+      companyId || managerId || ownerId
+        ? {
+            ...(companyId ? { companyId } : {}),
+            ...(managerId ? { managerId } : {}),
+            ...(ownerId ? { ownerId } : {}),
+          }
+        : undefined;
+
     const tenant = await this.prisma.tenant.findFirst({
       where,
       include: {
@@ -150,13 +160,47 @@ export class TenantsService {
             },
           },
         },
-        user: true,
-        payments: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            phone: true,
+            role: true,
+            companyId: true,
+            isVerified: true,
+          },
+        },
+        payments: propPaymentFilter
+          ? {
+              where: {
+                OR: [
+                  { invoice: { lease: { unit: { property: propPaymentFilter } } } },
+                  { invoiceId: null },
+                ],
+              },
+            }
+          : true,
       },
     });
 
     if (!tenant) {
       throw new NotFoundException(`Tenant with ID ${id} not found`);
+    }
+
+    if ((tenant as any).user && 'passwordHash' in (tenant as any).user) {
+      const { passwordHash: _ph, ...safeUser } = (tenant as any).user;
+      (tenant as any).user = safeUser;
+    }
+
+    if (ownerId) {
+      return {
+        ...tenant,
+        idNumber: null,
+        govIdFile: null,
+        incomeProofFile: null,
+        monthlyIncome: null,
+      };
     }
 
     return tenant;
@@ -201,8 +245,23 @@ export class TenantsService {
         });
         userId = createdUser.id;
       } else {
-        if (existingUser.companyId && existingUser.companyId !== resolvedCompanyId) {
+        if (existingUser.role !== UserRole.TENANT) {
+          throw new ConflictException(
+            'This email address belongs to an existing staff, manager, or owner account and cannot be linked to a tenant profile',
+          );
+        }
+        if (!existingUser.companyId || existingUser.companyId !== resolvedCompanyId) {
           throw new ForbiddenException('Cannot link a user belonging to another company');
+        }
+        if (existingUser.isVerified === false) {
+          throw new ForbiddenException('Cannot link an inactive or suspended user account');
+        }
+        const existingTenantProfile = await this.prisma.tenant.findFirst({
+          where: { userId: existingUser.id },
+          select: { id: true },
+        });
+        if (existingTenantProfile) {
+          throw new ConflictException('A tenant profile already exists for this email address');
         }
         userId = existingUser.id;
       }
@@ -422,6 +481,20 @@ export class TenantsService {
               property: {
                 ...(companyId ? { companyId } : {}),
                 ownerId: user.id,
+              },
+            },
+          },
+        },
+      };
+    }
+    if (role === 'STAFF' && user?.id) {
+      return {
+        leases: {
+          some: {
+            unit: {
+              property: {
+                ...(companyId ? { companyId } : {}),
+                staffAssignments: { some: { staffId: user.id } },
               },
             },
           },

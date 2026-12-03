@@ -37,8 +37,8 @@ describe('AuthService (Registration Security)', () => {
     );
   });
 
-  it('rejects public registration for privileged roles (SUPER_ADMIN, ADMIN, STAFF)', async () => {
-    for (const role of [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.STAFF]) {
+  it('rejects public registration for privileged or removed roles (SUPER_ADMIN, STAFF, ADMIN)', async () => {
+    for (const role of [UserRole.SUPER_ADMIN, UserRole.STAFF, 'ADMIN' as any]) {
       await expect(
         authService.register({
           email: 'attacker@example.com',
