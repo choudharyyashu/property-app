@@ -18,6 +18,8 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 interface BroadcastRecord {
   id: string;
@@ -50,7 +52,7 @@ interface ChatConversation {
   messages: ChatMessage[];
 }
 
-export default function CommunicationsScreen() {
+function CommunicationsScreenContent() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
@@ -794,6 +796,14 @@ export default function CommunicationsScreen() {
         </ScrollView>
       )}
     </SafeAreaView>
+  );
+}
+
+export default function CommunicationsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/communications']}>
+      <CommunicationsScreenContent />
+    </AuthRouteGate>
   );
 }
 

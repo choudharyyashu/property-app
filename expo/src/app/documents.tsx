@@ -17,6 +17,8 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 type DocumentCategory = 'All' | 'Leases' | 'Invoices' | 'Compliance' | 'Notices';
 type RoleFilter = 'All' | 'Tenant' | 'Owner' | 'Property Manager';
@@ -35,7 +37,7 @@ interface DocumentItem {
 
 const INITIAL_DOCUMENTS: DocumentItem[] = [];
 
-export default function DocumentsScreen() {
+function DocumentsScreenContent() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
@@ -591,6 +593,14 @@ export default function DocumentsScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+export default function DocumentsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/documents']}>
+      <DocumentsScreenContent />
+    </AuthRouteGate>
   );
 }
 

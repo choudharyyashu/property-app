@@ -46,14 +46,19 @@ export function buildDefaultRbacMatrix(): RbacMatrix {
               if (r === 'Property Manager') return [a, a === 'VIEW' || a === 'CREATE' || a === 'EDIT'];
               if (r === 'Maintenance Staff') {
                 const isMaint =
-                  m === 'Dashboard' || m === 'Maintenance' || m === 'Properties' || m === 'Notifications';
-                return [a, isMaint && (a === 'VIEW' || a === 'EDIT')];
+                  m === 'Dashboard' ||
+                  m === 'Maintenance' ||
+                  m === 'Properties' ||
+                  m === 'Communication' ||
+                  m === 'Notifications';
+                return [a, isMaint && (a === 'VIEW' || (m !== 'Communication' && a === 'EDIT'))];
               }
               if (r === 'Owner') {
                 const isOwner =
                   m === 'Dashboard' ||
                   m === 'Properties' ||
                   m === 'Owners (Owner Payouts)' ||
+                  m === 'Communication' ||
                   m === 'Reports' ||
                   m === 'Documents' ||
                   m === 'Notifications';
@@ -99,6 +104,9 @@ async function initPermissionsStore() {
         for (const role of RBAC_ROLES) {
           if (parsed[role]) {
             merged[role] = { ...defaults[role], ...parsed[role] };
+            if ((role === 'Owner' || role === 'Maintenance Staff') && !merged[role]['Communication']?.VIEW) {
+              merged[role]['Communication'] = defaults[role]['Communication'];
+            }
           }
         }
         matrixState = merged;

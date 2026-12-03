@@ -11,50 +11,54 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { LeasingModuleContent, LeasingTab } from '@/components/wll/LeasingModule';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 export default function LeasingScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar style="dark" />
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/leasing']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <StatusBar style="dark" />
 
-      {/* Top Header */}
-      <View style={styles.topHeader}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => drawerStore.open('Leasing')}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="menu" size={24} color="#102A5C" />
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.headerTitle}>Leasing Suite</Text>
-            <Text style={styles.headerSubtitle}>Applications, Leads & Screenings</Text>
+        {/* Top Header */}
+        <View style={styles.topHeader}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => drawerStore.open('Leasing')}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="menu" size={24} color="#102A5C" />
+            </TouchableOpacity>
+            <View>
+              <Text style={styles.headerTitle}>Leasing Suite</Text>
+              <Text style={styles.headerSubtitle}>Applications, Leads & Screenings</Text>
+            </View>
           </View>
+
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => router.replace('/(tabs)/dashboard' as any)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="close" size={22} color="#64748B" />
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.replace('/(tabs)/dashboard' as any)}
-          activeOpacity={0.7}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 14, paddingBottom: 60 }}
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled={true}
+          keyboardShouldPersistTaps="handled"
         >
-          <Ionicons name="close" size={22} color="#64748B" />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 14, paddingBottom: 60 }}
-        showsVerticalScrollIndicator={false}
-        nestedScrollEnabled={true}
-        keyboardShouldPersistTaps="handled"
-      >
-        <LeasingModuleContent initialTab={params.tab as LeasingTab} />
-      </ScrollView>
-    </SafeAreaView>
+          <LeasingModuleContent initialTab={params.tab as LeasingTab} />
+        </ScrollView>
+      </SafeAreaView>
+    </AuthRouteGate>
   );
 }
 

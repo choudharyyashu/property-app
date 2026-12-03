@@ -15,7 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { drawerStore, useGlobalDrawer, useActiveDrawerMenu } from '@/store/drawerStore';
 import { roleStore, useAppRole } from '@/store/roleStore';
-import { usePermissions, RbacModule } from '@/store/permissionsStore';
+import { usePermissions } from '@/store/permissionsStore';
+import { canViewDrawerMenu } from '@/utils/accessControl';
 
 interface SubMenuItemConfig {
   id: string;
@@ -54,45 +55,7 @@ export function GlobalNavigationDrawer() {
       .catch(() => {});
   }, [isOpen]);
 
-  const DRAWER_TO_RBAC_MODULE: Record<string, RbacModule> = {
-    Overview: 'Dashboard',
-    Properties: 'Properties',
-    Tenants: 'Tenants',
-    Owners: 'Owners (Owner Payouts)',
-    Leasing: 'Leasing',
-    Maintenance: 'Maintenance',
-    Accounting: 'Accounting (Vendor Bills & Ledgers)',
-    'Rent & Payments': 'Rent & Payments (Tenant Payments)',
-    Communications: 'Communication',
-    Documents: 'Documents',
-    Reports: 'Reports',
-    Notifications: 'Notifications',
-  };
-
-  const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
-    super_admin: ['Overview', 'Owners', 'Settings'],
-    owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
-    // Tenant/Staff reach these via role-specific portals (rent.tsx -> TenantPortal payments,
-    // maintenance.tsx -> TenantPortal repairs / StaffPortal tasks). PM-only modules stay hidden.
-    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
-    staff: ['Overview', 'Maintenance', 'Communications'],
-  };
-
-  const canViewDrawerItem = (id: string) => {
-    if (id === 'Settings' || id === 'Communications') {
-      return true;
-    }
-    if (id === 'Owners') {
-      return role === 'owner' || role === 'super_admin';
-    }
-    const allowedForRole = ROLE_ALLOWED_MENUS[role];
-    if (allowedForRole && !allowedForRole.includes(id)) {
-      return false;
-    }
-    const mod = DRAWER_TO_RBAC_MODULE[id];
-    if (!mod) return true;
-    return hasPermission(role, mod, 'VIEW');
-  };
+  const canViewDrawerItem = (id: string) => canViewDrawerMenu(role, id, hasPermission);
 
   const toggleSubmenu = (id: string) => {
     setExpandedMenu((prev) => (prev === id ? null : id));
@@ -453,14 +416,14 @@ export function GlobalNavigationDrawer() {
 
   // Auto-expand active category submenu when drawer opens
   React.useEffect(() => {
-    if (isOpen) {
-      const match = menuItems.find(
-        (item) => item.id === activeMenu || item.subItems?.some((s) => s.id === activeMenu)
-      );
-      if (match && match.subItems && match.subItems.length > 0) {
-        setExpandedMenu(match.id);
-      }
+    if (!isOpen) return;
+    const match = menuItems.find(
+      (item) => item.id === activeMenu || item.subItems?.some((s) => s.id === activeMenu)
+    );
+    if (match && match.subItems && match.subItems.length > 0) {
+      queueMicrotask(() => setExpandedMenu(match.id));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeMenu]);
 
   return (

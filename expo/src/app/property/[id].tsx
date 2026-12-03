@@ -13,9 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandHeader } from '@/components/wll/BrandHeader';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { WLLColors } from '@/constants/theme';
 import { apiFetch } from '@/config/api';
 import { pmStore } from '@/store/pmStore';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 interface PropertyDetailView {
   id: string;
@@ -48,56 +50,57 @@ interface PropertyDetailView {
   }>;
 }
 
-export default function PropertyDetailsScreen() {
+function buildInitialProperty(id?: string): PropertyDetailView | null {
+  const localMatch = pmStore.getProperties().find((p) => p.id === id) || pmStore.getProperties()[0];
+  if (!localMatch) return null;
+  const localUnits = pmStore.getUnits().filter((u) => u.property === localMatch.name);
+  const occupiedUnitsCount = localUnits.filter((u) => u.status === 'Occupied').length;
+  return {
+    id: localMatch.id,
+    name: localMatch.name,
+    address: localMatch.address || '',
+    city: '',
+    state: '',
+    zip: '',
+    type: localMatch.type || 'Multi-Family',
+    totalUnits: localMatch.units || localUnits.length || 0,
+    occupiedUnits: occupiedUnitsCount,
+    monthlyRevenue:
+      Number(String(localMatch.monthlyRevenue || localMatch.revenue || '0').replace(/[^0-9.]/g, '')) || 0,
+    image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800',
+    rating: 4.8,
+    yearBuilt: Number(localMatch.yearBuilt || 2022),
+    manager: localMatch.owner || 'Property Manager',
+    amenities: [],
+    description: localMatch.notes || 'Managed property record.',
+    units: localUnits.map((u) => ({
+      id: u.id,
+      unitNumber: u.unitNumber,
+      bedrooms: Number(u.beds || 1),
+      bathrooms: Number(u.baths || 1),
+      sqft: Number(u.sqft || 650),
+      rent: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
+      rentAmount: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
+      status: u.status || 'Vacant',
+      tenantName: u.tenant || undefined,
+      leaseEnd: u.leaseEnd || undefined,
+    })),
+  };
+}
+
+function PropertyDetailsScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [property, setProperty] = useState<PropertyDetailView | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [property, setProperty] = useState<PropertyDetailView | null>(() => buildInitialProperty(id));
+  const [loading, setLoading] = useState(Boolean(id));
 
   useEffect(() => {
-    const localMatch = pmStore.getProperties().find((p) => p.id === id) || pmStore.getProperties()[0];
-    if (localMatch) {
-      const localUnits = pmStore.getUnits().filter((u) => u.property === localMatch.name);
-      const occupiedUnitsCount = localUnits.filter((u) => u.status === 'Occupied').length;
-      setProperty({
-        id: localMatch.id,
-        name: localMatch.name,
-        address: localMatch.address || '',
-        city: '',
-        state: '',
-        zip: '',
-        type: localMatch.type || 'Multi-Family',
-        totalUnits: localMatch.units || localUnits.length || 0,
-        occupiedUnits: occupiedUnitsCount,
-        monthlyRevenue: Number(String(localMatch.monthlyRevenue || localMatch.revenue || '0').replace(/[^0-9.]/g, '')) || 0,
-        image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800',
-        rating: 4.8,
-        yearBuilt: Number(localMatch.yearBuilt || 2022),
-        manager: localMatch.owner || 'Property Manager',
-        amenities: [],
-        description: localMatch.notes || 'Managed property record.',
-        units: localUnits.map((u) => ({
-          id: u.id,
-          unitNumber: u.unitNumber,
-          bedrooms: Number(u.beds || 1),
-          bathrooms: Number(u.baths || 1),
-          sqft: Number(u.sqft || 650),
-          rent: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
-          rentAmount: Number(String(u.rent || '0').replace(/[^0-9.]/g, '')) || 0,
-          status: u.status || 'Vacant',
-          tenantName: u.tenant || undefined,
-          leaseEnd: u.leaseEnd || undefined,
-        })),
-      });
-    }
-
-    if (!id) {
-      setLoading(false);
-      return;
-    }
+    if (!id) return;
+    let active = true;
 
     (async () => {
       try {
         const res = await apiFetch(`/api/v1/properties/${id}`);
+        if (!active) return;
         if (res.ok) {
           const p = await res.json();
           const units = Array.isArray(p.units) ? p.units : [];
@@ -140,9 +143,12 @@ export default function PropertyDetailsScreen() {
       } catch {
         // Keep local pmStore match if offline
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   if (loading && !property) {
@@ -340,6 +346,14 @@ export default function PropertyDetailsScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+export default function PropertyDetailsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/property/[id]']}>
+      <PropertyDetailsScreenContent />
+    </AuthRouteGate>
   );
 }
 
