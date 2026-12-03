@@ -895,7 +895,7 @@ export default function MoreScreen() {
                   ? 'Role: Lead HVAC & Plumbing Specialist'
                   : isOwner
                   ? 'Role: Property Owner / Investor Portal'
-                  : 'Role: Platform Business Admin'}
+                  : 'Role: Property Manager Portal'}
               </Text>
             </View>
           </View>
