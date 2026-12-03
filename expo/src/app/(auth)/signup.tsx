@@ -59,7 +59,6 @@ export default function SignupScreen() {
       owner: 'OWNER',
       tenant: 'TENANT',
       staff: 'STAFF',
-      collection: 'COLLECTION',
     };
 
     const completeActivation = (targetRole: AppUserRole) => {

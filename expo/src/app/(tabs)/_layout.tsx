@@ -12,7 +12,6 @@ export default function TabsLayout() {
   const isOwner = role === 'owner';
   const isStaff = role === 'staff';
   const isTenant = role === 'tenant';
-  const isCollection = role === 'collection';
   const isES = lang === 'ES';
 
   return (
@@ -21,9 +20,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: '#2163EB',
         tabBarInactiveTintColor: '#475569',
-        tabBarStyle: isCollection
-          ? { display: 'none' }
-          : {
+        tabBarStyle: {
               backgroundColor: '#FFFFFF',
               borderTopWidth: 1,
               borderTopColor: '#DCE6F5',

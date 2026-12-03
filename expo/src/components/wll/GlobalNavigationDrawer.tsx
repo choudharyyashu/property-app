@@ -83,9 +83,6 @@ export function GlobalNavigationDrawer() {
     if (id === 'Owners') {
       return role === 'owner';
     }
-    if (id === 'Accounting') {
-      return role === 'collection';
-    }
     const allowedForRole = ROLE_ALLOWED_MENUS[role];
     if (allowedForRole && !allowedForRole.includes(id)) {
       return false;
@@ -354,49 +351,6 @@ export function GlobalNavigationDrawer() {
       ],
     },
     {
-      id: 'Accounting',
-      label: 'Accounting',
-      icon: 'calculator-outline',
-      hasChevron: true,
-      action: () => {
-        router.replace('/collection-dashboard' as any);
-      },
-      subItems: [
-        {
-          id: 'Accounting - Overview',
-          label: 'Payments Overview',
-          action: () => {
-            roleStore.setCollectionMenu('dashboard');
-            router.replace('/collection-dashboard' as any);
-          },
-        },
-        {
-          id: 'Accounting - Invoices',
-          label: 'Overdue Invoices',
-          action: () => {
-            roleStore.setCollectionMenu('invoices');
-            router.push('/invoices' as any);
-          },
-        },
-        {
-          id: 'Accounting - Payments',
-          label: 'Payment Receipts',
-          action: () => {
-            roleStore.setCollectionMenu('payments');
-            router.push('/payments' as any);
-          },
-        },
-        {
-          id: 'Accounting - Ledger',
-          label: 'Rent Ledger',
-          action: () => {
-            roleStore.setCollectionMenu('ledger');
-            router.push('/rent-ledger' as any);
-          },
-        },
-      ],
-    },
-    {
       id: 'Rent & Payments',
       label: 'Rent & Payments',
       icon: 'card-outline',
@@ -533,8 +487,6 @@ export function GlobalNavigationDrawer() {
                     ? 'Admin'
                     : role === 'staff'
                     ? 'Maintenance Staff'
-                    : role === 'collection'
-                    ? 'Collection Manager'
                     : role === 'owner'
                     ? 'Property Owner'
                     : 'Property Manager'}

@@ -29,8 +29,7 @@ export type DemoLoginRole =
   | 'property_manager'
   | 'owner'
   | 'tenant'
-  | 'staff'
-  | 'collection';
+  | 'staff';
 
 export interface RoleOption {
   id: DemoLoginRole;
@@ -139,14 +138,10 @@ export default function LoginScreen() {
 
     const navigateToPortal = (roleToUse: AppUserRole) => {
       roleStore.setRole(roleToUse);
-      if (roleToUse === 'collection') {
-        router.replace('/collection-dashboard' as any);
-      } else {
-        router.replace({
-          pathname: '/(tabs)/dashboard',
-          params: { role: roleToUse },
-        } as any);
-      }
+      router.replace({
+        pathname: '/(tabs)/dashboard',
+        params: { role: roleToUse },
+      } as any);
     };
 
     setLoading(true);

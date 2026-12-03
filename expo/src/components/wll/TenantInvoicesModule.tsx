@@ -26,7 +26,7 @@ import {
   ResidentProfile,
 } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface TenantInvoicesModuleProps {
@@ -41,13 +41,13 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
   const { width } = useWindowDimensions();
 
   // More drawer state
-  const [showMoreDrawer, setShowMoreDrawer] = useState(false);
+  // More drawer state (delegated to GlobalNavigationDrawer)
 
   const handleOpenMore = () => {
     if (onOpenMore) {
       onOpenMore();
     } else {
-      setShowMoreDrawer(true);
+      drawerStore.open();
     }
   };
 
@@ -442,7 +442,7 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
     } else if (onNavigateTab) {
       onNavigateTab(tab);
     } else if (tab === 'dashboard') {
-      router.replace('/collection-dashboard');
+      router.replace('/(tabs)/dashboard' as any);
     } else if (tab === 'payments') {
       router.push('/payments');
     } else if (tab === 'ledger') {
@@ -1508,12 +1508,6 @@ export function TenantInvoicesModule({ onNavigateTab, onOpenMore }: TenantInvoic
         </Modal>
       )}
       {/* MORE MENU DRAWER */}
-      <CollectionMoreDrawer
-        visible={showMoreDrawer}
-        onClose={() => setShowMoreDrawer(false)}
-        activeMenu="invoices"
-        onSelectMenu={(tab) => handleTabPress(tab)}
-      />
     </View>
   );
 }

@@ -26,8 +26,7 @@ export type DashboardId =
   | 'property_manager'
   | 'owner'
   | 'tenant'
-  | 'staff'
-  | 'collection';
+  | 'staff';
 
 export interface DashboardMeta {
   id: DashboardId;
@@ -41,16 +40,6 @@ export interface DashboardMeta {
 }
 
 export const ALL_DASHBOARDS: DashboardMeta[] = [
-  {
-    id: 'collection',
-    category: 'role_based',
-    title: 'Collection Portal',
-    subtitle: 'Overdue rent track, recovery analytics & notices',
-    icon: 'wallet',
-    color: '#DC2626',
-    badge: 'Finance / Recovery',
-    roleOrDept: 'Collection Portal',
-  },
   {
     id: 'tenant',
     category: 'role_based',

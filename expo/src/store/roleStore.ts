@@ -7,7 +7,6 @@ export type AppUserRole =
   | 'owner'
   | 'tenant'
   | 'staff'
-  | 'collection'
   | 'admin';
 
 export type OwnerPortalMenu =
@@ -38,20 +37,10 @@ export type TenantPortalMenu =
   | 'notifications'
   | 'profile';
 
-export type CollectionPortalMenu =
-  | 'dashboard'
-  | 'invoices'
-  | 'payments'
-  | 'ledger'
-  | 'maintenance'
-  | 'reports'
-  | 'profile';
-
 export function mapUserRoleToAppRole(raw?: string | null): AppUserRole {
   const r = (raw || '').toUpperCase();
   if (r.includes('SUPER')) return 'super_admin';
   if (r === 'ADMIN') return 'admin';
-  if (r.includes('COLLECTION')) return 'collection';
   if (r.includes('OWNER')) return 'owner';
   if (r.includes('TENANT')) return 'tenant';
   if (r.includes('STAFF') || r.includes('MAINT')) return 'staff';
@@ -82,13 +71,11 @@ let currentRole: AppUserRole = getInitialRoleSync();
 let currentOwnerMenu: OwnerPortalMenu = 'dashboard';
 let currentStaffMenu: StaffPortalMenu = 'dashboard';
 let currentTenantMenu: TenantPortalMenu = 'dashboard';
-let currentCollectionMenu: CollectionPortalMenu = 'dashboard';
 
 const roleListeners = new Set<(role: AppUserRole) => void>();
 const menuListeners = new Set<(menu: OwnerPortalMenu) => void>();
 const staffMenuListeners = new Set<(menu: StaffPortalMenu) => void>();
 const tenantMenuListeners = new Set<(menu: TenantPortalMenu) => void>();
-const collectionMenuListeners = new Set<(menu: CollectionPortalMenu) => void>();
 
 export const roleStore = {
   getRole: (): AppUserRole => currentRole,
@@ -136,18 +123,6 @@ export const roleStore = {
     tenantMenuListeners.add(listener);
     return () => {
       tenantMenuListeners.delete(listener);
-    };
-  },
-
-  getCollectionMenu: (): CollectionPortalMenu => currentCollectionMenu,
-  setCollectionMenu: (menu: CollectionPortalMenu) => {
-    currentCollectionMenu = menu;
-    collectionMenuListeners.forEach((listener) => listener(menu));
-  },
-  subscribeCollectionMenu: (listener: (menu: CollectionPortalMenu) => void) => {
-    collectionMenuListeners.add(listener);
-    return () => {
-      collectionMenuListeners.delete(listener);
     };
   },
 
@@ -215,22 +190,6 @@ export function useTenantMenu(): [TenantPortalMenu, (menu: TenantPortalMenu) => 
 
   const setMenu = React.useCallback((newMenu: TenantPortalMenu) => {
     roleStore.setTenantMenu(newMenu);
-  }, []);
-
-  return [menu, setMenu];
-}
-
-export function useCollectionMenu(): [CollectionPortalMenu, (menu: CollectionPortalMenu) => void] {
-  const [menu, setMenuState] = React.useState<CollectionPortalMenu>(roleStore.getCollectionMenu());
-
-  React.useEffect(() => {
-    return roleStore.subscribeCollectionMenu((newMenu) => {
-      setMenuState(newMenu);
-    });
-  }, []);
-
-  const setMenu = React.useCallback((newMenu: CollectionPortalMenu) => {
-    roleStore.setCollectionMenu(newMenu);
   }, []);
 
   return [menu, setMenu];

@@ -8,7 +8,6 @@ const ROLE_LABELS: Record<string, string> = {
   owner: 'Owner',
   tenant: 'Tenant',
   staff: 'Staff',
-  collection: 'Collection',
 };
 
 /**

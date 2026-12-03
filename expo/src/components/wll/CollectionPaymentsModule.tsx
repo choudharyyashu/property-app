@@ -25,7 +25,7 @@ import {
 } from '@/data/paymentsStore';
 import { invoicesStore, RESIDENTS_DIRECTORY } from '@/data/invoicesStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 interface CollectionPaymentsModuleProps {
@@ -41,13 +41,13 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
   const { width } = useWindowDimensions();
 
   // More drawer state
-  const [showMoreDrawer, setShowMoreDrawer] = useState(false);
+  // More drawer state (delegated to GlobalNavigationDrawer)
 
   const handleOpenMore = () => {
     if (onOpenMore) {
       onOpenMore();
     } else {
-      setShowMoreDrawer(true);
+      drawerStore.open();
     }
   };
 
@@ -305,7 +305,7 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
   const handleTabPress = (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => {
     if (tab === 'dashboard') {
       if (onNavigateTab) onNavigateTab('dashboard');
-      else router.push('/collection-dashboard');
+      else router.replace('/(tabs)/dashboard' as any);
     } else if (tab === 'invoices') {
       if (onNavigateTab) onNavigateTab('invoices');
       else router.push('/invoices');
@@ -1101,12 +1101,6 @@ export function CollectionPaymentsModule({ onNavigateTab, onOpenMore }: Collecti
         </Modal>
       )}
       {/* MORE MENU DRAWER */}
-      <CollectionMoreDrawer
-        visible={showMoreDrawer}
-        onClose={() => setShowMoreDrawer(false)}
-        activeMenu="payments"
-        onSelectMenu={(tab) => handleTabPress(tab)}
-      />
     </View>
   );
 }

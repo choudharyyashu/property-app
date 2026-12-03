@@ -26,7 +26,6 @@ import { apiFetch } from '@/config/api';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
-import { CollectionPortalContent } from '@/components/wll/CollectionPortal';
 import { useProperties, useUnits, pmStore } from '@/store/pmStore';
 
 // ============================================================================
@@ -1724,15 +1723,6 @@ export default function DashboardScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <StatusBar style="dark" />
         <StaffPortalContent initialMenu={staffMenu} />
-      </SafeAreaView>
-    );
-  }
-
-  if (activeDashboard === 'collection' || role === 'collection') {
-    return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <StatusBar style="dark" />
-        <CollectionPortalContent />
       </SafeAreaView>
     );
   }

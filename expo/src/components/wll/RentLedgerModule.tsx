@@ -24,7 +24,7 @@ import {
   TenantStatementData,
 } from '@/data/ledgerStore';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
-import { CollectionMoreDrawer } from '@/components/wll/CollectionMoreDrawer';
+import { drawerStore } from '@/store/drawerStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile, exportExcelFile } from '@/utils/exportFile';
 
@@ -40,14 +40,11 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
   const isES = language === 'ES';
   const { width } = useWindowDimensions();
 
-  // More drawer state
-  const [showMoreDrawer, setShowMoreDrawer] = useState(false);
-
   const handleOpenMore = () => {
     if (onOpenMore) {
       onOpenMore();
     } else {
-      setShowMoreDrawer(true);
+      drawerStore.open();
     }
   };
 
@@ -467,7 +464,7 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
   const handleTabPress = (tab: 'dashboard' | 'invoices' | 'payments' | 'ledger' | 'profile') => {
     if (tab === 'dashboard') {
       if (onNavigateTab) onNavigateTab('dashboard');
-      else router.push('/collection-dashboard');
+      else router.replace('/(tabs)/dashboard' as any);
     } else if (tab === 'invoices') {
       if (onNavigateTab) onNavigateTab('invoices');
       else router.push('/invoices');
@@ -1367,13 +1364,6 @@ export function RentLedgerModule({ onNavigateTab, onOpenMore }: RentLedgerModule
           </View>
         </View>
       </Modal>
-      {/* MORE MENU DRAWER */}
-      <CollectionMoreDrawer
-        visible={showMoreDrawer}
-        onClose={() => setShowMoreDrawer(false)}
-        activeMenu="ledger"
-        onSelectMenu={(tab) => handleTabPress(tab)}
-      />
     </View>
   );
 }

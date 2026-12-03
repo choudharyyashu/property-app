@@ -15,7 +15,6 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CollectionProfileModule } from '@/components/wll/CollectionProfileModule';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
@@ -213,16 +212,6 @@ export default function ProfileScreen() {
       Alert.alert('Network Error', 'Could not reach the server to update your password.');
     }
   };
-
-  // If role is collection, preserve the existing collection profile module
-  if (role === 'collection') {
-    return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <StatusBar style="dark" />
-        <CollectionProfileModule />
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
