@@ -911,6 +911,69 @@ export function OwnerPortalContent({
 
   // Detail Modal States
   const [propertiesList, setPropertiesList] = useState<OwnerProperty[]>(INITIAL_PROPERTIES);
+  const [assigningProp, setAssigningProp] = useState<OwnerProperty | null>(null);
+  const [availableManagers, setAvailableManagers] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [loadingManagers, setLoadingManagers] = useState(false);
+  const [savingManager, setSavingManager] = useState(false);
+  const [managerError, setManagerError] = useState<string | null>(null);
+
+  const openAssignManagerModal = async (prop: OwnerProperty) => {
+    setAssigningProp(prop);
+    setManagerError(null);
+    setLoadingManagers(true);
+    try {
+      const res = await apiFetch('/api/v1/users?role=PROPERTY_MANAGER');
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) {
+          setAvailableManagers(
+            list.map((u: any) => ({
+              id: String(u.id),
+              name: String(u.name || u.fullName || u.email || 'Manager'),
+              email: String(u.email || ''),
+            }))
+          );
+        }
+      } else {
+        setManagerError('Could not load property managers.');
+      }
+    } catch {
+      setManagerError('Network error loading property managers.');
+    } finally {
+      setLoadingManagers(false);
+    }
+  };
+
+  const handleAssignManager = async (managerId: string | null) => {
+    if (!assigningProp) return;
+    setSavingManager(true);
+    setManagerError(null);
+    try {
+      const res = await apiFetch(`/api/v1/properties/${assigningProp.id}/assign-manager`, {
+        method: 'PATCH',
+        body: JSON.stringify({ managerId }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        setManagerError(errData?.message || 'Failed to update manager assignment.');
+        return;
+      }
+      const updated = await res.json();
+      const nextManagerName = updated?.manager || (managerId ? 'Assigned Manager' : 'Unassigned');
+      setPropertiesList((prev) =>
+        prev.map((p) => (p.id === assigningProp.id ? { ...p, managementCompany: nextManagerName } : p))
+      );
+      setAssigningProp(null);
+      Alert.alert(
+        'Manager Updated',
+        managerId ? `Assigned ${nextManagerName} to ${assigningProp.name}.` : `Removed manager from ${assigningProp.name}.`
+      );
+    } catch {
+      setManagerError('Network error while updating manager.');
+    } finally {
+      setSavingManager(false);
+    }
+  };
 
   // pmStore synchronization with strict owner portfolio scoping
   const [storeProperties] = useProperties();
@@ -3247,7 +3310,7 @@ export function OwnerPortalContent({
                 </View>
               </View>
 
-              {/* Mobile Action Buttons: View Details & Delete Property */}
+              {/* Mobile Action Buttons: View Details, Assign Manager & Delete Property */}
               <View style={styles.assetActionsRow}>
                 <TouchableOpacity
                   style={styles.assetViewDetailsBtn}
@@ -3256,6 +3319,15 @@ export function OwnerPortalContent({
                 >
                   <Text style={styles.assetViewDetailsText}>{t('viewDetails')}</Text>
                   <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.assetViewDetailsBtn, { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }]}
+                  onPress={() => openAssignManagerModal(prop)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="person-add-outline" size={14} color="#1765F5" />
+                  <Text style={[styles.assetViewDetailsText, { color: '#1765F5' }]}>Manager</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -3269,6 +3341,93 @@ export function OwnerPortalContent({
             </View>
           );
         })}
+
+        <Modal
+          visible={!!assigningProp}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setAssigningProp(null)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 20 }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18, maxHeight: '80%' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A' }}>
+                  Assign Property Manager
+                </Text>
+                <TouchableOpacity onPress={() => setAssigningProp(null)}>
+                  <Ionicons name="close" size={20} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+              <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>
+                Property: {assigningProp?.name}
+              </Text>
+              {managerError && (
+                <Text style={{ fontSize: 12, color: '#DC2626', marginBottom: 10 }}>{managerError}</Text>
+              )}
+              {loadingManagers ? (
+                <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                  <ActivityIndicator size="small" color="#1765F5" />
+                </View>
+              ) : (
+                <ScrollView style={{ maxHeight: 260 }}>
+                  {availableManagers.length === 0 ? (
+                    <Text style={{ fontSize: 13, color: '#64748B', paddingVertical: 12 }}>
+                      No Property Managers found in your company.
+                    </Text>
+                  ) : (
+                    availableManagers.map((mgr) => (
+                      <TouchableOpacity
+                        key={mgr.id}
+                        disabled={savingManager}
+                        onPress={() => handleAssignManager(mgr.id)}
+                        style={{
+                          padding: 12,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: '#E2E8F0',
+                          marginBottom: 8,
+                          backgroundColor: '#F8FAFC',
+                        }}
+                      >
+                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>{mgr.name}</Text>
+                        <Text style={{ fontSize: 12, color: '#64748B' }}>{mgr.email}</Text>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </ScrollView>
+              )}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, gap: 10 }}>
+                <TouchableOpacity
+                  disabled={savingManager}
+                  onPress={() => handleAssignManager(null)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#DC2626' }}>Remove Manager</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setAssigningProp(null)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    backgroundColor: '#F1F5F9',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155' }}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   }
