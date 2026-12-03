@@ -9,6 +9,7 @@ import { FontFamilies } from '@/constants/theme';
 export default function TabsLayout() {
   const [role] = useAppRole();
   const [lang] = useAppLanguage();
+  const isSuperAdmin = role === 'super_admin';
   const isOwner = role === 'owner';
   const isStaff = role === 'staff';
   const isTenant = role === 'tenant';
@@ -90,6 +91,7 @@ export default function TabsLayout() {
           },
         }}
         options={{
+          href: isSuperAdmin ? null : undefined,
           title: isTenant ? (isES ? 'Contrato' : 'Lease') : isStaff ? (isES ? 'Mis Tareas' : 'My Tasks') : isOwner ? 'Properties' : 'Properties',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
@@ -128,6 +130,7 @@ export default function TabsLayout() {
           },
         }}
         options={{
+          href: isSuperAdmin ? null : undefined,
           title: isTenant ? (isES ? 'Pagos' : 'Payments') : isStaff ? (isES ? 'Historial' : 'History') : isOwner ? 'Financials' : 'Rent',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
@@ -166,7 +169,7 @@ export default function TabsLayout() {
           },
         }}
         options={{
-          href: isOwner ? null : undefined,
+          href: isOwner || isSuperAdmin ? null : undefined,
           title: isTenant ? (isES ? 'Reparaciones' : 'Repairs') : isStaff ? (isES ? 'Perfil' : 'Profile') : 'Tenants',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons

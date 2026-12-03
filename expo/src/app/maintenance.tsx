@@ -13,12 +13,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, router } from 'expo-router';
 import { BrandHeader } from '@/components/wll/BrandHeader';
 import { useAppRole } from '@/store/roleStore';
 import { apiFetch } from '@/config/api';
 import { useActiveDrawerMenu, drawerStore } from '@/store/drawerStore';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
+import { StaffPortalContent } from '@/components/wll/StaffPortal';
+import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StatusBar } from 'expo-status-bar';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile } from '@/utils/exportFile';
@@ -405,17 +407,31 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         if (reqRes.ok) {
           const rows = (await reqRes.json()) as Array<Record<string, any>>;
           if (Array.isArray(rows)) {
+            const mapPriority = (p?: string): ServiceTicket['priority'] => {
+              const u = String(p || '').toUpperCase();
+              if (u === 'URGENT' || u === 'EMERGENCY') return 'Emergency';
+              if (u === 'HIGH') return 'High';
+              if (u === 'LOW') return 'Low';
+              return 'Medium';
+            };
+            const mapStatus = (st?: string): ServiceTicket['status'] => {
+              const u = String(st || '').toUpperCase();
+              if (u === 'COMPLETED') return 'Completed';
+              if (u === 'IN_PROGRESS') return 'In Progress';
+              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Dispatched';
+              return 'Pending';
+            };
             setTickets(
               rows.map((r) => ({
                 id: r.id,
                 requestNo: r.id.slice(0, 8).toUpperCase(),
                 title: r.title,
-                propertyLocation: r.propertyName || 'Property',
+                propertyLocation: r.propertyName || r.property?.name || 'Property',
                 unit: 'Unit',
-                resident: r.tenantName || 'Resident',
+                resident: r.tenantName || r.tenant?.name || 'Resident',
                 category: (r.category || 'GENERAL') as ServiceTicket['category'],
-                priority: (r.priority || 'Medium') as ServiceTicket['priority'],
-                status: (r.status || 'Pending') as ServiceTicket['status'],
+                priority: mapPriority(r.priority),
+                status: mapStatus(r.status),
                 submittedDate: String(r.createdAt || '').split('T')[0],
                 estimatedCost: Number(r.estimatedCost || 0),
                 description: r.description || '',
@@ -427,6 +443,13 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         if (woRes.ok) {
           const rows = (await woRes.json()) as Array<Record<string, any>>;
           if (Array.isArray(rows)) {
+            const mapWoStatus = (st?: string): WorkOrder['status'] => {
+              const u = String(st || '').toUpperCase();
+              if (u === 'COMPLETED') return 'Completed';
+              if (u === 'IN_PROGRESS') return 'In Progress';
+              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Dispatched';
+              return 'Pending';
+            };
             setWorkOrders(
               rows.map((w) => ({
                 id: w.id,
@@ -438,7 +461,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                 contractorVendor: w.assignedUser?.fullName || 'Unassigned',
                 assignedTech: w.assignedUser?.fullName || 'Unassigned',
                 trade: w.request?.category || 'General',
-                status: (w.status || 'Pending') as WorkOrder['status'],
+                status: mapWoStatus(w.status),
                 scheduledDate: w.scheduledDate ? String(w.scheduledDate).split('T')[0] : '',
                 estCost: w.actualCost ? Number(w.actualCost) : 0,
                 actualCost: w.actualCost ? Number(w.actualCost) : 0,
@@ -452,18 +475,18 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           const rows = (await staffRes.json()) as Array<Record<string, any>>;
           if (Array.isArray(rows)) {
             setStaffUsers(
-              rows.map((s) => ({
-                id: s.id,
-                name: s.fullName,
-                email: s.email,
-                phone: s.phone || '',
+              rows.map((st) => ({
+                id: st.id,
+                name: st.fullName,
+                email: st.email,
+                phone: st.phone || '',
                 role: 'Maintenance Tech',
-                assignedCompany: 'Company Staff',
+                assignedCompany: 'Assigned Staff',
                 trade: 'General',
                 tradeIcon: 'construct-outline',
                 assignedProperties:
-                  Array.isArray(s.staffAssignments) && s.staffAssignments.length > 0
-                    ? s.staffAssignments
+                  Array.isArray(st.staffAssignments) && st.staffAssignments.length > 0
+                    ? st.staffAssignments
                         .map((a: any) => a?.property?.name)
                         .filter(Boolean)
                         .join(', ')
@@ -471,7 +494,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                 activeJobs: 0,
                 completedJobs: 0,
                 hourlyRate: 45,
-                status: 'Available',
+                status: st.isVerified === false ? 'Suspended' : 'Active',
                 rating: 4.8,
               })) as unknown as PlatformStaffUser[],
             );
@@ -1574,38 +1597,11 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           </TouchableOpacity>
         </View>
 
-        {/* Role View Mode Switcher: SuperAdmin vs Company Admin */}
-        <View style={s.staffModeSwitcherCard}>
-          <TouchableOpacity
-            style={[s.staffModeTabBtn, isSuperAdminView && s.staffModeTabBtnActive]}
-            onPress={() => setStaffViewMode('superadmin')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="shield-checkmark" size={15} color={isSuperAdminView ? '#FFFFFF' : '#64748B'} />
-            <Text style={[s.staffModeTabBtnText, isSuperAdminView && s.staffModeTabBtnTextActive]} numberOfLines={1}>
-              SuperAdmin
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[s.staffModeTabBtn, !isSuperAdminView && s.staffModeTabBtnActive]}
-            onPress={() => setStaffViewMode('company_admin')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="construct" size={15} color={!isSuperAdminView ? '#FFFFFF' : '#64748B'} />
-            <Text style={[s.staffModeTabBtnText, !isSuperAdminView && s.staffModeTabBtnTextActive]} numberOfLines={1}>
-              Company Admin
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {/* View Mode Description Banner */}
         <View style={s.viewModeInfoBox}>
           <Ionicons name="information-circle" size={16} color="#1765F5" />
           <Text style={s.viewModeInfoText}>
-            {isSuperAdminView
-              ? 'SuperAdmin Platform Owner: View all technicians across all companies (Apex, Divine, Skyline). Control instant account suspension/activation and company transfers.'
-              : 'Company Admin / Manager Level: Configure technician service specialties (Plumber, HVAC, Electrician), assign buildings/properties, and configure wage rates.'}
+            Property Manager Staff Hub: Create technicians within your company scope, assign technicians to your managed properties, and dispatch work orders.
           </Text>
         </View>
 
@@ -2312,6 +2308,12 @@ export default function MaintenanceScreen() {
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
 
+  useEffect(() => {
+    if (role === 'super_admin') {
+      router.replace('/(tabs)/dashboard' as any);
+    }
+  }, [role]);
+
   if (role === 'tenant') {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#EFF6FF' }}>
@@ -2319,6 +2321,28 @@ export default function MaintenanceScreen() {
         <TenantPortalContent initialMenu="maintenance" />
       </SafeAreaView>
     );
+  }
+
+  if (role === 'staff') {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#EFF6FF' }}>
+        <StatusBar style="dark" />
+        <StaffPortalContent initialMenu="tasks" />
+      </SafeAreaView>
+    );
+  }
+
+  if (role === 'owner') {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#EFF6FF' }}>
+        <StatusBar style="dark" />
+        <OwnerPortalContent initialMenu="maintenance" />
+      </SafeAreaView>
+    );
+  }
+
+  if (role === 'super_admin') {
+    return null;
   }
 
   return <PropertyManagerMaintenanceView initialSubMenu={params?.subMenu} />;

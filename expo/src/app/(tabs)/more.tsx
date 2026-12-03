@@ -650,8 +650,8 @@ export default function MoreScreen() {
   };
 
   const handleSignOut = () => {
-    const doLogout = () => {
-      roleStore.setRole('property_manager');
+    const doLogout = async () => {
+      await roleStore.logout();
       router.replace('/(auth)/login' as any);
     };
 

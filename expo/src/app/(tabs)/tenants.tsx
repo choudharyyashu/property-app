@@ -116,18 +116,23 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
         const data = await res.json();
         if (Array.isArray(data)) {
           setAssignedProperties(
-            data.map((p: any) => ({
-              id: String(p.id),
-              name: String(p.name || 'Property'),
-              units: Array.isArray(p.units)
-                ? p.units.map((u: any) => ({
-                    id: String(u.id),
-                    unitNumber: String(u.unitNumber || 'Unit'),
-                    status: String(u.status || 'VACANT'),
-                    rentAmount: Number(u.rentAmount || 0),
-                  }))
-                : [],
-            }))
+            data.map((p: any) => {
+              const rawUnits = Array.isArray(p.unitsList)
+                ? p.unitsList
+                : Array.isArray(p.units)
+                  ? p.units
+                  : [];
+              return {
+                id: String(p.id),
+                name: String(p.name || 'Property'),
+                units: rawUnits.map((u: any) => ({
+                  id: String(u.id),
+                  unitNumber: String(u.unitNumber || 'Unit'),
+                  status: String(u.status || 'VACANT').toUpperCase(),
+                  rentAmount: Number(u.rentAmount ?? u.monthlyRent ?? 0),
+                })),
+              };
+            })
           );
         }
       }

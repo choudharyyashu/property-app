@@ -394,28 +394,50 @@ function PropertyManagerDashboardView({
       try {
         const [propResult, saResult] = await Promise.allSettled([
           apiFetch('/api/v1/properties'),
-          apiFetch('/api/v1/billing/superadmin-summary'),
+          role === 'super_admin'
+            ? apiFetch('/api/v1/billing/superadmin-summary')
+            : Promise.resolve(new Response(null, { status: 204 })),
         ]);
 
         if (propResult.status === 'fulfilled' && propResult.value.ok && active) {
           const data = await propResult.value.json();
           if (Array.isArray(data) && active) {
-            const mappedProps = data.map((p: any) => ({
-              id: p.id,
-              name: p.name,
-              address: p.address || '',
-              revenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
-              monthlyRevenue: (p.units || []).reduce((s: number, u: any) => s + Number(u.monthlyRent || 0), 0),
-            }));
+            const mappedProps = data.map((p: any) => {
+              const rawUnits = Array.isArray(p.unitsList)
+                ? p.unitsList
+                : Array.isArray(p.units)
+                  ? p.units
+                  : [];
+              const unitRev = rawUnits.reduce(
+                (s: number, u: any) => s + Number(u.rentAmount ?? u.monthlyRent ?? 0),
+                0,
+              );
+              const rev = Number(p.monthlyRevenue ?? unitRev ?? 0);
+              return {
+                id: p.id,
+                name: p.name,
+                address: p.address || '',
+                revenue: rev,
+                monthlyRevenue: rev,
+              };
+            });
             const mappedUnits: any[] = [];
             data.forEach((p: any) => {
-              (p.units || []).forEach((u: any) => {
+              const rawUnits = Array.isArray(p.unitsList)
+                ? p.unitsList
+                : Array.isArray(p.units)
+                  ? p.units
+                  : [];
+              rawUnits.forEach((u: any) => {
                 mappedUnits.push({
                   id: u.id,
                   unitNumber: u.unitNumber,
                   property: p.name,
-                  status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
-                  rent: Number(u.monthlyRent || 0),
+                  status:
+                    String(u.status || '').toUpperCase() === 'OCCUPIED' || u.status === 'Occupied'
+                      ? 'Occupied'
+                      : 'Vacant',
+                  rent: Number(u.rentAmount ?? u.monthlyRent ?? 0),
                 });
               });
             });
@@ -424,7 +446,7 @@ function PropertyManagerDashboardView({
           }
         }
 
-        if (saResult.status === 'fulfilled' && saResult.value.ok && active) {
+        if (role === 'super_admin' && saResult.status === 'fulfilled' && saResult.value.ok && active) {
           const saData = await saResult.value.json();
           if (saData && typeof saData.activeUsers === 'number') {
             setSuperAdminStats(saData);
@@ -1639,7 +1661,7 @@ function PropertyManagerDashboardView({
                 </View>
               </View>
 
-              <Text style={styles.inputLabel}>ADMIN CONTACT NAME *</Text>
+              <Text style={styles.inputLabel}>MANAGER CONTACT NAME *</Text>
               <TextInput
                 value={newCompAdminName}
                 onChangeText={setNewCompAdminName}
@@ -1650,11 +1672,11 @@ function PropertyManagerDashboardView({
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>ADMIN EMAIL *</Text>
+                  <Text style={styles.inputLabel}>MANAGER EMAIL *</Text>
                   <TextInput
                     value={newCompEmail}
                     onChangeText={setNewCompEmail}
-                    placeholder="admin@company.com"
+                    placeholder="manager@company.com"
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
                     style={styles.modalInput}

@@ -201,7 +201,7 @@ export function ReportsModuleContent() {
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/tenants'),
           apiFetch('/api/v1/payments'),
-          apiFetch('/api/v1/maintenance/requests'),
+          apiFetch('/api/v1/maintenance'),
         ]);
         if (!active) return;
 
@@ -210,14 +210,19 @@ export function ReportsModuleContent() {
           if (Array.isArray(props)) {
             const units: any[] = [];
             props.forEach((p: any) => {
-              (p.units || []).forEach((u: any) => {
+              const rawUnits = Array.isArray(p.unitsList)
+                ? p.unitsList
+                : Array.isArray(p.units)
+                  ? p.units
+                  : [];
+              rawUnits.forEach((u: any) => {
                 units.push({
                   id: u.id,
                   unitNumber: u.unitNumber || 'Unit',
                   property: p.name || 'Property',
-                  tenant: u.leases?.[0]?.tenant?.name || '',
-                  status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
-                  rent: Number(u.monthlyRent || 0),
+                  tenant: u.tenant && u.tenant !== 'Available' ? u.tenant : u.leases?.[0]?.tenant?.name || '',
+                  status: String(u.status || '').toUpperCase() === 'OCCUPIED' || u.status === 'Occupied' ? 'Occupied' : 'Vacant',
+                  rent: Number(u.rentAmount ?? u.monthlyRent ?? 0),
                 });
               });
             });
@@ -318,7 +323,7 @@ export function ReportsModuleContent() {
     let headers: string[] = ['Category', 'Amount'];
     let rows: Array<Array<unknown>> = [];
 
-    if (selectedReport?.id === 'rent_payments') {
+    if (selectedReport?.id === 'rent_payments' || selectedReport?.id === 'payment-history') {
       headers = ['Tenant', 'Property', 'Unit', 'Amount', 'Method', 'Date', 'Status'];
       rows = (livePayments || []).map((p: any) => [
         p.tenantName,
@@ -329,7 +334,7 @@ export function ReportsModuleContent() {
         p.date,
         p.status,
       ]);
-    } else if (selectedReport?.id === 'maintenance') {
+    } else if (selectedReport?.id === 'maintenance' || selectedReport?.id === 'maintenance-log') {
       headers = ['Title', 'Property', 'Unit', 'Category', 'Priority', 'Status', 'Estimated Cost'];
       rows = (liveMaintenance || []).map((m: any) => [
         m.title,
@@ -345,7 +350,7 @@ export function ReportsModuleContent() {
       rows = (liveTenants || [])
         .filter((t: any) => Number(t.balanceDue || 0) > 0)
         .map((t: any) => [t.name, t.property, t.unit, formatCurrency(t.balanceDue)]);
-    } else if (selectedReport?.id === 'occupancy' || selectedReport?.id === 'rent_roll') {
+    } else if (selectedReport?.id === 'occupancy' || selectedReport?.id === 'rent_roll' || selectedReport?.id === 'rent-roll') {
       headers = ['Property', 'Unit', 'Tenant', 'Status', 'Monthly Rent'];
       rows = (liveUnits || []).map((u: any) => [
         u.property,

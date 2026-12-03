@@ -751,7 +751,36 @@ export function OwnerPortalContent({
           const propData = await propsRes.json();
           if (Array.isArray(propData)) {
             const active = propData.filter((p: any) => p.status !== 'Draft');
-            pmStore.setProperties(active);
+            pmStore.setProperties(
+              active.map((p: any) => ({
+                ...p,
+                mgmtCompany: p.manager || p.mgmtCompany || 'Unassigned',
+              })),
+            );
+            const extractedUnits: any[] = [];
+            active.forEach((p: any) => {
+              const rawUnits = Array.isArray(p.unitsList)
+                ? p.unitsList
+                : Array.isArray(p.units)
+                  ? p.units
+                  : [];
+              rawUnits.forEach((u: any) => {
+                extractedUnits.push({
+                  id: String(u.id),
+                  unitNumber: String(u.unitNumber || 'Unit'),
+                  property: String(p.name || 'Property'),
+                  propertyId: String(p.id),
+                  floor: String(u.floor || '1'),
+                  beds: String(u.beds ?? u.bedrooms ?? '1'),
+                  baths: String(u.baths ?? u.bathrooms ?? '1'),
+                  sqft: String(u.sqft ?? '850'),
+                  rent: String(u.rent ?? (u.rentAmount ? `$${Number(u.rentAmount).toLocaleString()}` : '$0')),
+                  tenant: String(u.tenant || 'Available'),
+                  status: String(u.status || '').toUpperCase() === 'OCCUPIED' || u.status === 'Occupied' ? 'Occupied' : 'Vacant',
+                });
+              });
+            });
+            pmStore.setUnits(extractedUnits);
           }
         }
         if (ledgerRes.ok) {
@@ -2207,20 +2236,29 @@ export function OwnerPortalContent({
                   style={styles.warningDeleteBtn}
                   onPress={async () => {
                     const toRemove = propToDelete;
-                    setPropertiesList(propertiesList.filter((p) => p.id !== toRemove.id));
-                    pmStore.deleteProperty(toRemove.id);
-                    setPropToDelete(null);
                     try {
-                      await apiFetch(`/api/v1/properties/${toRemove.id}`, { method: 'DELETE' });
+                      const res = await apiFetch(`/api/v1/properties/${toRemove.id}`, { method: 'DELETE' });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        Alert.alert(
+                          language === 'ES' ? 'Error' : 'Delete Failed',
+                          err?.message || 'Could not delete property on server.',
+                        );
+                        setPropToDelete(null);
+                        return;
+                      }
+                      setPropertiesList(propertiesList.filter((p) => p.id !== toRemove.id));
+                      pmStore.deleteProperty(toRemove.id);
+                      setPropToDelete(null);
+                      Alert.alert(
+                        language === 'ES' ? 'Propiedad Eliminada' : 'Property Deleted',
+                        language === 'ES'
+                          ? `"${toRemove.name}" ha sido desvinculada de su portafolio.`
+                          : `"${toRemove.name}" has been deleted from your portfolio.`,
+                      );
                     } catch {
-                      // Ignore if offline or non-DB item
+                      Alert.alert('Network Error', 'Could not reach server to delete property.');
                     }
-                    Alert.alert(
-                      language === 'ES' ? 'Propiedad Eliminada' : 'Property Deleted',
-                      language === 'ES'
-                        ? `"${toRemove.name}" ha sido desvinculada de su portafolio.`
-                        : `"${toRemove.name}" has been unlinked from your portfolio.`
-                    );
                   }}
                   activeOpacity={0.8}
                 >

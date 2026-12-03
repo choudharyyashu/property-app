@@ -81,6 +81,7 @@ export default function DocumentsScreen() {
   const [newDocProperty, setNewDocProperty] = useState('Skyline Heights');
   const [newDocEntity, setNewDocEntity] = useState('Sarah Jenkins (Unit 101)');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [selectedFileObj, setSelectedFileObj] = useState<any>(null);
 
   const filteredDocs = documents.filter((doc) => {
     const matchesCategory = selectedCategory === 'All' || doc.category === selectedCategory;
@@ -96,12 +97,13 @@ export default function DocumentsScreen() {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
+      input.accept = '.pdf,.png,.jpg,.jpeg,.webp';
       input.onchange = (e: any) => {
         const file = e?.target?.files?.[0];
         if (!file) return;
         const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
         const sizeLabel = file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${sizeMb} MB`;
+        setSelectedFileObj(file);
         setSelectedFileName(`${file.name} (${sizeLabel})`);
         if (!newDocTitle.trim()) {
           setNewDocTitle(file.name.replace(/\.[^/.]+$/, ''));
@@ -110,8 +112,7 @@ export default function DocumentsScreen() {
       input.click();
       return;
     }
-    setSelectedFileName('Signed_Rental_Agreement_2026.pdf (1.8 MB)');
-    Alert.alert('File Attached', 'Selected "Signed_Rental_Agreement_2026.pdf" for document vault.');
+    Alert.alert('File Upload', 'Please select a PDF, PNG, JPEG, or WEBP file using a supported file picker.');
   };
 
   const handleUploadSubmit = async () => {
@@ -119,46 +120,54 @@ export default function DocumentsScreen() {
       Alert.alert('Required Field', 'Please provide a document title.');
       return;
     }
+    if (!selectedFileObj) {
+      Alert.alert('File Required', 'Please select a PDF or image file before uploading.');
+      return;
+    }
     const fileName = newDocTitle.trim().endsWith('.pdf')
       ? newDocTitle.trim()
       : `${newDocTitle.trim()}.pdf`;
 
-    let savedId = `doc-${Date.now()}`;
     try {
-      const res = await apiFetch('/api/v1/documents', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: fileName,
-          category: newDocCategory,
-          propertyName: newDocProperty,
-          fileUrl: `https://storage.whatslandlord.local/docs/${encodeURIComponent(fileName)}`,
-          fileSize: '1.8 MB',
-        }),
-      });
-      if (res.ok) {
-        const saved = await res.json();
-        if (saved?.id) savedId = saved.id;
+      const formData = new FormData();
+      formData.append('file', selectedFileObj);
+      formData.append('name', fileName);
+      formData.append('category', newDocCategory);
+      if (newDocProperty.trim()) {
+        formData.append('propertyName', newDocProperty.trim());
       }
-    } catch {
-      // Fallback to local state if offline
-    }
 
-    const created: DocumentItem = {
-      id: savedId,
-      name: fileName,
-      category: newDocCategory,
-      role: newDocCategory === 'Leases' || newDocCategory === 'Notices' ? 'Tenant' : 'Owner',
-      relatedEntity: `${newDocEntity} • ${newDocProperty}`,
-      uploadDate: 'Just Now',
-      fileType: 'PDF',
-      fileSize: '1.8 MB',
-      status: 'Verified',
-    };
-    setDocuments((prev) => [created, ...prev]);
-    setUploadModalOpen(false);
-    setNewDocTitle('');
-    setSelectedFileName(null);
-    Alert.alert('Document Vault', `Document "${created.name}" uploaded and indexed successfully.`);
+      const res = await apiFetch('/api/v1/documents/upload', {
+        method: 'POST',
+        body: formData as any,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Upload failed';
+        Alert.alert('Upload Failed', msg);
+        return;
+      }
+      const saved = await res.json();
+      const created: DocumentItem = {
+        id: saved.id,
+        name: saved.name || fileName,
+        category: (saved.category || newDocCategory) as DocumentItem['category'],
+        role: newDocCategory === 'Leases' || newDocCategory === 'Notices' ? 'Tenant' : 'Owner',
+        relatedEntity: `${newDocEntity} • ${saved.propertyName || newDocProperty}`,
+        uploadDate: 'Just Now',
+        fileType: 'PDF',
+        fileSize: saved.fileSize || 'File',
+        status: 'Verified',
+      };
+      setDocuments((prev) => [created, ...prev]);
+      setUploadModalOpen(false);
+      setNewDocTitle('');
+      setSelectedFileName(null);
+      setSelectedFileObj(null);
+      Alert.alert('Document Vault', `Document "${created.name}" uploaded and persisted successfully.`);
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to upload document.');
+    }
   };
 
   const getCategoryBadgeStyle = (category: string) => {

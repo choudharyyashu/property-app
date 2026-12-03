@@ -151,18 +151,28 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         // Ignore storage read errors
       }
 
+      if (!isAdminOrPm) {
+        setLoadingUsers(false);
+        return;
+      }
+
       try {
         const [res, usersRes] = await Promise.all([
-          apiFetch('/api/v1/settings'),
+          role === 'super_admin' ? Promise.resolve(null) : apiFetch('/api/v1/settings'),
           apiFetch('/api/v1/users'),
         ]);
-        if (res.ok) {
+        if (res && res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
           if (data?.gracePeriodDays !== undefined) setGrace(String(data.gracePeriodDays));
           if (data?.lateFeeAmount !== undefined) setFeeAmt(String(data.lateFeeAmount));
           if (data?.lateFeeType) {
-            setFeeType(data.lateFeeType === 'FLAT' ? 'Flat Fee ($)' : 'Percentage (%)');
+            const feeTypeUpper = String(data.lateFeeType).toUpperCase();
+            setFeeType(
+              feeTypeUpper === 'FLAT' || feeTypeUpper === 'FIXED'
+                ? 'Flat Fee ($)'
+                : 'Percentage (%)',
+            );
           }
         }
         if (usersRes.ok) {
@@ -219,7 +229,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
       await apiFetch('/api/v1/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          lateFeeType: feeType.startsWith('Flat') ? 'FLAT' : 'PERCENTAGE',
+          lateFeeType: feeType.startsWith('Flat') ? 'FIXED' : 'PERCENTAGE',
           lateFeeAmount: Number(feeAmt) || 0,
           gracePeriodDays: parseInt(grace, 10) || 5,
         }),
@@ -777,7 +787,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <Select
               label="ROLE"
               v={editRole}
-              opts={Array.from(new Set([editRole, 'Property Manager', 'Owner', 'Tenant', 'Maintenance Staff', 'Staff']))}
+              opts={
+                creatableRoles.length > 0
+                  ? Array.from(new Set([editRole, ...creatableRoles]))
+                  : [editRole]
+              }
               set={setEditRole}
             />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -800,7 +814,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
               <Ionicons name="shield-half-outline" size={18} color="#F43F5E" />
               <Text style={s.dangerTitle}>Master Authorization Required</Text>
             </View>
-            <Text style={s.help}>Enter your admin master password to confirm deletion. This action is irreversible.</Text>
+            <Text style={s.help}>Enter your account password to confirm deletion. This action is irreversible.</Text>
             <View style={s.div} />
             <Text style={s.lbl}>MASTER PASSWORD</Text>
             <View style={[s.input, s.between]}>

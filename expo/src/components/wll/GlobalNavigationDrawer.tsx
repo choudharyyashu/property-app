@@ -71,9 +71,10 @@ export function GlobalNavigationDrawer() {
   };
 
   const ROLE_ALLOWED_MENUS: Record<string, string[]> = {
+    super_admin: ['Overview', 'Settings'],
     owner: ['Overview', 'Properties', 'Owners', 'Communications', 'Documents', 'Reports'],
-    tenant: ['Overview', 'Rent & Payments', 'Maintenance', 'Documents', 'Communications'],
-    staff: ['Overview', 'Maintenance', 'Properties', 'Communications'],
+    tenant: ['Overview', 'Documents', 'Communications'],
+    staff: ['Overview', 'Communications'],
   };
 
   const canViewDrawerItem = (id: string) => {
@@ -105,8 +106,8 @@ export function GlobalNavigationDrawer() {
   const handleLogOut = () => {
     drawerStore.close();
 
-    const doLogout = () => {
-      roleStore.setRole('property_manager');
+    const doLogout = async () => {
+      await roleStore.logout();
       router.replace('/(auth)/login' as any);
     };
 
