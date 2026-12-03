@@ -163,145 +163,32 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [leadSearch, setLeadSearch] = useState('');
   const [leadPropFilter, setLeadPropFilter] = useState('All Properties');
   const [leadStageFilter, setLeadStageFilter] = useState('All Stages');
-  const [leads, setLeads] = useState<LeadItem[]>([
-    {
-      id: 'lead-1',
-      name: 'Anas Rafiq',
-      email: 'anas.rafiq@example.com',
-      phone: '+1 (555) 392-1084',
-      property: '133-24 SANFORD AVENUE',
-      monthlyRent: 1500,
-      targetDate: '2026-12-02',
-      priority: 'High',
-      stage: 'NEW',
-      notes: 'Interested in 1-bedroom unit, ready to sign lease upon viewing.',
-    },
-    {
-      id: 'lead-2',
-      name: 'Sarah Jenkins',
-      email: 'sjenkins@gmail.com',
-      phone: '+1 (555) 782-9901',
-      property: 'Property 1',
-      unit: 'Room1',
-      monthlyRent: 2000,
-      targetDate: '2026-11-15',
-      priority: 'Medium',
-      stage: 'TOUR SCHEDULED',
-      notes: 'Tour scheduled for Saturday 11 AM.',
-    },
-    {
-      id: 'lead-3',
-      name: 'Michael Chang',
-      email: 'mchang@techcorp.io',
-      phone: '+1 (555) 431-8822',
-      property: 'Northern Boulevard Residences',
-      monthlyRent: 3200,
-      targetDate: '2026-12-01',
-      priority: 'High',
-      stage: 'APPLICATION SUBMITTED',
-      notes: 'Completed tour, sent online rental application link.',
-    },
-  ]);
+  const [leads, setLeads] = useState<LeadItem[]>([]);
   const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [newLeadName, setNewLeadName] = useState('');
   const [newLeadEmail, setNewLeadEmail] = useState('');
   const [newLeadPhone, setNewLeadPhone] = useState('');
-  const [newLeadProp, setNewLeadProp] = useState('133-24 SANFORD AVENUE');
-  const [newLeadRent, setNewLeadRent] = useState('1500');
-  const [newLeadDate, setNewLeadDate] = useState('2026-12-02');
+  const [newLeadProp, setNewLeadProp] = useState('');
+  const [newLeadRent, setNewLeadRent] = useState('');
+  const [newLeadDate, setNewLeadDate] = useState('');
   const [newLeadPriority, setNewLeadPriority] = useState<'High' | 'Medium' | 'Low'>('High');
   const [selectedLead, setSelectedLead] = useState<LeadItem | null>(null);
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 2. APPLICATIONS STATE
+  // 2. APPLICATIONS STATE (Backend-hydrated)
   // ═════════════════════════════════════════════════════════════════════════
   const [appSearch, setAppSearch] = useState('');
   const [appStatusFilter, setAppStatusFilter] = useState('All Statuses');
-  const [applications, setApplications] = useState<ApplicationItem[]>([
-    {
-      id: 'app-1',
-      applicant: 'Anas Rafiq',
-      email: 'anas.rafiq@example.com',
-      property: '133-24 SANFORD AVENUE',
-      unit: 'Room1',
-      submissionDate: '2026-10-24',
-      creditScore: 720,
-      proposedRent: 1500,
-      status: 'Under Review',
-      income: 6800,
-      employer: 'Sanford Logistics Inc.',
-      references: 'Landlord: John Doe (Verified clean payment history)',
-    },
-    {
-      id: 'app-2',
-      applicant: 'Emily Watson',
-      email: 'emily.w@designstudio.org',
-      property: 'Property 1',
-      unit: 'Room1',
-      submissionDate: '2026-10-21',
-      creditScore: 745,
-      proposedRent: 2000,
-      status: 'Approved',
-      income: 8200,
-      employer: 'Global Architecture Group',
-      references: 'Landlord: Apex Properties (Always paid on time)',
-    },
-  ]);
+  const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [selectedApp, setSelectedApp] = useState<ApplicationItem | null>(null);
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 3. TENANT SCREENING STATE (MATCHES SCREENSHOTS 4 & 5)
+  // 3. TENANT SCREENING STATE (Backend-hydrated)
   // ═════════════════════════════════════════════════════════════════════════
   const [screeningSearch, setScreeningSearch] = useState('');
   const [screeningPkgFilter, setScreeningPkgFilter] = useState('All Packages');
   const [screeningStatusFilter, setScreeningStatusFilter] = useState('All Statuses');
-  const [screenings, setScreenings] = useState<ScreeningItem[]>([
-    {
-      id: 'scr-1',
-      applicantName: 'Divyansh Pal',
-      email: 'd1@gmail.com',
-      property: 'Property 1',
-      unit: 'Unit Room1',
-      package: 'Basic',
-      status: 'Approved',
-      score: 750,
-      evictions: 0,
-      criminalRecords: 0,
-      recommendation: 'APPROVE',
-      ssnVerified: true,
-      docUploaded: true,
-    },
-    {
-      id: 'scr-2',
-      applicantName: 'Anas Rafiq',
-      email: 'anas.rafiq@example.com',
-      property: '133-24 SANFORD AVENUE',
-      unit: 'Room1',
-      package: 'Credit + Criminal',
-      status: 'Pending',
-      score: 720,
-      evictions: 0,
-      criminalRecords: 0,
-      recommendation: 'APPROVE',
-      ssnVerified: true,
-      docUploaded: true,
-    },
-    {
-      id: 'scr-3',
-      applicantName: 'Marcus Vance',
-      email: 'marcus@vance.io',
-      property: 'Property 1',
-      unit: 'Room1',
-      package: 'Comprehensive Pro',
-      status: 'Approved',
-      score: 785,
-      evictions: 0,
-      criminalRecords: 0,
-      recommendation: 'APPROVE',
-      ssnVerified: true,
-      docUploaded: true,
-    },
-  ]);
+  const [screenings, setScreenings] = useState<ScreeningItem[]>([]);
   const [reqScreeningOpen, setReqScreeningOpen] = useState(false);
   const [reqApplicant, setReqApplicant] = useState('');
   const [reqProperty, setReqProperty] = useState('');
@@ -309,8 +196,8 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [reqPackage, setReqPackage] = useState('Basic Check');
   const [reqResponsibility, setReqResponsibility] = useState('Applicant Pays ($29.99)');
   const [reqSsnConsent, setReqSsnConsent] = useState(true);
-  const [reqDob, setReqDob] = useState('1994-08-14');
-  const [reqSsn, setReqSsn] = useState('***-**-6891');
+  const [reqDob, setReqDob] = useState('');
+  const [reqSsn, setReqSsn] = useState('');
   const [viewReportItem, setViewReportItem] = useState<ScreeningItem | null>(null);
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -444,15 +331,14 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
     };
   }, []);
 
-  // Create Lease Wizard (Screenshot 2 exact match!)
   const [createWizardOpen, setCreateWizardOpen] = useState(false);
-  const [wizProp, setWizProp] = useState('Property 1');
-  const [wizUnit, setWizUnit] = useState('Room1');
-  const [wizResident, setWizResident] = useState('Divyansh Pal');
-  const [wizRent, setWizRent] = useState('1500');
-  const [wizDeposit, setWizDeposit] = useState('1500');
-  const [wizStartDate, setWizStartDate] = useState('28-10-2026');
-  const [wizEndDate, setWizEndDate] = useState('28-10-2027');
+  const [wizProp, setWizProp] = useState('');
+  const [wizUnit, setWizUnit] = useState('');
+  const [wizResident, setWizResident] = useState('');
+  const [wizRent, setWizRent] = useState('');
+  const [wizDeposit, setWizDeposit] = useState('');
+  const [wizStartDate, setWizStartDate] = useState('');
+  const [wizEndDate, setWizEndDate] = useState('');
 
   // ─── Reusable Generic Picker Modal State (Issues 9 & 10) ───────────────────
   const [pickerModalOpen, setPickerModalOpen] = useState(false);
@@ -534,104 +420,32 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   // 5. RENEWALS STATE (MATCHES SCREENSHOT 3)
   // ═════════════════════════════════════════════════════════════════════════
   const [renewalSearch, setRenewalSearch] = useState('');
-  const [renewals, setRenewals] = useState<RenewalItem[]>([
-    {
-      id: 'ren-1',
-      resident: 'Divyansh Pal 2',
-      propertyLocation: 'Property 1',
-      unit: 'Unit Room1',
-      currentRent: 2000,
-      proposedRent: 2000,
-      termDuration: '12 Months',
-      leaseExpiration: '2026-10-30',
-      renewalStatus: 'Pending Offer',
-    },
-    {
-      id: 'ren-2',
-      resident: 'Divyansh Pal',
-      propertyLocation: 'Property 1',
-      unit: 'Unit Room1',
-      currentRent: 2000,
-      proposedRent: 2000,
-      termDuration: '12 Months',
-      leaseExpiration: '2026-11-30',
-      renewalStatus: 'Accepted',
-    },
-  ]);
+  const [renewals, setRenewals] = useState<RenewalItem[]>([]);
   const [renewalModalOpen, setRenewalModalOpen] = useState(false);
   const [targetRenewal, setTargetRenewal] = useState<RenewalItem | null>(null);
   const [renewalIncreasePct, setRenewalIncreasePct] = useState('5');
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 6. MOVE IN STATE (MATCHES SCREENSHOT 4)
+  // 6. MOVE IN STATE (Backend-hydrated / clean empty default)
   // ═════════════════════════════════════════════════════════════════════════
   const [moveInFilter, setMoveInFilter] = useState<'All Moves' | 'Scheduled' | 'INSPECTION_IN_PROGRESS' | 'Inspection Completed' | 'COMPLETED' | 'Cancelled'>('All Moves');
-  const [moveIns, setMoveIns] = useState<MoveInWorkflow[]>([
-    {
-      id: 'mi-1',
-      resident: 'Divyansh Pal 2',
-      property: 'Property 1',
-      unit: 'Room1',
-      scheduledDate: '01/09/2026',
-      workflowStatus: 'COMPLETED',
-      kitchenRating: 'Good',
-      bathroomRating: 'Good',
-      bedroomRating: 'Good',
-      livingRating: 'Good',
-      meterElectric: '48201 kWh',
-      meterWater: '1920 gal',
-      keysHandedOver: true,
-      tenantSigned: true,
-    },
-    {
-      id: 'mi-2',
-      resident: 'Divyansh Pal',
-      property: 'Property 1',
-      unit: 'Room1',
-      scheduledDate: '25/10/2026',
-      workflowStatus: 'COMPLETED',
-      kitchenRating: 'Good',
-      bathroomRating: 'Good',
-      bedroomRating: 'Good',
-      livingRating: 'Good',
-      meterElectric: '48350 kWh',
-      meterWater: '1980 gal',
-      keysHandedOver: true,
-      tenantSigned: true,
-    },
-    {
-      id: 'mi-3',
-      resident: 'Divyansh Pal',
-      property: 'Property 1',
-      unit: 'Room1',
-      scheduledDate: '25/10/2026',
-      workflowStatus: 'INSPECTION_IN_PROGRESS',
-      kitchenRating: 'Good',
-      bathroomRating: 'Fair',
-      bedroomRating: 'Good',
-      livingRating: 'Good',
-      meterElectric: '48360 kWh',
-      meterWater: '1985 gal',
-      keysHandedOver: false,
-      tenantSigned: false,
-    },
-  ]);
+  const [moveIns, setMoveIns] = useState<MoveInWorkflow[]>([]);
   const [selectedMoveIn, setSelectedMoveIn] = useState<MoveInWorkflow | null>(null);
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 7. MOVE OUT STATE (MATCHES SCREENSHOT 5)
+  // 7. MOVE OUT STATE
   // ═════════════════════════════════════════════════════════════════════════
   const [moveOutFilter, setMoveOutFilter] = useState<string>('All Moves');
   const [moveOuts, setMoveOuts] = useState<MoveOutWorkflow[]>([]);
   const [scheduleMoveOutOpen, setScheduleMoveOutOpen] = useState(false);
-  const [moResident, setMoResident] = useState('Divyansh Pal 2');
-  const [moProperty, setMoProperty] = useState('Property 1');
-  const [moUnit, setMoUnit] = useState('Room1');
-  const [moDate, setMoDate] = useState('2026-10-31');
-  const [moDeposit, setMoDeposit] = useState('2000');
-  const [moDamage, setMoDamage] = useState('200');
+  const [moResident, setMoResident] = useState('');
+  const [moProperty, setMoProperty] = useState('');
+  const [moUnit, setMoUnit] = useState('');
+  const [moDate, setMoDate] = useState('');
+  const [moDeposit, setMoDeposit] = useState('');
+  const [moDamage, setMoDamage] = useState('0');
   const [moUnpaid, setMoUnpaid] = useState('0');
-  const [moAddress, setMoAddress] = useState('742 Evergreen Terrace, New York, NY');
+  const [moAddress, setMoAddress] = useState('');
   const [selectedMoveOut, setSelectedMoveOut] = useState<MoveOutWorkflow | null>(null);
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -2346,12 +2160,6 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         }
                       });
 
-                      if (tenantList.length === 0) {
-                        ['Divyansh Pal', 'Divyansh Pal 2', 'Anas Rafiq', 'Sarah Jenkins'].forEach((n) => {
-                          tenantList.push({ label: n, value: n, sublabel: 'Registered Resident' });
-                        });
-                      }
-
                       openPicker(
                         'Select Resident / Tenant',
                         tenantList,
@@ -2642,12 +2450,6 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         });
                       }
                     });
-
-                    if (tenantList.length === 0) {
-                      ['Divyansh Pal', 'Anas Rafiq', 'Sarah Jenkins', 'Custom Applicant'].forEach((n) => {
-                        tenantList.push({ label: n, value: n, sublabel: 'Applicant Candidate' });
-                      });
-                    }
 
                     openPicker(
                       'Select Applicant / Tenant',

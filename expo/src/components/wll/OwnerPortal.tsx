@@ -146,265 +146,13 @@ const INITIAL_PROPERTIES: OwnerProperty[] = [];
 
 const INITIAL_FINANCIALS: FinancialTransaction[] = [];
 
-const INITIAL_STATEMENTS: StatementRecord[] = [
-  { id: 'st-01', period: 'October 2026', property: 'Property 1', grossIncome: 7000, operatingExpenses: 1450, mgmtFee: 560, netPayout: 4990, status: 'Published', date: '2026-11-01' },
-  { id: 'st-02', period: 'October 2026', property: 'Sunset Gardens', grossIncome: 8500, operatingExpenses: 1800, mgmtFee: 680, netPayout: 6020, status: 'Published', date: '2026-11-01' },
-  { id: 'st-03', period: 'October 2026', property: 'Bayview Luxury Lofts', grossIncome: 12000, operatingExpenses: 2400, mgmtFee: 960, netPayout: 8640, status: 'Published', date: '2026-11-01' },
-  { id: 'st-04', period: 'September 2026', property: 'Property 1', grossIncome: 6800, operatingExpenses: 1300, mgmtFee: 544, netPayout: 4956, status: 'Published', date: '2026-10-01' },
-  { id: 'st-05', period: 'September 2026', property: 'Sunset Gardens', grossIncome: 8200, operatingExpenses: 1650, mgmtFee: 656, netPayout: 5894, status: 'Published', date: '2026-10-01' },
-  { id: 'st-06', period: 'August 2026', property: 'Bayview Luxury Lofts', grossIncome: 11500, operatingExpenses: 2100, mgmtFee: 920, netPayout: 8480, status: 'Published', date: '2026-09-01' },
-  { id: 'st-07', period: 'July 2026', property: 'Property 1', grossIncome: 6200, operatingExpenses: 1350, mgmtFee: 496, netPayout: 4354, status: 'Published', date: '2026-08-01' },
-  { id: 'st-08', period: 'June 2026', property: 'Sunset Gardens', grossIncome: 7800, operatingExpenses: 1500, mgmtFee: 624, netPayout: 5676, status: 'Published', date: '2026-07-01' },
-];
+const INITIAL_STATEMENTS: StatementRecord[] = [];
 
-const INITIAL_DISTRIBUTIONS: DistributionRecord[] = [
-  {
-    id: 'd-1',
-    distNo: 'DIST-2026-001',
-    property: 'Property 1 Distribution',
-    date: '2026-10-01',
-    amount: 4850,
-    method: 'Direct Deposit / ACH',
-    bank: 'Chase Checking ****9822',
-    status: 'Paid',
-    traceId: 'ACH-TRC-9918230192',
-    memo: 'October 2026 Monthly Net Rental Proceeds Distribution',
-  },
-  {
-    id: 'd-2',
-    distNo: 'DIST-2026-002',
-    property: 'Sunset Gardens Distribution',
-    date: '2026-09-01',
-    amount: 4354,
-    method: 'Direct Deposit / ACH',
-    bank: 'Chase Checking ****9822',
-    status: 'Paid',
-    traceId: 'ACH-TRC-8817260931',
-    memo: 'September 2026 Net Rental Distribution',
-  },
-  {
-    id: 'd-3',
-    distNo: 'DIST-2026-003',
-    property: 'Property 1 Distribution',
-    date: '2026-08-01',
-    amount: 4136,
-    method: 'Wire Transfer',
-    bank: 'Chase Checking ****9822',
-    status: 'Paid',
-    traceId: 'WIRE-FED-44120918',
-    memo: 'August 2026 Net Cash Flow Remittance',
-  },
-  {
-    id: 'd-4',
-    distNo: 'DIST-1001',
-    property: 'Sunset Gardens Distribution',
-    date: '2026-07-01',
-    amount: 3950,
-    method: 'Direct Deposit / ACH',
-    bank: 'Chase Checking ****9822',
-    status: 'Paid',
-    traceId: 'ACH-TRC-7716250119',
-    memo: 'July 2026 Mid-Year Disbursal',
-  },
-  {
-    id: 'd-5',
-    distNo: 'DIST-1002',
-    property: 'Skyline Metro Payout',
-    date: '2026-11-01',
-    amount: 2100,
-    method: 'Direct Deposit / ACH',
-    bank: 'Chase Checking ****9822',
-    status: 'Pending',
-    traceId: 'ACH-PEND-00192831',
-    memo: 'November 2026 Scheduled Advance Payout',
-  },
-];
+const INITIAL_DISTRIBUTIONS: DistributionRecord[] = [];
 
-const INITIAL_MAINTENANCE: MaintenanceRecord[] = [
-  {
-    id: 'm-1',
-    reqNo: '#SR-1001',
-    date: '2026-10-24',
-    subject: 'Emergency AC Cooling Failure',
-    location: 'Property 1 • Room 1',
-    resident: 'Divyansh Pal 2',
-    phone: '+1 (555) 714-2209',
-    category: 'HVAC',
-    priority: 'Emergency',
-    quote: 180,
-    actualCost: 220,
-    extraCost: 40,
-    status: 'In Progress',
-    vendor: 'CoolAir Pro HVAC Specialists',
-    description: 'Central AC system stopped cooling during peak daytime heat. Condenser outdoor fan fails to spin and humming sound is heard. Indoor temp reaching 84°F.',
-    resolutionNotes: 'Technician on-site inspected the compressor unit. Replaced defective 45/5 MFD dual-run capacitor and worn contactor switch. System undergoing 2-hour cooling pressure cycle test.',
-  },
-  {
-    id: 'm-2',
-    reqNo: '#SR-1002',
-    date: '2026-10-21',
-    subject: 'Kitchen Sink Drain Leakage & P-Trap Swap',
-    location: 'Highland Towers • Unit 2B',
-    resident: 'Marcus Vance',
-    phone: '+1 (555) 382-9912',
-    category: 'Plumbing',
-    priority: 'High',
-    quote: 150,
-    actualCost: 180,
-    extraCost: 30,
-    status: 'Completed',
-    vendor: 'Apex Plumbing Services',
-    description: 'Continuous water leaking underneath kitchen sink counter into lower cabinet during wash cycle. Damage risk to wooden subfloor.',
-    resolutionNotes: 'Removed cracked PVC slip joint and decomposed rubber gaskets. Installed heavy-duty 1-1/2 inch PVC P-trap assembly with solvent weld. Flow tested under max pressure for 20 mins with zero leaks.',
-  },
-  {
-    id: 'm-3',
-    reqNo: '#WO-2001',
-    date: '2026-10-18',
-    subject: 'Main Electrical Breaker Tripping Repeatedly',
-    location: 'Skyline Metro • Unit 202',
-    resident: 'Elena Rostova',
-    phone: '+1 (555) 491-0384',
-    category: 'Electrical',
-    priority: 'High',
-    quote: 120,
-    actualCost: 120,
-    extraCost: 0,
-    status: 'Open',
-    vendor: 'BrightSpark Electrical Contractors',
-    description: '15-Amp AFCI breaker in primary bedroom subpanel trips when microwave or heater is active. Resident smells faint ozone near breaker box.',
-    resolutionNotes: 'Work order approved by manager. Assigned to licensed electrician for full panel diagnostic and load balancing dispatch on next business morning.',
-  },
-  {
-    id: 'm-4',
-    reqNo: '#T-1042',
-    date: '2026-10-12',
-    subject: 'Bathroom Shower Pressure Valve Cartridge',
-    location: 'Property 1 • Room 2',
-    resident: 'Marcus Vance',
-    phone: '+1 (555) 382-9912',
-    category: 'Plumbing',
-    priority: 'Medium',
-    quote: 95,
-    actualCost: 95,
-    extraCost: 0,
-    status: 'Completed',
-    vendor: 'RapidFlow Rooter & Plumbing',
-    description: 'Hot water shower pressure dropped abruptly while cold water runs at normal velocity. Handle feels stiff and difficult to turn.',
-    resolutionNotes: 'Extracted mineral-calcified Moen 1222 cartridge, lubricated valve casing with food-grade silicone, and seated new pressure-balanced core. Hot water pressure 100% normalized.',
-  },
-  {
-    id: 'm-5',
-    reqNo: '#T-1031',
-    date: '2026-10-04',
-    subject: 'Smoke & CO Detector Battery Chirping & Annual Test',
-    location: 'Highland Towers • Hallway',
-    resident: 'Sarah Jenkins',
-    phone: '+1 (555) 902-4411',
-    category: 'Safety',
-    priority: 'Low',
-    quote: 45,
-    actualCost: 45,
-    extraCost: 0,
-    status: 'Resolved',
-    vendor: 'In-House Maintenance Staff',
-    description: 'Ceiling mounted dual Smoke/CO detector beeping once every 40 seconds indicating low 9V battery voltage.',
-    resolutionNotes: 'Installed fresh Energizer 9V Lithium industrial battery. Cleaned optical sensor chamber with compressed air and executed UL-217 sound decibel verification test.',
-  },
-  {
-    id: 'm-6',
-    reqNo: '#WO-2005',
-    date: '2026-09-28',
-    subject: 'Refrigerator Defrost Drain Clogged & Freezer Frost',
-    location: "Oberoi's Villa • Main Kitchen",
-    resident: 'Kavita Oberoi',
-    phone: '+1 (555) 882-1400',
-    category: 'Appliance',
-    priority: 'Medium',
-    quote: 100,
-    actualCost: 125,
-    extraCost: 25,
-    status: 'Completed',
-    vendor: 'All-Star Appliance Care',
-    description: 'Water accumulation pooling inside bottom produce crispers and thick frost buildup on freezer evaporator panel.',
-    resolutionNotes: 'Steam cleared frozen drain trough, cleared drain tube using hot pressurized flush, and installed copper heat conductor probe. Temp tested at 37°F fridge / 0°F freezer.',
-  },
-];
+const INITIAL_MAINTENANCE: MaintenanceRecord[] = [];
 
-const INITIAL_DOCUMENTS: DocumentRecord[] = [
-  {
-    id: 'doc-1',
-    name: '2025_Annual_1099_MISC_Tax_Form.pdf',
-    title: '2025 Annual 1099-MISC Tax Form',
-    category: 'Tax Documents',
-    date: '2026-01-28',
-    size: '1.2 MB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-2',
-    name: 'Property_1_Deed_Certificate.pdf',
-    title: 'Property Deed & Title Certificate',
-    category: 'Contracts',
-    date: '2022-04-15',
-    size: '3.4 MB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-3',
-    name: 'Travelers_Landlord_Hazard_Insurance_2026.pdf',
-    title: 'Landlord Hazard & Liability Policy',
-    category: 'Insurance',
-    date: '2026-03-10',
-    size: '2.1 MB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-4',
-    name: 'Master_Lease_Agreement_Room_1.pdf',
-    title: 'Residential Master Lease Agreement',
-    category: 'Contracts',
-    date: '2026-09-01',
-    size: '0.8 MB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-5',
-    name: 'October_2026_Owner_Statement_Divvy.pdf',
-    title: 'October 2026 Financial Distribution Sheet',
-    category: 'Statements',
-    date: '2026-10-25',
-    size: '480 KB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-6',
-    name: 'Sunset_Gardens_MoveIn_Inspection_Audit.pdf',
-    title: 'Move-in Condition Inspection Report',
-    category: 'Inspection Reports',
-    date: '2026-08-12',
-    size: '1.9 MB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-7',
-    name: 'HVAC_Compressor_Warranty_Contractor_Bill.pdf',
-    title: 'HVAC Contractor Repair Invoice & Warranty',
-    category: 'Maintenance Reports',
-    date: '2026-09-18',
-    size: '340 KB',
-    fileType: 'pdf',
-  },
-  {
-    id: 'doc-8',
-    name: 'Unit_3B_Kitchen_Renovation_Photos.jpg',
-    title: 'High-Res Renovation Completion Photos',
-    category: 'Property Photos',
-    date: '2026-07-20',
-    size: '4.8 MB',
-    fileType: 'img',
-  },
-];
+const INITIAL_DOCUMENTS: DocumentRecord[] = [];
 
 export interface ChartMonthData {
   m: string;
@@ -415,38 +163,30 @@ export interface ChartMonthData {
 }
 
 export const CHART_DATA_6M: ChartMonthData[] = [
-  { m: 'Feb', fullName: 'February 2026', inc: 19500, exp: 2800, year: 2026 },
-  { m: 'Mar', fullName: 'March 2026', inc: 21000, exp: 3100, year: 2026 },
-  { m: 'Apr', fullName: 'April 2026', inc: 23400, exp: 2900, year: 2026 },
-  { m: 'May', fullName: 'May 2026', inc: 25725, exp: 3520, year: 2026 },
-  { m: 'Jun', fullName: 'June 2026', inc: 24800, exp: 2400, year: 2026 },
-  { m: 'Jul', fullName: 'July 2026', inc: 26000, exp: 2600, year: 2026 },
+  { m: 'Jul', fullName: 'July', inc: 0, exp: 0, year: 2026 },
+  { m: 'Aug', fullName: 'August', inc: 0, exp: 0, year: 2026 },
+  { m: 'Sep', fullName: 'September', inc: 0, exp: 0, year: 2026 },
+  { m: 'Oct', fullName: 'October', inc: 0, exp: 0, year: 2026 },
+  { m: 'Nov', fullName: 'November', inc: 0, exp: 0, year: 2026 },
+  { m: 'Dec', fullName: 'December', inc: 0, exp: 0, year: 2026 },
 ];
 
 export const CHART_DATA_1Y: ChartMonthData[] = [
-  { m: 'Aug', fullName: 'August 2025', inc: 18200, exp: 2500, year: 2025 },
-  { m: 'Sep', fullName: 'September 2025', inc: 18800, exp: 2700, year: 2025 },
-  { m: 'Oct', fullName: 'October 2025', inc: 19000, exp: 2650, year: 2025 },
-  { m: 'Nov', fullName: 'November 2025', inc: 19200, exp: 3100, year: 2025 },
-  { m: 'Dec', fullName: 'December 2025', inc: 19500, exp: 3400, year: 2025 },
-  { m: 'Jan', fullName: 'January 2026', inc: 19200, exp: 2900, year: 2026 },
-  { m: 'Feb', fullName: 'February 2026', inc: 19500, exp: 2800, year: 2026 },
-  { m: 'Mar', fullName: 'March 2026', inc: 21000, exp: 3100, year: 2026 },
-  { m: 'Apr', fullName: 'April 2026', inc: 23400, exp: 2900, year: 2026 },
-  { m: 'May', fullName: 'May 2026', inc: 25725, exp: 3520, year: 2026 },
-  { m: 'Jun', fullName: 'June 2026', inc: 24800, exp: 2400, year: 2026 },
-  { m: 'Jul', fullName: 'July 2026', inc: 26000, exp: 2600, year: 2026 },
+  { m: 'Jan', fullName: 'January', inc: 0, exp: 0, year: 2026 },
+  { m: 'Feb', fullName: 'February', inc: 0, exp: 0, year: 2026 },
+  { m: 'Mar', fullName: 'March', inc: 0, exp: 0, year: 2026 },
+  { m: 'Apr', fullName: 'April', inc: 0, exp: 0, year: 2026 },
+  { m: 'May', fullName: 'May', inc: 0, exp: 0, year: 2026 },
+  { m: 'Jun', fullName: 'June', inc: 0, exp: 0, year: 2026 },
+  { m: 'Jul', fullName: 'July', inc: 0, exp: 0, year: 2026 },
+  { m: 'Aug', fullName: 'August', inc: 0, exp: 0, year: 2026 },
+  { m: 'Sep', fullName: 'September', inc: 0, exp: 0, year: 2026 },
+  { m: 'Oct', fullName: 'October', inc: 0, exp: 0, year: 2026 },
+  { m: 'Nov', fullName: 'November', inc: 0, exp: 0, year: 2026 },
+  { m: 'Dec', fullName: 'December', inc: 0, exp: 0, year: 2026 },
 ];
 
-export const CHART_DATA_YTD: ChartMonthData[] = [
-  { m: 'Jan', fullName: 'January 2026', inc: 19200, exp: 2900, year: 2026 },
-  { m: 'Feb', fullName: 'February 2026', inc: 19500, exp: 2800, year: 2026 },
-  { m: 'Mar', fullName: 'March 2026', inc: 21000, exp: 3100, year: 2026 },
-  { m: 'Apr', fullName: 'April 2026', inc: 23400, exp: 2900, year: 2026 },
-  { m: 'May', fullName: 'May 2026', inc: 25725, exp: 3520, year: 2026 },
-  { m: 'Jun', fullName: 'June 2026', inc: 24800, exp: 2400, year: 2026 },
-  { m: 'Jul', fullName: 'July 2026', inc: 26000, exp: 2600, year: 2026 },
-];
+export const CHART_DATA_YTD: ChartMonthData[] = CHART_DATA_6M;
 
 const MONTHLY_CHART = CHART_DATA_6M;
 
@@ -1108,10 +848,10 @@ export function OwnerPortalContent({
   const [showColumnsModal, setShowColumnsModal] = useState(false);
   const [financialsViewMode, setFinancialsViewMode] = useState<'cards' | 'table'>('cards');
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
-  const [newPayTenant, setNewPayTenant] = useState('Divyansh Pal 2');
-  const [newPayProperty, setNewPayProperty] = useState('Property 1');
+  const [newPayTenant, setNewPayTenant] = useState('');
+  const [newPayProperty, setNewPayProperty] = useState('');
   const [newPayCategory, setNewPayCategory] = useState<'Rent' | 'Late Fee' | 'Parking Fee' | 'Utility Reimbursement'>('Rent');
-  const [newPayAmount, setNewPayAmount] = useState('2000');
+  const [newPayAmount, setNewPayAmount] = useState('');
   const [statementsList, setStatementsList] = useState<StatementRecord[]>(INITIAL_STATEMENTS);
   const [stmtSearch, setStmtSearch] = useState('');
   const [stmtVisibleCols, setStmtVisibleCols] = useState({
@@ -1226,105 +966,10 @@ export function OwnerPortalContent({
 
   const [selectedContact, setSelectedContact] = useState<MessageChannelId>('Property Manager');
   const [channelMessages, setChannelMessages] = useState<Record<MessageChannelId, ChannelMsg[]>>({
-    'Property Manager': [
-      {
-        id: 'pm-1',
-        sender: 'staff',
-        senderName: 'Alex Rivera (Property Manager)',
-        text: 'Good morning! All units across Property 1 and Skyline Metro are fully occupied and running smoothly. October collections stand at 100%.',
-        time: 'Yesterday 09:30 AM',
-      },
-      {
-        id: 'pm-2',
-        sender: 'owner',
-        senderName: 'William Anderson (Owner)',
-        text: 'Thanks Alex! How is the AC repair in Unit 1 progressing? Was the warranty claim filed?',
-        time: 'Yesterday 10:15 AM',
-      },
-      {
-        id: 'pm-3',
-        sender: 'staff',
-        senderName: 'Alex Rivera (Property Manager)',
-        text: 'The capacitor replacement is completed and signed off. Contractor invoice of $220 will be deducted on your monthly distribution statement.',
-        time: 'Yesterday 11:00 AM',
-      },
-      {
-        id: 'pm-4',
-        sender: 'owner',
-        senderName: 'William Anderson (Owner)',
-        text: 'Everything working?',
-        time: '2026-10-29 11:23 AM',
-      },
-    ],
-    Accountant: [
-      {
-        id: 'acc-1',
-        sender: 'staff',
-        senderName: 'Elena Rostova (Senior CPA)',
-        text: 'Hi William, your October monthly net distribution of $4,850.00 has been cleared and remitted via ACH to your Chase Checking ending in ****9822.',
-        time: 'Oct 25 02:15 PM',
-      },
-      {
-        id: 'acc-2',
-        sender: 'owner',
-        senderName: 'William Anderson (Owner)',
-        text: 'Thank you Elena. Could you please confirm if the annual property tax deduction has been updated on the 2026 summary sheet?',
-        time: 'Oct 26 10:45 AM',
-      },
-      {
-        id: 'acc-3',
-        sender: 'staff',
-        senderName: 'Elena Rostova (Senior CPA)',
-        text: 'Yes! The county property tax allocation of $1,650 has been reconciled and logged under the Expense Summary audit report for Schedule E tax filing.',
-        time: 'Oct 26 11:30 AM',
-      },
-    ],
-    'Leasing Lead': [
-      {
-        id: 'll-1',
-        sender: 'staff',
-        senderName: 'Marcus Smith (Leasing Director)',
-        text: 'Hello Mr. Anderson, we have received 4 qualified tenant applications for the upcoming renewal on Unit 2B at Highland Towers. Average credit score is 745.',
-        time: 'Oct 24 04:00 PM',
-      },
-      {
-        id: 'll-2',
-        sender: 'owner',
-        senderName: 'William Anderson (Owner)',
-        text: 'Excellent. Let’s proceed with background check verification and keep the monthly lease rate at $1,450.',
-        time: 'Oct 25 09:10 AM',
-      },
-      {
-        id: 'll-3',
-        sender: 'staff',
-        senderName: 'Marcus Smith (Leasing Director)',
-        text: 'Understood. Lease agreement draft will be uploaded to your Documents Library for electronic signature once vetted.',
-        time: 'Oct 25 10:00 AM',
-      },
-    ],
-    'Resident Representative': [
-      {
-        id: 'rr-1',
-        sender: 'staff',
-        senderName: 'Sarah Jenkins (Resident Relations Lead)',
-        text: 'Hi William, we completed the quarterly tenant satisfaction survey across Property 1. Satisfaction rating came in at 98% with zero open noise or utility complaints.',
-        time: 'Oct 22 11:20 AM',
-      },
-      {
-        id: 'rr-2',
-        sender: 'owner',
-        senderName: 'William Anderson (Owner)',
-        text: 'That’s fantastic news Sarah. Please let tenants know that lobby hallway touch-up painting is scheduled for next month.',
-        time: 'Oct 22 01:15 PM',
-      },
-      {
-        id: 'rr-3',
-        sender: 'staff',
-        senderName: 'Sarah Jenkins (Resident Relations Lead)',
-        text: 'Notice has been posted on the resident portal bulletin board. Thanks!',
-        time: 'Oct 22 02:00 PM',
-      },
-    ],
+    'Property Manager': [],
+    Accountant: [],
+    'Leasing Lead': [],
+    'Resident Representative': [],
   });
   const [replyText, setReplyText] = useState('');
 
@@ -7112,255 +6757,80 @@ export function OwnerPortalContent({
   // 8️⃣ REPORTS VIEW (MATCHING EXACT OWNER PORTAL SPECIFICATION)
   // ==========================================================================
   function renderReportsPage() {
-    const reportsDataByYear = {
-      '2026': {
-        operatingIncome: '$24,500',
-        operatingExpenses: '-$3,675',
-        occupancy: '95%',
-        totalPayouts: '$20,825',
-        calcText:
-          'Real-time calculation: Net Payouts = Gross Operating Income ($24,500) − Operating Expenses & Reserves ($3,675) = $20,825.',
-        reportsList: [
-          {
-            id: 'r-inc',
-            code: 'RPT-INC-2026-A1',
-            title: 'Income Summary',
-            desc: 'Detailed breakdown of rental revenues and late fees.',
-            period: 'January 1, 2026 – October 29, 2026',
-            taxYear: '2026',
-            status: 'Audited & Reconciled',
-            generatedDate: '2026-10-29',
-            items: [
-              { label: 'Property 1 • Room 1', sub: 'Divyansh Pal 2 (Unit 1A)', category: 'Rental Income', amount: '+$2,000.00' },
-              { label: 'Property 1 • Room 2', sub: 'Marcus Vance (Unit 1B)', category: 'Rental Income', amount: '+$2,000.00' },
-              { label: 'Skyline Metro • Unit 202', sub: 'Elena Rostova (Standard Lease)', category: 'Rental Income', amount: '+$1,850.00' },
-              { label: 'Highland Towers • Unit 2B', sub: 'Sarah Jenkins (Standard Lease)', category: 'Rental Income', amount: '+$1,450.00' },
-              { label: 'Property 1 • Parking Space #4', sub: 'Marcus Vance (Add-on Space)', category: 'Utility / Parking', amount: '+$100.00' },
-              { label: 'Late Rent Assessment Fee', sub: 'Marcus Vance (October Clearance)', category: 'Ancillary Fee', amount: '+$50.00' },
-              { label: 'Reconciled YTD Cumulative Receipts', sub: 'Prior Months Automated Postings', category: 'YTD Rent Collection', amount: '+$17,050.00' },
-            ],
-            totalLabel: 'GROSS OPERATING REVENUE',
-            totalAmount: '+$24,500.00',
-            notes: 'All gross revenues cross-referenced with bank clearing deposits and resident lease ledger statements.',
-          },
-          {
-            id: 'r-exp',
-            code: 'RPT-EXP-2026-B2',
-            title: 'Expense Summary',
-            desc: 'Audits of maintenance, structural diagnostics, and tax levies.',
-            period: 'January 1, 2026 – October 29, 2026',
-            taxYear: '2026',
-            status: 'Audited & Certified',
-            generatedDate: '2026-10-29',
-            items: [
-              { label: 'Apex Plumbing Services', sub: 'Kitchen Sink P-Trap & Gasket Assembly (#SR-1002)', category: 'Repairs & Maintenance', amount: '-$180.00', isNegative: true },
-              { label: 'BrightSpark Electrical Contractors', sub: '15A AFCI Breaker Diagnostic (#WO-2001)', category: 'Electrical Work Order', amount: '-$120.00', isNegative: true },
-              { label: 'RapidFlow Rooter & Plumbing', sub: 'Shower Pressure-Balanced Cartridge (#T-1042)', category: 'General Maintenance', amount: '-$95.00', isNegative: true },
-              { label: 'County Real Estate Tax Authority', sub: '2026 Annual Property Tax Escrow Allocation', category: 'Tax Levies', amount: '-$1,650.00', isNegative: true },
-              { label: 'Travelers Landlord Insurance Policy', sub: 'Commercial Umbrella & Hazard Insurance 2026', category: 'Building Insurance', amount: '-$1,030.00', isNegative: true },
-              { label: 'WhatsLandlord Asset Management Fee', sub: 'Contractual Professional Oversight (8% Fee)', category: 'Management Fee', amount: '-$600.00', isNegative: true },
-            ],
-            totalLabel: 'TOTAL OPERATING EXPENSES',
-            totalAmount: '-$3,675.00',
-            notes: 'Expenses certified against contractor invoices, county escrow receipts, and management disbursement vouchers.',
-          },
-          {
-            id: 'r-prf',
-            code: 'RPT-PRF-2026-C3',
-            title: 'Property Performance',
-            desc: 'Occupancy statistics and cash flow margins by property.',
-            period: 'January 1, 2026 – October 29, 2026',
-            taxYear: '2026',
-            status: 'Audited & Verified',
-            generatedDate: '2026-10-29',
-            items: [
-              { label: 'Property 1 (Primary Residential)', sub: 'Occupancy: 100% • Net Margin: 88.4% • Cap Rate: 7.4%', category: 'Multi-Room Flat', amount: '+$12,180.00' },
-              { label: 'Skyline Metro • Unit 202', sub: 'Occupancy: 100% • Net Margin: 86.2% • Cap Rate: 7.1%', category: 'Luxury High-Rise', amount: '+$5,240.00' },
-              { label: 'Highland Towers • Unit 2B', sub: 'Occupancy: 100% • Net Margin: 84.0% • Cap Rate: 6.8%', category: 'Mid-Rise Apartment', amount: '+$2,405.00' },
-              { label: "Oberoi's Villa (Turnaround Phase)", sub: 'Occupancy: 80% • Net Margin: 78.5% • Cap Rate: 6.2%', category: 'Estate Property', amount: '+$1,000.00' },
-            ],
-            totalLabel: 'PORTFOLIO OCCUPANCY: 95% • NET CASH FLOW',
-            totalAmount: '+$20,825.00',
-            notes: 'Performance metrics calculated utilizing trailing 12-month net operating income (NOI) against current market capitalization valuation.',
-          },
-          {
-            id: 'r-dst',
-            code: 'RPT-DST-2026-D4',
-            title: 'Distribution Report',
-            desc: 'Historical direct deposit records and pending ACH schedules.',
-            period: 'January 1, 2026 – October 29, 2026',
-            taxYear: '2026',
-            status: 'Reconciled with Banking ACH',
-            generatedDate: '2026-10-29',
-            items: [
-              { label: 'DIST-2026-001 (October 2026)', sub: 'Direct Deposit ACH • Chase ****9822 • TRC-9918230192', category: 'Electronic ACH', amount: '+$4,850.00' },
-              { label: 'DIST-2026-002 (September 2026)', sub: 'Direct Deposit ACH • Chase ****9822 • TRC-8817260931', category: 'Electronic ACH', amount: '+$4,354.00' },
-              { label: 'DIST-2026-003 (August 2026)', sub: 'Federal Wire Transfer • Chase ****9822 • WIRE-FED-441209', category: 'Bank Wire', amount: '+$4,136.00' },
-              { label: 'DIST-1001 (July 2026)', sub: 'Direct Deposit ACH • Chase ****9822 • TRC-7716250119', category: 'Electronic ACH', amount: '+$3,950.00' },
-              { label: 'DIST-1002 (November 2026 Scheduled)', sub: 'Direct Deposit ACH • Chase ****9822 • ACH-PEND-001928', category: 'Scheduled ACH', amount: '+$3,535.00' },
-            ],
-            totalLabel: 'TOTAL PAYOUTS DISTRIBUTED (YTD)',
-            totalAmount: '+$20,825.00',
-            notes: 'Disbursements certified by NACHA clearinghouse protocol and Federal Reserve wire ledger transfers.',
-          },
-        ],
-      },
-      '2025': {
-        operatingIncome: '$22,800',
-        operatingExpenses: '-$3,420',
-        occupancy: '92%',
-        totalPayouts: '$19,380',
-        calcText:
-          'Real-time calculation: Net Payouts = Gross Operating Income ($22,800) − Operating Expenses & Reserves ($3,420) = $19,380.',
-        reportsList: [
-          {
-            id: 'r-inc-25',
-            code: 'RPT-INC-2025-A1',
-            title: 'Income Summary',
-            desc: 'Detailed breakdown of rental revenues and late fees.',
-            period: 'January 1, 2025 – December 31, 2025',
-            taxYear: '2025',
-            status: 'Audited & Closed',
-            generatedDate: '2025-12-31',
-            items: [
-              { label: 'Annual Gross Rental Incomes (All Assets)', sub: '12 Months Reconciled Tenant Inflows', category: 'Rental Income', amount: '+$21,600.00' },
-              { label: 'Parking & Resident Storage Fees', sub: 'Annual Allocated Utilities', category: 'Utility Incomes', amount: '+$900.00' },
-              { label: 'Late Fees & Turnaround Processing', sub: 'Ancillary Income Receipts', category: 'Ancillary Fee', amount: '+$300.00' },
-            ],
-            totalLabel: 'GROSS OPERATING REVENUE (2025)',
-            totalAmount: '+$22,800.00',
-            notes: 'Certified 2025 tax closing statement.',
-          },
-          {
-            id: 'r-exp-25',
-            code: 'RPT-EXP-2025-B2',
-            title: 'Expense Summary',
-            desc: 'Audits of maintenance, structural diagnostics, and tax levies.',
-            period: 'January 1, 2025 – December 31, 2025',
-            taxYear: '2025',
-            status: 'Audited & Closed',
-            generatedDate: '2025-12-31',
-            items: [
-              { label: 'Maintenance & Repairs Invoices', sub: 'Plumbing, HVAC, Electrical jobs', category: 'Repairs & Maint', amount: '-$1,220.00', isNegative: true },
-              { label: 'County Property Taxes (2025)', sub: 'Annual Escrow Payment', category: 'Tax Levies', amount: '-$1,450.00', isNegative: true },
-              { label: 'Management Oversight Fees (8%)', sub: 'Asset Administration', category: 'Management Fee', amount: '-$750.00', isNegative: true },
-            ],
-            totalLabel: 'TOTAL OPERATING EXPENSES (2025)',
-            totalAmount: '-$3,420.00',
-            notes: 'Certified 2025 expenses closing statement.',
-          },
-          {
-            id: 'r-prf-25',
-            code: 'RPT-PRF-2025-C3',
-            title: 'Property Performance',
-            desc: 'Occupancy statistics and cash flow margins by property.',
-            period: 'January 1, 2025 – December 31, 2025',
-            taxYear: '2025',
-            status: 'Audited & Closed',
-            generatedDate: '2025-12-31',
-            items: [
-              { label: 'Property 1 Performance', sub: 'Occupancy: 95% • Net Margin: 86.1%', category: 'Residential', amount: '+$11,400.00' },
-              { label: 'Skyline Metro Performance', sub: 'Occupancy: 90% • Net Margin: 84.5%', category: 'Residential', amount: '+$7,980.00' },
-            ],
-            totalLabel: 'PORTFOLIO OCCUPANCY: 92% • NET CASH FLOW',
-            totalAmount: '+$19,380.00',
-            notes: 'Annual audit report for fiscal year 2025.',
-          },
-          {
-            id: 'r-dst-25',
-            code: 'RPT-DST-2025-D4',
-            title: 'Distribution Report',
-            desc: 'Historical direct deposit records and pending ACH schedules.',
-            period: 'January 1, 2025 – December 31, 2025',
-            taxYear: '2025',
-            status: 'Audited & Closed',
-            generatedDate: '2025-12-31',
-            items: [
-              { label: 'Total 2025 Direct Deposit ACH Disbursements', sub: '12 Monthly Transfers to Chase ****9822', category: 'Electronic ACH', amount: '+$19,380.00' },
-            ],
-            totalLabel: 'TOTAL PAYOUTS DISTRIBUTED (2025)',
-            totalAmount: '+$19,380.00',
-            notes: 'Certified annual distribution passbook for fiscal year 2025.',
-          },
-        ],
-      },
-      '2024': {
-        operatingIncome: '$21,000',
-        operatingExpenses: '-$3,150',
-        occupancy: '90%',
-        totalPayouts: '$17,850',
-        calcText:
-          'Real-time calculation: Net Payouts = Gross Operating Income ($21,000) − Operating Expenses & Reserves ($3,150) = $17,850.',
-        reportsList: [
-          {
-            id: 'r-inc-24',
-            code: 'RPT-INC-2024-A1',
-            title: 'Income Summary',
-            desc: 'Detailed breakdown of rental revenues and late fees.',
-            period: 'January 1, 2024 – December 31, 2024',
-            taxYear: '2024',
-            status: 'Archived Audit',
-            generatedDate: '2024-12-31',
-            items: [
-              { label: 'Annual Gross Rental Incomes (2024)', sub: 'Historical Reconciled Rent Postings', category: 'Rental Income', amount: '+$21,000.00' },
-            ],
-            totalLabel: 'GROSS OPERATING REVENUE (2024)',
-            totalAmount: '+$21,000.00',
-            notes: 'Archived 2024 tax records.',
-          },
-          {
-            id: 'r-exp-24',
-            code: 'RPT-EXP-2024-B2',
-            title: 'Expense Summary',
-            desc: 'Audits of maintenance, structural diagnostics, and tax levies.',
-            period: 'January 1, 2024 – December 31, 2024',
-            taxYear: '2024',
-            status: 'Archived Audit',
-            generatedDate: '2024-12-31',
-            items: [
-              { label: 'Repairs, Taxes & Maintenance (2024)', sub: 'Annual Operational Expenses', category: 'Operating Expenses', amount: '-$3,150.00', isNegative: true },
-            ],
-            totalLabel: 'TOTAL OPERATING EXPENSES (2024)',
-            totalAmount: '-$3,150.00',
-            notes: 'Archived 2024 tax records.',
-          },
-          {
-            id: 'r-prf-24',
-            code: 'RPT-PRF-2024-C3',
-            title: 'Property Performance',
-            desc: 'Occupancy statistics and cash flow margins by property.',
-            period: 'January 1, 2024 – December 31, 2024',
-            taxYear: '2024',
-            status: 'Archived Audit',
-            generatedDate: '2024-12-31',
-            items: [
-              { label: 'Overall Portfolio Performance', sub: 'Occupancy: 90% • Net Margin: 85.0%', category: 'Portfolio', amount: '+$17,850.00' },
-            ],
-            totalLabel: 'PORTFOLIO OCCUPANCY: 90% • NET CASH FLOW',
-            totalAmount: '+$17,850.00',
-            notes: 'Archived 2024 tax records.',
-          },
-          {
-            id: 'r-dst-24',
-            code: 'RPT-DST-2024-D4',
-            title: 'Distribution Report',
-            desc: 'Historical direct deposit records and pending ACH schedules.',
-            period: 'January 1, 2024 – December 31, 2024',
-            taxYear: '2024',
-            status: 'Archived Audit',
-            generatedDate: '2024-12-31',
-            items: [
-              { label: 'Total 2024 Direct Deposit Disbursements', sub: 'Historical Bank Transfers', category: 'Electronic ACH', amount: '+$17,850.00' },
-            ],
-            totalLabel: 'TOTAL PAYOUTS DISTRIBUTED (2024)',
-            totalAmount: '+$17,850.00',
-            notes: 'Archived 2024 tax records.',
-          },
-        ],
-      },
+    const grossNum = Number(ownerSummary?.grossCollected ?? 0);
+    const expNum = Number(ownerSummary?.totalExpenses ?? 0) + Number(ownerSummary?.managementFee ?? 0);
+    const netNum = Number(ownerSummary?.netCashFlow ?? Math.max(0, grossNum - expNum));
+    const occNum = propertiesList.length > 0
+      ? Math.round(
+          (propertiesList.reduce((s, p) => s + Number(p.occupiedUnits || 0), 0) /
+            Math.max(1, propertiesList.reduce((s, p) => s + Number(p.totalUnits || 0), 0))) *
+            100,
+        )
+      : 0;
+    const isCurrentYear = reportYear === '2026';
+    const currentYearData = {
+      operatingIncome: formatCurrency(isCurrentYear ? grossNum : 0),
+      operatingExpenses: `-${formatCurrency(isCurrentYear ? expNum : 0)}`,
+      occupancy: `${isCurrentYear ? occNum : 0}%`,
+      totalPayouts: formatCurrency(isCurrentYear ? netNum : 0),
+      calcText: isCurrentYear
+        ? `Real-time calculation: Net Cash Flow = Gross Income (${formatCurrency(grossNum)}) − Expenses & Fees (${formatCurrency(expNum)}) = ${formatCurrency(netNum)}.`
+        : `No archived statements recorded for fiscal year ${reportYear}.`,
+      reportsList: [
+        {
+          id: `r-inc-${reportYear}`,
+          code: `RPT-INC-${reportYear}-A1`,
+          title: 'Income Summary',
+          desc: 'Rent collections from backend billing summary.',
+          period: `Fiscal Year ${reportYear}`,
+          taxYear: reportYear,
+          status: 'Live DB',
+          generatedDate: new Date().toISOString().slice(0, 10),
+          items: financialsList.slice(0, 20).map((f) => ({
+            label: f.property,
+            sub: `${f.tenant} • ${f.date}`,
+            category: f.category,
+            amount: `+${formatCurrency(f.gross)}`,
+          })),
+          totalLabel: 'GROSS OPERATING REVENUE',
+          totalAmount: `+${formatCurrency(isCurrentYear ? grossNum : 0)}`,
+          notes: 'Calculated directly from verified database rent payments.',
+        },
+        {
+          id: `r-exp-${reportYear}`,
+          code: `RPT-EXP-${reportYear}-B2`,
+          title: 'Expense Summary',
+          desc: 'Maintenance expenses and management fees from backend.',
+          period: `Fiscal Year ${reportYear}`,
+          taxYear: reportYear,
+          status: 'Live DB',
+          generatedDate: new Date().toISOString().slice(0, 10),
+          items: [],
+          totalLabel: 'TOTAL OPERATING EXPENSES',
+          totalAmount: `-${formatCurrency(isCurrentYear ? expNum : 0)}`,
+          notes: 'Calculated directly from recorded property expenses and work orders.',
+        },
+        {
+          id: `r-prf-${reportYear}`,
+          code: `RPT-PRF-${reportYear}-C3`,
+          title: 'Property Performance',
+          desc: 'Occupancy and net cash flow per owned property.',
+          period: `Fiscal Year ${reportYear}`,
+          taxYear: reportYear,
+          status: 'Live DB',
+          generatedDate: new Date().toISOString().slice(0, 10),
+          items: propertiesList.map((p) => ({
+            label: p.name,
+            sub: `${p.occupiedUnits}/${p.totalUnits} units occupied`,
+            category: p.type || 'Property',
+            amount: formatCurrency(p.monthlyRevenue || 0),
+          })),
+          totalLabel: `PORTFOLIO OCCUPANCY: ${occNum}% • NET CASH FLOW`,
+          totalAmount: formatCurrency(isCurrentYear ? netNum : 0),
+          notes: 'Derived strictly from live backend property records.',
+        },
+      ],
     };
-
-    const currentYearData = reportsDataByYear[reportYear];
 
     return (
       <View style={styles.pageContainer}>
@@ -7592,7 +7062,7 @@ export function OwnerPortalContent({
                 <View style={styles.auditMetaBox}>
                   <View style={styles.auditMetaRow}>
                     <Text style={styles.auditMetaLabel}>Portfolio Holding:</Text>
-                    <Text style={styles.auditMetaVal}>Divyansh Pal / Divine Holdings LLC</Text>
+                    <Text style={styles.auditMetaVal}>Owner Portfolio</Text>
                   </View>
                   <View style={styles.auditMetaRow}>
                     <Text style={styles.auditMetaLabel}>Period Scope:</Text>
@@ -7605,8 +7075,8 @@ export function OwnerPortalContent({
                     </Text>
                   </View>
                   <View style={styles.auditMetaRow}>
-                    <Text style={styles.auditMetaLabel}>Certified Banking:</Text>
-                    <Text style={styles.auditMetaVal}>Chase Checking ****9822</Text>
+                    <Text style={styles.auditMetaLabel}>Settlement Method:</Text>
+                    <Text style={styles.auditMetaVal}>Verified Ledger</Text>
                   </View>
                   <View style={styles.auditMetaRow}>
                     <Text style={styles.auditMetaLabel}>Generated Timestamp:</Text>

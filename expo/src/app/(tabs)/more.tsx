@@ -534,8 +534,8 @@ const TENANT_MENU_ITEMS: {
     icon: 'card',
     iconColor: '#059669',
     iconBg: '#E8F7F0',
-    badge: '$1,850 Due',
-    badgeColor: '#EF4444',
+    badge: 'Ledger',
+    badgeColor: '#059669',
     targetTab: '/(tabs)/dashboard',
   },
   {
@@ -545,7 +545,7 @@ const TENANT_MENU_ITEMS: {
     icon: 'construct',
     iconColor: '#F59E0B',
     iconBg: '#FEF3C7',
-    badge: '1 Dispatched',
+    badge: 'Requests',
     badgeColor: '#F59E0B',
     targetTab: '/(tabs)/dashboard',
   },
@@ -556,7 +556,7 @@ const TENANT_MENU_ITEMS: {
     icon: 'document-text',
     iconColor: '#0891B2',
     iconBg: '#ECFEFF',
-    badge: '4 Files',
+    badge: 'Vault',
     badgeColor: '#0891B2',
     targetTab: '/(tabs)/dashboard',
   },
@@ -578,7 +578,7 @@ const TENANT_MENU_ITEMS: {
     icon: 'notifications',
     iconColor: '#EA580C',
     iconBg: '#FFF7ED',
-    badge: '3 Alerts',
+    badge: 'Alerts',
     badgeColor: '#EA580C',
     targetTab: '/(tabs)/dashboard',
   },
@@ -608,7 +608,7 @@ export default function MoreScreen() {
   // Dynamic interactive states for modals
   const [newUnitNum, setNewUnitNum] = useState('');
   const [newUnitRent, setNewUnitRent] = useState('');
-  const [selectedPropForUnit, setSelectedPropForUnit] = useState('Property 1');
+  const [selectedPropForUnit, setSelectedPropForUnit] = useState('');
 
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastMsg, setBroadcastMsg] = useState('');
@@ -617,12 +617,7 @@ export default function MoreScreen() {
 
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiAnswers, setAiAnswers] = useState<Array<{ q: string; a: string }>>([
-    {
-      q: 'What is our current portfolio occupancy rate?',
-      a: 'Your portfolio occupancy is currently at 96.4% across 42 total units, with only 2 vacant units in Skyline Apartments.',
-    },
-  ]);
+  const [aiAnswers, setAiAnswers] = useState<Array<{ q: string; a: string }>>([]);
 
   const handleAction = (item: MoreMenuItem) => {
     if (item.actionType === 'route' && item.route) {
@@ -724,14 +719,14 @@ export default function MoreScreen() {
           ...item,
           title: 'Libro de Renta y Pagos',
           subtitle: 'Pague renta en línea, pago automático, historial de pagos y estados de cuenta',
-          badge: '$1,850 Pendiente',
+          badge: 'Pagos',
         };
       case 'maintenance':
         return {
           ...item,
           title: 'Reparaciones y Mantenimiento',
           subtitle: 'Rastree tickets de reparación y envíe solicitudes de servicio a ingeniería',
-          badge: '1 Despachado',
+          badge: 'Solicitudes',
         };
       case 'documents':
         return {
@@ -857,7 +852,7 @@ export default function MoreScreen() {
             <View style={{ flex: 1 }}>
               <View style={styles.heroNameRow}>
                 <Text style={styles.heroNameText}>
-                  {isTenant ? 'Divyansh Pal' : isStaff ? 'Alex Morgan' : 'divine User'}
+                  {isTenant ? 'Tenant Portal' : isStaff ? 'Maintenance Staff' : isOwner ? 'Owner Portal' : 'Property Manager'}
                 </Text>
                 <View
                   style={[
