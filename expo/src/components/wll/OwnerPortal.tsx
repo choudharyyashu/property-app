@@ -20,6 +20,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { showAlert } from '@/utils/crossAlert';
 import {
   downloadOwnerFinancialLedgerPdf,
   downloadOwnerStatementPdf,
@@ -475,11 +476,13 @@ export function OwnerPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const [summaryRes, propsRes, ledgerRes, notifRes] = await Promise.all([
+        const [summaryRes, propsRes, ledgerRes, notifRes, maintRes, docsRes] = await Promise.all([
           apiFetch('/api/v1/billing/owner-summary'),
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/billing/audit-ledger'),
           apiFetch('/api/v1/notifications'),
+          apiFetch('/api/v1/maintenance'),
+          apiFetch('/api/v1/documents'),
         ]);
         if (summaryRes.ok) {
           const data = await summaryRes.json();
@@ -527,18 +530,63 @@ export function OwnerPortalContent({
           const ledgerData = await ledgerRes.json();
           if (Array.isArray(ledgerData)) {
             setFinancialsList(
-              ledgerData.map((entry: any) => {
-                const amount = Number(entry.credit || entry.debit || 0);
-                return {
-                  id: String(entry.id || Math.random()),
-                  date: String(entry.date || '').slice(0, 10),
-                  property: String(entry.description || entry.account || 'Portfolio'),
-                  tenant: String(entry.tenantName || 'Resident'),
-                  category: entry.type === 'CREDIT' ? 'Rental Income' : 'Rent',
-                  gross: amount,
-                  net: amount,
-                };
-              })
+              ledgerData
+                .filter((entry: any) => entry.type === 'CREDIT' || Number(entry.credit || 0) > 0)
+                .map((entry: any) => {
+                  const amount = Number(entry.credit || 0);
+                  return {
+                    id: String(entry.id || Math.random()),
+                    date: String(entry.date || '').slice(0, 10),
+                    property: String(entry.description || entry.account || 'Portfolio'),
+                    tenant: String(entry.tenantName || 'Resident'),
+                    category: 'Rental Income',
+                    gross: amount,
+                    net: amount,
+                  };
+                }),
+            );
+          }
+        }
+        if (maintRes.ok) {
+          const mRows = await maintRes.json();
+          if (Array.isArray(mRows)) {
+            setMaintenanceList(
+              mRows.map((m: any) => ({
+                id: String(m.id),
+                reqNo: `#${String(m.id).slice(0, 6).toUpperCase()}`,
+                date: String(m.reportedDate || m.createdAt || '').slice(0, 10),
+                subject: String(m.title || 'Maintenance Request'),
+                location: String(m.propertyName || 'Property'),
+                resident: String(m.tenantName || 'Resident'),
+                quote: Number(m.estimatedCost || 0),
+                actualCost: Number(m.workOrders?.[0]?.actualCost || 0),
+                extraCost: 0,
+                status:
+                  m.status === 'COMPLETED'
+                    ? 'Completed'
+                    : m.status === 'IN_PROGRESS'
+                      ? 'In Progress'
+                      : 'Open',
+                vendor: m.workOrders?.[0]?.assignedTo || 'Pending Dispatch',
+                description: m.description || '',
+              })),
+            );
+          }
+        }
+        if (docsRes.ok) {
+          const docRows = await docsRes.json();
+          if (Array.isArray(docRows)) {
+            setDocumentsList(
+              docRows.map((d: any) => ({
+                id: String(d.id),
+                name: String(d.name || 'Document'),
+                title: String(d.name || 'Document'),
+                category: String(d.category || 'General'),
+                date: String(d.createdAt || '').slice(0, 10),
+                size: String(d.fileSize || '—'),
+                fileType: String(d.mimeType || '').includes('image') ? 'img' : 'pdf',
+                fileUrl: d.fileUrl || undefined,
+              })),
             );
           }
         }
@@ -724,7 +772,10 @@ export function OwnerPortalContent({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        setManagerError(errData?.message || 'Failed to update manager assignment.');
+        const msg = Array.isArray(errData?.error?.message)
+          ? errData.error.message[0]
+          : errData?.error?.message || errData?.message || 'Failed to update manager assignment.';
+        setManagerError(String(msg));
         return;
       }
       const updated = await res.json();
@@ -732,8 +783,9 @@ export function OwnerPortalContent({
       setPropertiesList((prev) =>
         prev.map((p) => (p.id === assigningProp.id ? { ...p, managementCompany: nextManagerName } : p))
       );
+      pmStore.updateProperty(assigningProp.id, { mgmtCompany: nextManagerName });
       setAssigningProp(null);
-      Alert.alert(
+      showAlert(
         'Manager Updated',
         managerId ? `Assigned ${nextManagerName} to ${assigningProp.name}.` : `Removed manager from ${assigningProp.name}.`
       );
@@ -2332,12 +2384,14 @@ export function OwnerPortalContent({
     const monthlyOperatingExpenses =
       ownerSummary !== null
         ? ownerSummary.actualExpenses + ownerSummary.mgmtFee
-        : Math.round(monthlyGrossRent * 0.12);
+        : 0;
     const monthlyNetIncomeCalc =
       ownerSummary !== null
         ? ownerSummary.netPayout
         : Math.max(0, monthlyGrossRent - monthlyOperatingExpenses);
-    const activeMaintenanceOrders = 0;
+    const activeMaintenanceOrders = maintenanceList.filter(
+      (m) => m.status !== 'Completed' && m.status !== 'Resolved',
+    ).length;
 
     return (
       <View style={{ gap: 16, paddingBottom: 32 }}>

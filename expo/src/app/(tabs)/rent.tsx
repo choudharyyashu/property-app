@@ -22,6 +22,7 @@ import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { apiFetch } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { showAlert } from '@/utils/crossAlert';
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
@@ -203,18 +204,28 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         if (ledgerRes.ok) {
           const ledData = await ledgerRes.json();
           if (Array.isArray(ledData)) {
+            let running = 0;
             setBackendLedger(
-              ledData.map((entry: any) => ({
-                id: entry.id,
-                date: entry.date || '',
-                resident: entry.tenantName || 'Resident',
-                unit: `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`,
-                description: entry.description || entry.referenceNo || 'Ledger Entry',
-                entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
-                charge: entry.type === 'DEBIT' ? Number(entry.amount || 0) : 0,
-                payment: entry.type === 'CREDIT' ? Number(entry.amount || 0) : 0,
-                balance: Number(entry.balance ?? 0),
-              })),
+              ledData.map((entry: any) => {
+                const debit = Number(entry.debit || entry.amount || 0);
+                const credit = Number(entry.credit || 0);
+                if (entry.type === 'CREDIT') {
+                  running = Math.max(0, running - credit);
+                } else {
+                  running += debit;
+                }
+                return {
+                  id: entry.id,
+                  date: String(entry.date || '').slice(0, 10),
+                  resident: entry.tenantName || 'Resident',
+                  unit: entry.account || `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`,
+                  description: entry.description || entry.reference || entry.referenceNo || 'Ledger Entry',
+                  entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
+                  charge: entry.type === 'DEBIT' ? debit : 0,
+                  payment: entry.type === 'CREDIT' ? credit : 0,
+                  balance: Number(entry.balance ?? running),
+                };
+              }),
             );
           }
         }
@@ -515,7 +526,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       (p) => p.referenceNo.toLowerCase() === cleanRef.toLowerCase()
     );
     if (isDuplicate) {
-      Alert.alert(
+      showAlert(
         'Duplicate Transaction Blocked',
         `Reference ID "${cleanRef}" has already been processed. Duplicate deduction prevented by atomic transaction guard.`
       );
@@ -524,12 +535,20 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     const matchedLease = leasesMapRef.current[params.tenantName.toLowerCase()];
     if (!matchedLease?.tenantId) {
-      Alert.alert(
+      showAlert(
         'Resident Record Required',
         'Please select a backend-synced resident with an active lease before recording a payment.'
       );
       return false;
     }
+
+    // Sort tenant's unpaid/overdue/partial invoices oldest first for backend linkage + FIFO allocation
+    const tenantOpenInvoices = invoicesList
+      .filter(
+        (inv) => inv.tenant === params.tenantName && inv.status !== 'Paid'
+      )
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const primaryOpenInvoice = tenantOpenInvoices[0];
 
     const backendMethod = normalizeBackendPaymentMethod(params.channel);
 
@@ -540,6 +559,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         method: 'POST',
         body: JSON.stringify({
           tenantId: matchedLease.tenantId,
+          ...(primaryOpenInvoice?.id ? { invoiceId: primaryOpenInvoice.id } : {}),
           amount: params.paymentAmount,
           method: backendMethod,
           referenceNo: cleanRef,
@@ -547,15 +567,17 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.payment) {
-        const msg = Array.isArray(payload?.message)
-          ? payload.message[0]
-          : payload?.error?.message || payload?.message || 'Backend rejected the payment recording request.';
-        Alert.alert('Payment Recording Failed', String(msg));
+        const msg = Array.isArray(payload?.error?.message)
+          ? payload.error.message[0]
+          : Array.isArray(payload?.message)
+            ? payload.message[0]
+            : payload?.error?.message || payload?.message || 'Backend rejected the payment recording request.';
+        showAlert('Payment Recording Failed', String(msg));
         return false;
       }
       confirmedPayment = payload.payment;
     } catch (err: any) {
-      Alert.alert(
+      showAlert(
         'Payment Recording Error',
         err?.message || 'Unable to reach server to record payment. No balance or receipt was changed.'
       );
@@ -569,13 +591,6 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     // 2. FIFO (First-In, First-Out) Invoice Reconciliation (Oldest dueDate ASC first)
     let remainingToAllocate = params.paymentAmount;
     const fifoSteps: string[] = [];
-
-    // Sort tenant's unpaid/overdue/partial invoices oldest first
-    const tenantOpenInvoices = invoicesList
-      .filter(
-        (inv) => inv.tenant === params.tenantName && inv.status !== 'Paid'
-      )
-      .sort((a, b) => a.sortOrder - b.sortOrder);
 
     const updatedInvoicesMap = new Map<string, CreatedInvoiceItem>();
 

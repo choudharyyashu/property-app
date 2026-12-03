@@ -25,7 +25,17 @@ export class PropertiesService {
     const properties = await this.prisma.property.findMany({
       where,
       include: {
-        units: true,
+        units: {
+          include: {
+            leases: {
+              where: { status: 'ACTIVE' },
+              take: 1,
+              include: {
+                tenant: { select: { name: true } },
+              },
+            },
+          },
+        },
         company: {
           select: { id: true, name: true },
         },
@@ -68,18 +78,20 @@ export class PropertiesService {
         managerId: prop.managerId || null,
         manager: prop.manager || 'Unassigned',
         createdDate: prop.createdAt.toISOString().split('T')[0],
-        unitsList: prop.units.map((u) => ({
+        unitsList: prop.units.map((u: any) => ({
           id: u.id,
           unitNumber: u.unitNumber,
           property: prop.name,
           propertyId: prop.id,
-          floor: '1',
+          floor: String(u.floor || '1'),
           beds: String(u.bedrooms),
           baths: String(u.bathrooms),
           sqft: String(u.sqft),
           rent: `$${Number(u.rentAmount).toLocaleString()}`,
           rentAmount: Number(u.rentAmount),
-          tenant: 'Available',
+          tenant:
+            u.leases?.[0]?.tenant?.name ||
+            (u.status === 'OCCUPIED' ? 'Occupied' : 'Available'),
           status: u.status === 'OCCUPIED' ? 'Occupied' : 'Vacant',
         })),
       };

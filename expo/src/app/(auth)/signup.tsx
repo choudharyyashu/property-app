@@ -18,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FontFamilies } from '@/constants/theme';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { apiFetch, isNetworkOrTimeoutError } from '@/config/api';
+import { showAlert } from '@/utils/crossAlert';
 
 const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
@@ -36,41 +37,39 @@ export default function SignupScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const roleLabel = isPropertyManager ? 'Property Manager' : isOwner ? 'Owner' : 'Tenant';
 
   const handleCreateAccount = async () => {
+    if (isSubmitting) return;
     if (!fullName.trim() || !email.trim()) {
-      Alert.alert('Missing Details', 'Please enter your name and email address.');
+      showAlert('Missing Details', 'Please enter your name and email address.');
       return;
     }
     if (!password || password.length < 6) {
-      Alert.alert('Invalid Password', 'Password must be at least 6 characters long.');
+      showAlert('Invalid Password', 'Password must be at least 6 characters long.');
       return;
     }
     if (confirmPassword && password !== confirmPassword) {
-      Alert.alert('Password Mismatch', 'Passwords do not match. Please re-enter.');
+      showAlert('Password Mismatch', 'Passwords do not match. Please re-enter.');
       return;
     }
 
     const completeActivation = (targetRole: AppUserRole) => {
       roleStore.setRole(targetRole);
-      Alert.alert(
+      showAlert(
         `${roleLabel} Portal Activated`,
         `Your account has been created successfully. Redirecting to your dashboard.`,
-        [
-          {
-            text: 'Continue',
-            onPress: () =>
-              router.replace({
-                pathname: '/(tabs)/dashboard',
-                params: { role: targetRole },
-              } as any),
-          },
-        ],
+        () =>
+          router.replace({
+            pathname: '/(tabs)/dashboard',
+            params: { role: targetRole },
+          } as any),
       );
     };
 
+    setIsSubmitting(true);
     try {
       const response = await apiFetch('/api/v1/auth/register', {
         method: 'POST',
@@ -89,12 +88,12 @@ export default function SignupScreen() {
         const msg = Array.isArray(data?.error?.message)
           ? data.error.message[0]
           : data?.message || 'Registration failed';
-        Alert.alert('Registration Failed', msg);
+        showAlert('Registration Failed', String(msg));
         return;
       }
 
       if (!data?.accessToken || !data?.user?.role) {
-        Alert.alert('Registration Failed', 'Server did not return a valid authentication session.');
+        showAlert('Registration Failed', 'Server did not return a valid authentication session.');
         return;
       }
 
@@ -105,13 +104,15 @@ export default function SignupScreen() {
       completeActivation(resolvedRole);
     } catch (err) {
       if (isNetworkOrTimeoutError(err)) {
-        Alert.alert(
+        showAlert(
           'Connection Error',
           'Cannot reach registration server. Please check your connection and try again.',
         );
         return;
       }
-      Alert.alert('Registration Error', 'Could not create account. Please try again.');
+      showAlert('Registration Error', 'Could not create account. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -291,11 +292,14 @@ export default function SignupScreen() {
 
             {/* Primary Action Button */}
             <TouchableOpacity
-              style={styles.primaryButton}
+              style={[styles.primaryButton, isSubmitting && { opacity: 0.65 }]}
               onPress={handleCreateAccount}
               activeOpacity={0.8}
+              disabled={isSubmitting}
             >
-              <Text style={styles.primaryButtonText}>Create {roleLabel} Account →</Text>
+              <Text style={styles.primaryButtonText}>
+                {isSubmitting ? 'Creating Account...' : `Create ${roleLabel} Account →`}
+              </Text>
             </TouchableOpacity>
           </View>
 

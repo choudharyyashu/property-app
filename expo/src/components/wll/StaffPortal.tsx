@@ -18,6 +18,7 @@ import { router } from 'expo-router';
 import { roleStore, StaffPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
+import { showAlert, showConfirm } from '@/utils/crossAlert';
 
 // ============================================================================
 // STAFF / MAINTENANCE TECHNICIAN DATA TYPES & MODELS
@@ -279,8 +280,8 @@ export function StaffPortalContent({
               ? 'Completed'
               : w.status === 'IN_PROGRESS'
                 ? 'In Progress'
-                : w.status === 'CANCELLED'
-                  ? 'Rejected'
+                : w.status === 'OPEN'
+                  ? 'New'
                   : 'Assigned',
           scheduledDate: w.scheduledDate
             ? String(w.scheduledDate).slice(0, 10)
@@ -533,11 +534,14 @@ export function StaffPortalContent({
   const handleSubmitRejection = async () => {
     if (!taskToReject) return;
     if (!rejectionReasonInput.trim()) {
-      Alert.alert('Required Field', 'Please provide a clear reason for declining this work order.');
+      showAlert('Required Field', 'Please provide a clear reason for declining this work order.');
       return;
     }
 
-    const ok = await syncWorkOrderUpdate(taskToReject.id, { status: 'CANCELLED' });
+    const ok = await syncWorkOrderUpdate(taskToReject.id, {
+      status: 'OPEN',
+      instructions: `Declined by technician: ${rejectionReasonInput.trim()}`,
+    });
     if (!ok) return;
 
     setTasks((prev) =>
@@ -562,9 +566,9 @@ export function StaffPortalContent({
     }
 
     setShowRejectModal(false);
-    Alert.alert(
+    showAlert(
       'Work Order Declined',
-      `${taskToReject.woNumber} marked as REJECTED. Dispatch supervisor notified to re-route to another vendor.`
+      `${taskToReject.woNumber} returned to OPEN queue for reassignment.`
     );
     setTaskToReject(null);
   };
@@ -622,6 +626,7 @@ export function StaffPortalContent({
     const ok = await syncWorkOrderUpdate(taskToComplete.id, {
       status: 'COMPLETED',
       actualCost: labor + extra,
+      instructions: resolutionNotesInput.trim(),
     });
     if (!ok) return;
 
@@ -770,17 +775,16 @@ export function StaffPortalContent({
 
   // 12. Sign Out
   const handleSignOut = () => {
-    Alert.alert(t('signOut'), t('confirmSignOut'), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('signOut'),
-        style: 'destructive',
-        onPress: async () => {
-          await roleStore.logout();
-          router.replace('/(auth)/login' as any);
-        },
+    showConfirm(
+      t('signOut'),
+      t('confirmSignOut'),
+      async () => {
+        await roleStore.logout();
+        router.replace('/(auth)/login' as any);
       },
-    ]);
+      t('signOut'),
+      t('cancel'),
+    );
   };
 
   // Priority color helper
@@ -2330,7 +2334,7 @@ export function StaffPortalContent({
             <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
               <Text style={styles.headerBrandTitle} numberOfLines={1}>Staff Portal</Text>
               <Text style={styles.headerGreetingSub} numberOfLines={1} ellipsizeMode="tail">
-                {language === 'ES' ? 'MARK USER • EN TURNO' : 'MARK USER • ON DUTY'}
+                {(techProfile.name || 'Staff Member').toUpperCase()} • {onDuty ? (language === 'ES' ? 'EN TURNO' : 'ON DUTY') : (language === 'ES' ? 'FUERA DE TURNO' : 'OFF DUTY')}
               </Text>
             </View>
           </View>
@@ -2359,7 +2363,15 @@ export function StaffPortalContent({
               activeOpacity={0.8}
               accessibilityLabel="Profile"
             >
-              <Text style={styles.headerAvatarInitials}>MV</Text>
+              <Text style={styles.headerAvatarInitials}>
+                {(techProfile.name || 'ST')
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0])
+                  .join('')
+                  .toUpperCase() || 'ST'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { FontFamilies } from '@/constants/theme';
+import { showAlert } from '@/utils/crossAlert';
 
 const BG_HERO_IMAGE = require('@/../assets/images/skyscraper-bg-full.jpg');
 
@@ -22,10 +23,15 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
 
   const handleReset = () => {
-    Alert.alert(
-      'Reset Link Dispatched',
-      `Password recovery instructions have been sent to ${email}.`,
-      [{ text: 'Back to Login', onPress: () => router.back() }]
+    const trimmed = email.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      showAlert('Valid Email Required', 'Please enter a valid account email address.');
+      return;
+    }
+    showAlert(
+      'Administrator Assistance Required',
+      'Automated email reset is not configured in this environment. Please contact your Property Manager or Platform Administrator to update your password.',
+      () => router.back(),
     );
   };
 

@@ -25,6 +25,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTenants, useRentInvoices, useRentLedger, useUnits, pmStore } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { apiFetch } from '@/config/api';
+import { showAlert, showConfirm } from '@/utils/crossAlert';
 import {
   downloadLeaseAgreementPdf,
   downloadPaymentReceiptPdf,
@@ -326,17 +327,23 @@ export function TenantPortalContent({
           if (Array.isArray(leasesData) && leasesData.length > 0) {
             const firstActive = leasesData.find((l: any) => l.status === 'ACTIVE') || leasesData[0];
             const monthlyRentNum = Number(firstActive?.monthlyRent || 0);
+            const resolvedLeasePropId =
+              firstActive?.propertyId || firstActive?.unit?.property?.id || '';
+            const resolvedLeasePropName =
+              firstActive?.propertyName || firstActive?.unit?.property?.name || 'Assigned Property';
+            const resolvedLeaseUnitNum =
+              firstActive?.unitNumber || firstActive?.unit?.unitNumber || 'Unit';
             setActiveLeaseInfo({
-              propertyName: firstActive?.unit?.property?.name || 'Assigned Property',
-              unitNumber: firstActive?.unit?.unitNumber || 'Unit',
+              propertyName: resolvedLeasePropName,
+              unitNumber: resolvedLeaseUnitNum,
               monthlyRent: monthlyRentNum,
               securityDeposit: Number(firstActive?.securityDeposit || 0),
               startDate: firstActive?.startDate ? String(firstActive.startDate).slice(0, 10) : '',
               endDate: firstActive?.endDate ? String(firstActive.endDate).slice(0, 10) : '',
               status: firstActive?.status || 'ACTIVE',
             });
-            if (firstActive?.unit?.property?.id) {
-              setTenantPropertyId(String(firstActive.unit.property.id));
+            if (resolvedLeasePropId) {
+              setTenantPropertyId(String(resolvedLeasePropId));
             }
             if (firstActive?.monthlyRent !== undefined) {
               setCurrentRentAmount(formatCurrency(monthlyRentNum));
@@ -370,11 +377,16 @@ export function TenantPortalContent({
               pkgRows.map((pk: any) => ({
                 id: pk.id,
                 carrier: pk.carrier || 'Carrier',
-                tracking: pk.trackingNumber || pk.tracking || '',
+                tracking: pk.trackingNo || pk.trackingNumber || pk.tracking || '',
                 lockerNumber: pk.lockerCode || pk.lockerNumber || 'Office',
                 pinCode: pk.lockerCode || pk.pinCode || '',
-                receivedDate: pk.deliveredAt ? String(pk.deliveredAt).slice(0, 10) : '',
-                status: pk.status === 'PICKED_UP' ? 'Picked Up' : 'Awaiting Pickup',
+                receivedDate: (pk.receivedAt || pk.deliveredAt)
+                  ? String(pk.receivedAt || pk.deliveredAt).slice(0, 10)
+                  : '',
+                status:
+                  pk.status === 'COLLECTED' || pk.status === 'PICKED_UP'
+                    ? 'Picked Up'
+                    : 'Awaiting Pickup',
               }))
             );
           }
@@ -410,7 +422,10 @@ export function TenantPortalContent({
                 preferredWindow: 'Standard Hours',
                 date: m.createdAt ? String(m.createdAt).slice(0, 10) : '',
                 desc: m.description || '',
-                techName: m.workOrders?.[0]?.assignedUser?.fullName || 'Pending Dispatch',
+                techName:
+                  m.workOrders?.[0]?.assignedTo ||
+                  m.workOrders?.[0]?.assignedUser?.fullName ||
+                  'Pending Dispatch',
                 eta: 'Scheduled',
                 location: m.propertyName || m.property?.name || 'Property',
                 comments: [],
@@ -432,10 +447,12 @@ export function TenantPortalContent({
             notifArray.map((n: any) => ({
               id: n.id,
               title: n.title || 'Notification',
-              message: n.message || '',
+              message: n.message || n.body || '',
+              body: n.message || n.body || '',
               time: n.createdAt ? String(n.createdAt).slice(0, 10) : '',
               read: Boolean(n.read),
               type: n.type || 'info',
+              statusBadge: n.type ? String(n.type).replace(/_/g, ' ') : 'Notice',
             }) as unknown as TenantNotification)
           );
         }
@@ -706,6 +723,8 @@ export function TenantPortalContent({
   const [aiDiyTipsList, setAiDiyTipsList] = useState<string[]>([]);
   const [isGeneratingAiTips, setIsGeneratingAiTips] = useState(false);
   const [hasPhotoAttached, setHasPhotoAttached] = useState(false);
+  const [isSubmittingRepair, setIsSubmittingRepair] = useState(false);
+  const [repairSubmitError, setRepairSubmitError] = useState<string | null>(null);
 
   // Ticket Detail & In-Ticket Chat State
   const [selectedTicketForDetail, setSelectedTicketForDetail] = useState<MaintenanceTicketItem | null>(null);
@@ -1010,14 +1029,27 @@ export function TenantPortalContent({
   };
 
   const handleCreateRepairTicket = async () => {
+    if (isSubmittingRepair) return;
+    setRepairSubmitError(null);
+
     if (!repairTitle.trim()) {
-      Alert.alert('Problem Summary Required', 'Please enter a problem summary title.');
+      const msg = 'Please enter a problem summary title.';
+      setRepairSubmitError(msg);
+      showAlert('Problem Summary Required', msg);
       return;
     }
+    const activeProfileLease =
+      tenantMeProfile?.leases?.find((l: any) => l.status === 'ACTIVE') ||
+      tenantMeProfile?.leases?.[0];
     const resolvedPropId =
-      tenantPropertyId || tenantMeProfile?.leases?.[0]?.unit?.propertyId || '';
+      tenantPropertyId ||
+      activeProfileLease?.unit?.propertyId ||
+      activeProfileLease?.unit?.property?.id ||
+      '';
     if (!resolvedPropId) {
-      Alert.alert('No Active Lease', 'An active lease on a property is required to submit a repair request.');
+      const msg = 'An active lease on a property is required to submit a repair request.';
+      setRepairSubmitError(msg);
+      showAlert('No Active Lease', msg);
       return;
     }
 
@@ -1029,20 +1061,27 @@ export function TenantPortalContent({
       Emergency: 'URGENT',
     };
 
+    setIsSubmittingRepair(true);
     try {
       const res = await apiFetch('/api/v1/maintenance', {
         method: 'POST',
         body: JSON.stringify({
           propertyId: resolvedPropId,
           title: repairTitle.trim(),
+          category: 'GENERAL',
           priority: priorityMap[repairPriority] || 'MEDIUM',
           description: repairDesc.trim() || `Preferred Window: ${repairPreferredWindow}`,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not submit repair request.';
-        Alert.alert('Request Failed', msg);
+        const msg = Array.isArray(err?.error?.message)
+          ? err.error.message[0]
+          : Array.isArray(err?.message)
+            ? err.message[0]
+            : err?.error?.message || err?.message || 'Could not submit repair request.';
+        setRepairSubmitError(String(msg));
+        showAlert('Request Failed', String(msg));
         return;
       }
       const saved = await res.json();
@@ -1057,7 +1096,7 @@ export function TenantPortalContent({
         desc: saved.description || repairDesc.trim() || 'No additional details provided.',
         techName: 'Pending Dispatch',
         eta: 'Scheduled within 24 hours',
-        location: tenantMeProfile?.leases?.[0]?.unit?.property?.name || 'Leased Property',
+        location: activeLeaseInfo?.propertyName || tenantMeProfile?.leases?.[0]?.unit?.property?.name || 'Leased Property',
         comments: [],
         urgency: repairPriority === 'Emergency' || repairPriority === 'Urgent' ? 'Urgent' : 'Standard',
         stage: 'submitted',
@@ -1069,13 +1108,18 @@ export function TenantPortalContent({
       setRepairTitle('');
       setRepairDesc('');
       setHasPhotoAttached(false);
+      setRepairSubmitError(null);
 
-      Alert.alert(
+      showAlert(
         'Service Request Registered!',
         `Ticket #${String(saved.id).slice(0, 8).toUpperCase()} has been persisted and sent to maintenance.`
       );
     } catch {
-      Alert.alert('Network Error', 'Could not reach server to submit repair request.');
+      const msg = 'Could not reach server to submit repair request.';
+      setRepairSubmitError(msg);
+      showAlert('Network Error', msg);
+    } finally {
+      setIsSubmittingRepair(false);
     }
   };
 
@@ -1416,24 +1460,17 @@ export function TenantPortalContent({
 
   const handleClearAllNotifications = () => {
     if (notifications.length === 0) {
-      Alert.alert('No Alerts', 'Notification inbox is already empty.');
+      showAlert('No Alerts', 'Notification inbox is already empty.');
       return;
     }
-    Alert.alert(
+    showConfirm(
       'Clear All Notifications',
       'Are you sure you want to remove all alerts from your residency notification center?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear All',
-          style: 'destructive',
-          onPress: () => {
-            // DELETE /portal/tenant/notifications
-            setNotifications([]);
-            Alert.alert('Notifications Cleared 🗑️', 'All residency alerts have been cleared.');
-          },
-        },
-      ]
+      () => {
+        setNotifications([]);
+        showAlert('Notifications Cleared', 'All residency alerts have been cleared.');
+      },
+      'Clear All',
     );
   };
 
@@ -1814,7 +1851,11 @@ export function TenantPortalContent({
                       ]}
                       onPress={() => {
                         setPayOption('full');
-                        setPayAmountInput(isRentPaid ? '0.00' : '1850.00');
+                        const fullAmt =
+                          outstandingBalanceNum > 0
+                            ? outstandingBalanceNum
+                            : activeLeaseInfo?.monthlyRent || 0;
+                        setPayAmountInput(isRentPaid && fullAmt === 0 ? '0.00' : fullAmt.toFixed(2));
                       }}
                     >
                       <Text
@@ -2536,26 +2577,41 @@ export function TenantPortalContent({
                 )}
               </View>
 
+              {repairSubmitError ? (
+                <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, padding: 10, marginTop: 6 }}>
+                  <Text style={{ fontSize: 12, color: '#DC2626', fontWeight: '600' }}>{repairSubmitError}</Text>
+                </View>
+              ) : null}
+
               {/* Modal Action Buttons: Cancel and Submit (Matching Screenshot 2) */}
               <View style={styles.submitRepairFooterRow}>
                 <TouchableOpacity
                   style={styles.repairCancelBtn}
                   activeOpacity={0.75}
+                  disabled={isSubmittingRepair}
                   onPress={() => {
                     setShowSubmitRepairModal(false);
                     setShowAiDiyTips(false);
+                    setRepairSubmitError(null);
                   }}
                 >
                   <Text style={styles.repairCancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.repairSubmitBtn}
+                  style={[styles.repairSubmitBtn, isSubmittingRepair && { opacity: 0.65 }]}
                   activeOpacity={0.85}
+                  disabled={isSubmittingRepair}
                   onPress={handleCreateRepairTicket}
                 >
-                  <Ionicons name="paper-plane" size={15} color="#FFFFFF" />
-                  <Text style={styles.repairSubmitBtnText}>Submit Request</Text>
+                  {isSubmittingRepair ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="paper-plane" size={15} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.repairSubmitBtnText}>
+                    {isSubmittingRepair ? 'Submitting...' : 'Submit Request'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -3395,10 +3451,23 @@ export function TenantPortalContent({
 
                 <TouchableOpacity
                   style={styles.markPickedUpBtn}
-                  onPress={() => {
-                    setPackages(packages.map((p) => (p.id === pkg.id ? { ...p, status: 'Picked Up' } : p)));
-                    Alert.alert('Package Retrieved', 'Smart locker released. Status updated to Picked Up.');
-                    setShowPackageModal(false);
+                  onPress={async () => {
+                    try {
+                      const res = await apiFetch(`/api/v1/tenants/services/packages/${pkg.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: 'COLLECTED' }),
+                      });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        showAlert('Update Failed', err?.message || 'Could not mark package as collected.');
+                        return;
+                      }
+                      setPackages(packages.map((p) => (p.id === pkg.id ? { ...p, status: 'Picked Up' } : p)));
+                      showAlert('Package Retrieved', 'Smart locker released. Status updated to Picked Up.');
+                      setShowPackageModal(false);
+                    } catch {
+                      showAlert('Network Error', 'Could not reach server to update package status.');
+                    }
                   }}
                 >
                   <Ionicons name="checkmark-done" size={16} color="#059669" />

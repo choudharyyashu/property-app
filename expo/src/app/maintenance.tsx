@@ -24,6 +24,7 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StatusBar } from 'expo-status-bar';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { exportCsvFile } from '@/utils/exportFile';
+import { showAlert } from '@/utils/crossAlert';
 
 // ============================================================================
 // TYPES & DEFINITIONS
@@ -168,7 +169,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
               const u = String(st || '').toUpperCase();
               if (u === 'COMPLETED') return 'Completed';
               if (u === 'IN_PROGRESS') return 'In Progress';
-              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Pending';
+              if (u === 'SCHEDULED' || u === 'DISPATCHED') return 'Dispatched';
               return 'Pending';
             };
             setTickets(
@@ -270,8 +271,9 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const totalMaintenanceCost = workOrders.reduce((sum, w) => sum + (w.actualCost || w.estCost || 0), 0);
   const resolvedJobsCount = tickets.filter((t) => t.status === 'Completed').length + completedWorkOrders.length;
 
-  // Staff View Mode: SuperAdmin (/platform-users) vs Company Admin (/admin/users)
-  const [staffViewMode, setStaffViewMode] = useState<'superadmin' | 'company_admin'>('superadmin');
+  // Staff View Mode: Company Admin property staff management
+  const [staffViewMode] = useState<'superadmin' | 'company_admin'>('company_admin');
+  const [newStaffPropertyId, setNewStaffPropertyId] = useState<string>('');
 
   // Search & Filter States
   const [ticketSearch, setTicketSearch] = useState('');
@@ -461,12 +463,14 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     };
 
     try {
+      const targetPropertyId = newStaffPropertyId || assignedProps[0]?.id || undefined;
       const res = await apiFetch('/api/v1/maintenance/staff', {
         method: 'POST',
         body: JSON.stringify({
           fullName: newStaffName.trim(),
           email: newStaffEmail.trim(),
           phone: newStaffPhone.trim() || undefined,
+          ...(targetPropertyId ? { propertyId: targetPropertyId } : {}),
         }),
       });
       if (!res.ok) {
@@ -474,18 +478,30 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         throw new Error(errData.message || `Failed to create staff (${res.status})`);
       }
       const saved = (await res.json()) as { id: string; fullName: string; email: string; phone?: string };
-      setStaffUsers((prev) => [{ ...newStaff, id: saved.id, name: saved.fullName, email: saved.email }, ...prev]);
+      const assignedPropName =
+        assignedProps.find((p) => p.id === targetPropertyId)?.name || 'Unassigned';
+      setStaffUsers((prev) => [
+        {
+          ...newStaff,
+          id: saved.id,
+          name: saved.fullName,
+          email: saved.email,
+          assignedProperties: assignedPropName,
+        },
+        ...prev,
+      ]);
       setShowAddStaffModal(false);
       setNewStaffName('');
       setNewStaffEmail('');
       setNewStaffPhone('');
+      setNewStaffPropertyId('');
 
-      Alert.alert(
-        'Staff Account Generated 🎉',
-        `Technician: ${saved.fullName}\nEmail: ${saved.email}\nSaved to MySQL.`
+      showAlert(
+        'Staff Account Generated',
+        `Technician: ${saved.fullName}\nEmail: ${saved.email}\nAssigned: ${assignedPropName}`
       );
     } catch (err: unknown) {
-      Alert.alert('Staff Error', (err as Error)?.message || 'Unable to create staff account.');
+      showAlert('Staff Error', (err as Error)?.message || 'Unable to create staff account.');
     }
   };
 
@@ -651,12 +667,32 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
       setWorkOrders((prev) => [newWo, ...prev]);
       setShowTicketDetailModal(false);
-      Alert.alert(
-        'Dispatched to Field Crew 🚀',
+      showAlert(
+        'Dispatched to Field Crew',
         `Ticket ${tkt.requestNo} assigned to ${tech.name} (${tech.trade}).\nWork Order ${generatedWoNo} saved to MySQL.`
       );
     } catch (err: unknown) {
-      Alert.alert('Dispatch Error', (err as Error)?.message || 'Unable to dispatch work order.');
+      showAlert('Dispatch Error', (err as Error)?.message || 'Unable to dispatch work order.');
+    }
+  };
+
+  const handleMarkTicketCompleted = async (tkt: ServiceTicket) => {
+    try {
+      const res = await apiFetch(`/api/v1/maintenance/${tkt.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errData.message || `Failed to complete ticket (${res.status})`);
+      }
+      setTickets((prev) =>
+        prev.map((t) => (t.id === tkt.id ? { ...t, status: 'Completed' } : t)),
+      );
+      setShowTicketDetailModal(false);
+      showAlert('Ticket Completed', `${tkt.requestNo} has been marked as Completed.`);
+    } catch (err: unknown) {
+      showAlert('Update Error', (err as Error)?.message || 'Unable to complete service ticket.');
     }
   };
 
@@ -1712,6 +1748,25 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                     onChangeText={setNewStaffEmail}
                   />
                 </View>
+                {assignedProps.length > 0 && (
+                  <View>
+                    <Text style={s.inputLabel}>ASSIGN TO PROPERTY</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {assignedProps.map((prop) => {
+                        const active = (newStaffPropertyId || assignedProps[0]?.id) === prop.id;
+                        return (
+                          <TouchableOpacity
+                            key={prop.id}
+                            style={[s.miniPill, active && s.miniPillActive]}
+                            onPress={() => setNewStaffPropertyId(prop.id)}
+                          >
+                            <Text style={[s.miniPillText, active && s.miniPillTextActive]}>{prop.name}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
                 <View>
                   <Text style={s.inputLabel}>SPECIALTY TRADE</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1848,6 +1903,11 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
               <Text style={s.inputLabel}>DISPATCH TO ACTIVE TECHNICIAN:</Text>
               <View style={{ gap: 8, marginTop: 4 }}>
+                {staffUsers.filter((s) => s.status === 'Active').length === 0 ? (
+                  <Text style={{ fontSize: 12.5, color: '#64748B', paddingVertical: 8 }}>
+                    No active staff technicians found. Add a technician in the Maintenance Staff tab first.
+                  </Text>
+                ) : null}
                 {staffUsers.filter((s) => s.status === 'Active').map((tech) => (
                   <TouchableOpacity
                     key={tech.id}
@@ -1861,7 +1921,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                       </View>
                       <View>
                         <Text style={s.techDispatchName}>{tech.name} ({tech.trade})</Text>
-                        <Text style={s.techDispatchSub}>{tech.assignedCompany} • {tech.rating} ⭐</Text>
+                        <Text style={s.techDispatchSub}>{tech.assignedProperties || 'Unassigned'} • {tech.rating} ⭐</Text>
                       </View>
                     </View>
                     <View style={s.dispatchNowPill}>
@@ -1870,6 +1930,15 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   </TouchableOpacity>
                 ))}
               </View>
+              {selectedTicket && selectedTicket.status !== 'Completed' && (
+                <TouchableOpacity
+                  style={[s.dialogSaveBtn, { marginTop: 14, backgroundColor: '#059669' }]}
+                  activeOpacity={0.85}
+                  onPress={() => handleMarkTicketCompleted(selectedTicket)}
+                >
+                  <Text style={s.dialogSaveBtnText}>Mark Ticket as Completed ✓</Text>
+                </TouchableOpacity>
+              )}
             </ScrollView>
           </View>
         </View>

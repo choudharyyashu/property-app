@@ -698,8 +698,17 @@ export class TenantsService {
       include: { tenant: { select: { userId: true } } },
     });
     if (!existing) throw new NotFoundException('Package delivery not found');
-    if (user?.role?.toUpperCase() === 'TENANT' && existing.tenant.userId !== user.id) {
-      throw new ForbiddenException('Cannot modify another tenant package');
+    if (user?.role?.toUpperCase() === 'TENANT') {
+      if (existing.tenant.userId !== user.id) {
+        throw new ForbiddenException('Cannot modify another tenant package');
+      }
+      return this.prisma.packageDelivery.update({
+        where: { id },
+        data: {
+          status: 'COLLECTED',
+          collectedAt: new Date(),
+        },
+      });
     }
     return this.prisma.packageDelivery.update({
       where: { id },
