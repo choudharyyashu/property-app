@@ -814,9 +814,6 @@ function PropertyManagerDashboardView({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                 {[
                   { label: 'Users & Roles', icon: 'people-outline', route: '/settings' },
-                  { label: 'Properties', icon: 'business-outline', route: '/(tabs)/properties' },
-                  { label: 'Reports', icon: 'bar-chart-outline', route: '/reports' },
-                  { label: 'Maintenance', icon: 'construct-outline', route: '/maintenance' },
                 ].map((act) => (
                   <TouchableOpacity
                     key={act.label}

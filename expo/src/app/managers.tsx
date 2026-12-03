@@ -78,62 +78,89 @@ function PropertyManagersContent() {
   const [assignModalManager, setAssignModalManager] = useState<PropertyManagerAccount | null>(null);
   const [assigningProp, setAssigningProp] = useState(false);
 
+  const fetchManagersAndProperties = useCallback(async () => {
+    const [usersRes, propsRes] = await Promise.all([
+      apiFetch('/api/v1/users?role=PROPERTY_MANAGER'),
+      apiFetch('/api/v1/properties'),
+    ]);
+
+    let nextManagers: PropertyManagerAccount[] | null = null;
+    let nextError: string | null = null;
+    if (!usersRes.ok) {
+      const err = await usersRes.json().catch(() => ({}));
+      nextError = extractErrorMessage(err, 'Could not load property managers.');
+    } else {
+      const rows = await usersRes.json();
+      if (Array.isArray(rows)) {
+        nextManagers = rows.map((u: any) => ({
+          id: String(u.id),
+          name: String(u.name || u.fullName || u.email || 'Property Manager'),
+          email: String(u.email || ''),
+          phone: String(u.phone || ''),
+          role: String(u.role || 'Property Manager'),
+          status:
+            u.status === 'Suspended' || u.status === 'Revoked'
+              ? u.status
+              : 'Active',
+        }));
+      }
+    }
+
+    let nextProperties: OwnerPropertySummary[] | null = null;
+    if (propsRes.ok) {
+      const propRows = await propsRes.json();
+      if (Array.isArray(propRows)) {
+        nextProperties = propRows.map((p: any) => ({
+          id: String(p.id),
+          name: String(p.name || 'Property'),
+          managerId: p.managerId ? String(p.managerId) : null,
+          manager: p.manager ? String(p.manager) : null,
+        }));
+      }
+    }
+
+    return { nextManagers, nextProperties, nextError };
+  }, []);
+
   const loadManagersAndProperties = useCallback(async () => {
     setLoading(true);
     setErrorBanner(null);
     try {
-      const [usersRes, propsRes] = await Promise.all([
-        apiFetch('/api/v1/users?role=PROPERTY_MANAGER'),
-        apiFetch('/api/v1/properties'),
-      ]);
-
-      if (!usersRes.ok) {
-        const err = await usersRes.json().catch(() => ({}));
-        setErrorBanner(extractErrorMessage(err, 'Could not load property managers.'));
-      } else {
-        const rows = await usersRes.json();
-        if (Array.isArray(rows)) {
-          setManagers(
-            rows.map((u: any) => ({
-              id: String(u.id),
-              name: String(u.name || u.fullName || u.email || 'Property Manager'),
-              email: String(u.email || ''),
-              phone: String(u.phone || ''),
-              role: String(u.role || 'Property Manager'),
-              status:
-                u.status === 'Suspended' || u.status === 'Revoked'
-                  ? u.status
-                  : 'Active',
-            })),
-          );
-        }
-      }
-
-      if (propsRes.ok) {
-        const propRows = await propsRes.json();
-        if (Array.isArray(propRows)) {
-          setOwnerProperties(
-            propRows.map((p: any) => ({
-              id: String(p.id),
-              name: String(p.name || 'Property'),
-              managerId: p.managerId ? String(p.managerId) : null,
-              manager: p.manager ? String(p.manager) : null,
-            })),
-          );
-        }
-      }
+      const { nextManagers, nextProperties, nextError } =
+        await fetchManagersAndProperties();
+      if (nextError) setErrorBanner(nextError);
+      if (nextManagers) setManagers(nextManagers);
+      if (nextProperties) setOwnerProperties(nextProperties);
     } catch {
       setErrorBanner('Network error while loading property managers.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchManagersAndProperties]);
 
   useEffect(() => {
-    if (role === 'owner') {
-      void loadManagersAndProperties();
-    }
-  }, [role, loadManagersAndProperties]);
+    if (role !== 'owner') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { nextManagers, nextProperties, nextError } =
+          await fetchManagersAndProperties();
+        if (cancelled) return;
+        setErrorBanner(nextError);
+        if (nextManagers) setManagers(nextManagers);
+        if (nextProperties) setOwnerProperties(nextProperties);
+      } catch {
+        if (!cancelled) {
+          setErrorBanner('Network error while loading property managers.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [role, fetchManagersAndProperties]);
 
   const filteredManagers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -549,7 +576,7 @@ function PropertyManagersContent() {
             </View>
           ) : filteredManagers.length === 0 ? (
             <Text style={[styles.muted, { textAlign: 'center', paddingVertical: 18 }]}>
-              No property managers found. Tap "Add Manager" above to create one.
+              No property managers found. Tap &ldquo;Add Manager&rdquo; above to create one.
             </Text>
           ) : (
             filteredManagers.map((mgr) => {
