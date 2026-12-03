@@ -325,11 +325,10 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [newWoEstCost, setNewWoEstCost] = useState('');
   const [newWoDesc, setNewWoDesc] = useState('');
 
-  // Form States: New Platform Staff User (SuperAdmin Step 3)
+  // Form States: New Staff User
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
-  const [newStaffCompany, setNewStaffCompany] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<'Staff Member' | 'Maintenance Tech' | 'Lead Specialist'>('Staff Member');
   const [newStaffTrade, setNewStaffTrade] = useState<SpecialtyTrade>('Plumber');
 
@@ -402,9 +401,9 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       id: `staff-${Date.now()}`,
       name: newStaffName.trim(),
       email: newStaffEmail.trim(),
-      phone: newStaffPhone.trim() || '(555) 010-9921',
+      phone: newStaffPhone.trim() || '',
       role: newStaffRole,
-      assignedCompany: newStaffCompany,
+      assignedCompany: 'Company Staff',
       trade: newStaffTrade,
       tradeIcon:
         newStaffTrade === 'Plumber'
@@ -672,8 +671,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
   const handleSyncDob = () => {
     Alert.alert(
-      'NYC DOB Sync Complete 🏢',
-      'BIN: 133-24 SANFORD AVENUE (1012345)\nLive scan completed with NYC Department of Buildings BIS database.\n3 citations verified.'
+      'DOB Sync Unavailable',
+      'Automated DOB BIS lookup is not configured for this environment.'
     );
   };
 
@@ -807,11 +806,11 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
               <Text style={s.analyticsLbl} numberOfLines={2}>Resolved Jobs</Text>
             </View>
             <View style={s.analyticsItem}>
-              <Text style={s.analyticsVal}>3.2 Days</Text>
+              <Text style={s.analyticsVal}>--</Text>
               <Text style={s.analyticsLbl} numberOfLines={2}>Avg Resolution</Text>
             </View>
             <View style={s.analyticsItem}>
-              <Text style={[s.analyticsVal, { color: '#059669' }]}>98.4%</Text>
+              <Text style={[s.analyticsVal, { color: '#64748B' }]}>--</Text>
               <Text style={s.analyticsLbl} numberOfLines={2}>Satisfaction</Text>
             </View>
           </View>
@@ -1477,7 +1476,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
                     {isSuperAdminView ? (
-                      /* SuperAdmin Controls: Suspend/Reactivate & Transfer */
+                      /* SuperAdmin Controls: Suspend/Reactivate */
                       <>
                         <TouchableOpacity
                           style={[
@@ -1494,21 +1493,6 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                           <Text style={{ fontSize: 11.5, fontWeight: '700', color: isActive ? '#DC2626' : '#1765F5' }}>
                             {isActive ? 'Suspend' : 'Activate'}
                           </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={s.staffActionBtnGhost}
-                          onPress={() => {
-                            const companies = ['Apex Property Management', 'Divine Real Estate Group', 'Skyline Metro Properties'];
-                            const nextCo = companies[(companies.indexOf(staff.assignedCompany) + 1) % companies.length];
-                            setStaffUsers((prev) =>
-                              prev.map((s) => (s.id === staff.id ? { ...s, assignedCompany: nextCo } : s))
-                            );
-                            Alert.alert('Company Reassigned 🔄', `${staff.name} transferred to ${nextCo}.`);
-                          }}
-                        >
-                          <Ionicons name="swap-horizontal-outline" size={14} color="#64748B" />
-                          <Text style={s.staffActionBtnGhostText}>Transfer</Text>
                         </TouchableOpacity>
                       </>
                     ) : (
@@ -1663,15 +1647,15 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       </Modal>
 
       {/* ====================================================================
-          MODAL 2: ADD PLATFORM STAFF USER (SUPERADMIN STEP 3)
+          MODAL 2: ADD STAFF USER
           ==================================================================== */}
       <Modal visible={showAddStaffModal} transparent animationType="fade" onRequestClose={() => setShowAddStaffModal(false)}>
         <View style={s.modalOverlay}>
           <View style={s.dialogCard}>
             <View style={s.dialogHeader}>
               <View>
-                <Text style={s.dialogTitle}>+ Add Platform Staff User</Text>
-                <Text style={s.dialogSub}>SuperAdmin: Create technician account across any company</Text>
+                <Text style={s.dialogTitle}>+ Add Staff Member</Text>
+                <Text style={s.dialogSub}>Create technician account under your company scope</Text>
               </View>
               <TouchableOpacity onPress={() => setShowAddStaffModal(false)}>
                 <Ionicons name="close-circle" size={22} color="#94A3B8" />
@@ -1684,7 +1668,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   <Text style={s.inputLabel}>FULL NAME *</Text>
                   <TextInput
                     style={s.dialogTextInput}
-                    placeholder="e.g. Marcus Vance"
+                    placeholder="e.g. John Smith"
                     placeholderTextColor="#94A3B8"
                     value={newStaffName}
                     onChangeText={setNewStaffName}
@@ -1694,26 +1678,12 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   <Text style={s.inputLabel}>LOGIN EMAIL *</Text>
                   <TextInput
                     style={s.dialogTextInput}
-                    placeholder="e.g. staff@apexpm.com"
+                    placeholder="e.g. staff@company.com"
                     placeholderTextColor="#94A3B8"
                     keyboardType="email-address"
                     value={newStaffEmail}
                     onChangeText={setNewStaffEmail}
                   />
-                </View>
-                <View>
-                  <Text style={s.inputLabel}>ASSIGNED COMPANY</Text>
-                  <View style={{ gap: 6 }}>
-                    {['Apex Property Management', 'Divine Real Estate Group', 'Skyline Metro Properties'].map((co) => (
-                      <TouchableOpacity
-                        key={co}
-                        style={[s.coSelectPill, newStaffCompany === co && s.coSelectPillActive]}
-                        onPress={() => setNewStaffCompany(co)}
-                      >
-                        <Text style={[s.coSelectPillText, newStaffCompany === co && s.coSelectPillTextActive]}>{co}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
                 </View>
                 <View>
                   <Text style={s.inputLabel}>SPECIALTY TRADE</Text>
@@ -1797,7 +1767,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   <Text style={s.inputLabel}>PROPERTY ASSIGNMENTS (JURISDICTION)</Text>
                   <TextInput
                     style={s.dialogTextInput}
-                    placeholder="e.g. Only 133-24 SANFORD AVENUE or All Properties"
+                    placeholder="e.g. Sunset Apartments or All Properties"
                     placeholderTextColor="#94A3B8"
                     value={editStaffProps}
                     onChangeText={setEditStaffProps}

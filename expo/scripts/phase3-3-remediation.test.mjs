@@ -99,6 +99,20 @@ test('Portals and i18n remove hardcoded dummy records and fallback demo datasets
   assert.equal(staffSrc.includes('const INITIAL_STAFF_TASKS'), false);
   assert.equal(maintSrc.includes('const INITIAL_SERVICE_TICKETS'), false);
   assert.equal(maintSrc.includes('const INITIAL_WORK_ORDERS'), false);
+  for (const forbiddenMaint of [
+    'Apex Property Management',
+    'Divine Real Estate Group',
+    'Skyline Metro Properties',
+    '3.2 Days',
+    '98.4%',
+    '133-24 SANFORD AVENUE',
+  ]) {
+    assert.equal(
+      maintSrc.includes(forbiddenMaint),
+      false,
+      `Maintenance screen must not contain hardcoded "${forbiddenMaint}"`,
+    );
+  }
   assert.equal(ownerSrc.includes('Divyansh Pal 2'), false);
 });
 
