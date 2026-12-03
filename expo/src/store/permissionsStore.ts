@@ -94,27 +94,7 @@ function notify() {
 async function initPermissionsStore() {
   if (initialized) return;
   initialized = true;
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY_RBAC);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        const defaults = buildDefaultRbacMatrix();
-        const merged: RbacMatrix = { ...defaults };
-        for (const role of RBAC_ROLES) {
-          if (parsed[role]) {
-            merged[role] = { ...defaults[role], ...parsed[role] };
-            if ((role === 'Owner' || role === 'Maintenance Staff') && !merged[role]['Communication']?.VIEW) {
-              merged[role]['Communication'] = defaults[role]['Communication'];
-            }
-          }
-        }
-        matrixState = merged;
-      }
-    }
-  } catch {
-    // Keep defaults
-  }
+  await AsyncStorage.removeItem(STORAGE_KEY_RBAC).catch(() => {});
   notify();
 }
 
@@ -135,7 +115,6 @@ export const permissionsStore = {
   setMatrix: async (next: RbacMatrix) => {
     matrixState = next;
     notify();
-    await AsyncStorage.setItem(STORAGE_KEY_RBAC, JSON.stringify(next)).catch(() => {});
   },
 
   reset: async () => {

@@ -112,3 +112,26 @@ test('Owner Property Managers route (/managers) is restricted exclusively to own
   assert.equal(drawerSrc.includes("router.push('/managers'"), true);
 });
 
+test('Business data stores and screens never persist operational data locally or save before backend confirmation', () => {
+  const pmStoreSrc = readExpo('src/store/pmStore.ts');
+  const permStoreSrc = readExpo('src/store/permissionsStore.ts');
+  const companySettingsSrc = readExpo('src/components/wll/CompanySettings.tsx');
+  const profileSrc = readExpo('src/app/profile.tsx');
+  const tenantsSrc = readExpo('src/app/(tabs)/tenants.tsx');
+  const leasingSrc = readExpo('src/components/wll/LeasingModule.tsx');
+
+  assert.equal(pmStoreSrc.includes('AsyncStorage.setItem'), false);
+  assert.equal(pmStoreSrc.includes('AsyncStorage.getItem'), false);
+  assert.equal(permStoreSrc.includes('AsyncStorage.setItem'), false);
+  assert.equal(permStoreSrc.includes('AsyncStorage.getItem'), false);
+  assert.equal(companySettingsSrc.includes('AsyncStorage'), false);
+  assert.equal(companySettingsSrc.includes('Saved locally'), false);
+  assert.equal(tenantsSrc.includes('Payment Confirmed & WhatsApp Sent'), false);
+  assert.equal(leasingSrc.includes('133-24 SANFORD AVENUE'), false);
+
+  const patchIndex = profileSrc.indexOf("apiFetch('/api/v1/auth/me'");
+  const cacheWriteIndex = profileSrc.indexOf("AsyncStorage.setItem('@whatslandlord_user'");
+  assert.ok(patchIndex > -1 && cacheWriteIndex > patchIndex);
+});
+
+

@@ -165,7 +165,12 @@ export const INITIAL_LEDGER_ENTRIES: LedgerEntryItem[] = [];
 // STORE STATE & LISTENER SYSTEM
 // ============================================================================
 
-const STORAGE_KEY = '@wll_pm_store_v2';
+const LEGACY_LOCAL_DATA_KEYS = [
+  '@wll_pm_store_v2',
+  '@wll_pm_store_v1',
+  '@whatslandlord_company_profile_v1',
+  '@whatslandlord_rbac_matrix_v1',
+] as const;
 
 let properties: PropertyRecord[] = [...INITIAL_PROPERTIES];
 let units: UnitRecord[] = [...INITIAL_UNITS];
@@ -183,66 +188,27 @@ function notifyListeners() {
       console.warn('pmStore listener error:', e);
     }
   });
-  persistToStorage();
 }
 
-async function persistToStorage() {
+async function purgeLocalBusinessDataCache() {
   try {
-    const payload = JSON.stringify({
-      properties,
-      units,
-      tenants,
-      invoices,
-      ledgerEntries,
-    });
-    await AsyncStorage.setItem(STORAGE_KEY, payload);
-  } catch (err) {
-    // Non-fatal, storage fallback
+    await AsyncStorage.multiRemove([...LEGACY_LOCAL_DATA_KEYS]);
+  } catch {
+    // Non-fatal cache cleanup
   }
-}
-
-async function loadFromStorage() {
   try {
-    const data = await AsyncStorage.getItem(STORAGE_KEY);
-    if (data) {
-      const parsed = JSON.parse(data);
-      if (Array.isArray(parsed.properties)) {
-        properties = parsed.properties.filter((p: any) => p.id !== 'prop-1' && p.name !== 'Property 1');
+    if (typeof window !== 'undefined' && window.localStorage) {
+      for (const key of LEGACY_LOCAL_DATA_KEYS) {
+        window.localStorage.removeItem(key);
       }
-      if (Array.isArray(parsed.units)) {
-        units = parsed.units.filter((u: any) => u.id !== 'unit-1' && u.id !== 'unit-2' && u.property !== 'Property 1');
-      }
-      if (Array.isArray(parsed.tenants) && parsed.tenants.length > 0) {
-        tenants = parsed.tenants.filter(
-          (t: any) =>
-            t.id !== 'ten-1' &&
-            t.id !== 'ten-2' &&
-            t.id !== 'ten-3' &&
-            !t.fullName?.includes('Divyansh') &&
-            t.property !== 'Property 1'
-        );
-      }
-      if (Array.isArray(parsed.invoices)) {
-        invoices = parsed.invoices;
-      }
-      if (Array.isArray(parsed.ledgerEntries) && parsed.ledgerEntries.length > 0) {
-        ledgerEntries = parsed.ledgerEntries.filter(
-          (l: any) =>
-            l.id !== 'led-1' &&
-            l.id !== 'led-2' &&
-            !l.resident?.includes('Divyansh') &&
-            !l.unit?.includes('Property 1')
-        );
-      }
-      notifyListeners();
     }
-  } catch (err) {
-    // Non-fatal
+  } catch {
+    // Non-fatal web localStorage cleanup
   }
 }
 
-// Initial hydration
-loadFromStorage();
+// Clear any legacy locally-cached portfolio/financial business records on startup
+void purgeLocalBusinessDataCache();
 
 // ============================================================================
 // PM STORE ACTIONS
@@ -260,19 +226,19 @@ export const pmStore = {
     const defaultPlaceholder: ResidentOption = {
       label: 'Select Resident...',
       unitLocation: 'Select Resident...',
-      monthlyRent: 1500,
-      phone: '+1 (555) 000-0000',
-      graceDays: 5,
-      lateFeeFlat: 50,
+      monthlyRent: 0,
+      phone: '',
+      graceDays: 0,
+      lateFeeFlat: 0,
     };
 
     const mapped: ResidentOption[] = tenants.map((t) => ({
       label: t.fullName,
       unitLocation: `${t.property} • Unit ${t.unitNumber}`,
-      monthlyRent: t.monthlyRent || 1500,
-      phone: t.phone || '+1 (555) 000-0000',
-      graceDays: 5,
-      lateFeeFlat: 50,
+      monthlyRent: t.monthlyRent || 0,
+      phone: t.phone || '',
+      graceDays: 0,
+      lateFeeFlat: 0,
       tenantId: t.id,
       balanceDue: t.balanceDue,
     }));
@@ -774,7 +740,7 @@ export const pmStore = {
         // Ignore listener error on reset
       }
     });
-    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+    await purgeLocalBusinessDataCache();
   },
 };
 

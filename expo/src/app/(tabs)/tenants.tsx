@@ -495,31 +495,49 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   };
 
   const handleDeleteTenant = (t: TenantDirectoryRecord) => {
-    const doDelete = () => {
-      pmStore.deleteTenant(t.id);
-      apiFetch(`${API_BASE_URL}/api/v1/tenants/${t.id}`, {
-        method: 'DELETE',
-      })
-        .then(() => fetchTenantsFromApi())
-        .catch((err) => console.warn('Failed to delete tenant in backend:', err));
-
-      if (Platform.OS === 'web') {
-        window.alert(`Tenant "${t.fullName}" removed.`);
-      } else {
-        Alert.alert('Tenant Removed', `"${t.fullName}" has been removed.`);
+    const doDelete = async () => {
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/api/v1/tenants/${t.id}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = Array.isArray(data?.message)
+            ? data.message[0]
+            : data?.error?.message || data?.message || 'Could not delete tenant on server.';
+          if (Platform.OS === 'web') {
+            window.alert(String(msg));
+          } else {
+            Alert.alert('Delete Failed', String(msg));
+          }
+          return;
+        }
+        pmStore.deleteTenant(t.id);
+        await fetchTenantsFromApi();
+        if (Platform.OS === 'web') {
+          window.alert(`Tenant "${t.fullName}" removed.`);
+        } else {
+          Alert.alert('Tenant Removed', `"${t.fullName}" has been removed.`);
+        }
+      } catch {
+        if (Platform.OS === 'web') {
+          window.alert('Could not reach server to delete tenant.');
+        } else {
+          Alert.alert('Network Error', 'Could not reach server to delete tenant.');
+        }
       }
     };
 
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.confirm(`Delete tenant "${t.fullName}"?`)) {
-        doDelete();
+        void doDelete();
       }
       return;
     }
 
     Alert.alert('Delete Tenant', `Are you sure you want to delete "${t.fullName}"?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: doDelete },
+      { text: 'Delete', style: 'destructive', onPress: () => void doDelete() },
     ]);
   };
 
@@ -2612,24 +2630,11 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                         { alignItems: 'center' },
                       ]}
                       onPress={() => {
-                        const paid = Number(portalPayAmount) || 1000;
-                        const newBal = Math.max(
-                          0,
-                          selectedResident.balanceDue - paid
-                        );
-                        pmStore.updateTenant(selectedResident.id, { balanceDue: newBal });
-                        setSelectedResident((prev) => ({
-                          ...prev,
-                          balanceDue: newBal,
-                        }));
-                        Alert.alert(
-                          'Payment Confirmed & WhatsApp Sent',
-                          `"Hello ${selectedResident.firstName}, your payment of ${formatCurrency(paid)} via ${portalPayMethod} has been received. Remaining Balance: ${formatCurrency(newBal)}."`
-                        );
+                        router.push('/(tabs)/rent' as any);
                       }}
                     >
                       <Text style={styles.saveTenantBlueBtnText}>
-                        Submit Payment & Send WhatsApp Receipt
+                        Record Payment in Rent Collection
                       </Text>
                     </TouchableOpacity>
                   </View>

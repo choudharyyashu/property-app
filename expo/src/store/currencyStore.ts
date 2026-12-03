@@ -18,7 +18,6 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
 
 const STORAGE_KEY_CURRENCY = '@whatslandlord_currency_v1';
 const STORAGE_KEY_RATES = '@whatslandlord_fx_rates_v1';
-const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 const FX_API_URL = 'https://open.er-api.com/v6/latest/USD';
 
 const DEFAULT_RATES: Record<string, number> = {
@@ -74,19 +73,13 @@ async function initCurrencyStore() {
   initialized = true;
 
   try {
-    const [storedCode, storedProfile, storedRates] = await Promise.all([
+    const [storedCode, storedRates] = await Promise.all([
       AsyncStorage.getItem(STORAGE_KEY_CURRENCY),
-      AsyncStorage.getItem(COMPANY_PROFILE_STORAGE_KEY),
       AsyncStorage.getItem(STORAGE_KEY_RATES),
     ]);
 
     if (storedCode) {
       currentCode = parseCurrencyCode(storedCode);
-    } else if (storedProfile) {
-      const parsed = JSON.parse(storedProfile);
-      if (parsed?.cur) {
-        currentCode = parseCurrencyCode(parsed.cur);
-      }
     }
 
     if (storedRates) {

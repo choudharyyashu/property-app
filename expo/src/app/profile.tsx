@@ -132,8 +132,6 @@ export default function ProfileScreen() {
     }
 
     try {
-      const cachedRaw = await AsyncStorage.getItem('@whatslandlord_user');
-      const cachedObj = cachedRaw ? JSON.parse(cachedRaw) : {};
       const extraPayload =
         role === 'owner'
           ? {
@@ -142,14 +140,6 @@ export default function ProfileScreen() {
               payoutBankAccount: ownerBank.trim(),
             }
           : {};
-      const nextUser = {
-        ...cachedObj,
-        fullName: activeName.trim(),
-        phone: activePhone.trim(),
-        email: trimmedEmail,
-        ...extraPayload,
-      };
-      await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(nextUser));
 
       const res = await apiFetch('/api/v1/auth/me', {
         method: 'PATCH',

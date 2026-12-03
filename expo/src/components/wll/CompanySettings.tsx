@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -14,8 +13,6 @@ import { router } from 'expo-router';
 import { apiFetch } from '@/config/api';
 import { currencyStore, parseCurrencyCode, useCurrency } from '@/store/currencyStore';
 import { useAppRole } from '@/store/roleStore';
-
-const COMPANY_PROFILE_STORAGE_KEY = '@whatslandlord_company_profile_v1';
 
 export const SETTINGS_TABS = [
   'Company Profile',
@@ -51,22 +48,6 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
 
   useEffect(() => {
     (async () => {
-      try {
-        const storedProfile = await AsyncStorage.getItem(COMPANY_PROFILE_STORAGE_KEY);
-        if (storedProfile) {
-          const parsed = JSON.parse(storedProfile);
-          if (parsed.coName) setCoName(parsed.coName);
-          if (parsed.coLegal) setCoLegal(parsed.coLegal);
-          if (parsed.hq) setHq(parsed.hq);
-          if (parsed.suppEmail) setSuppEmail(parsed.suppEmail);
-          if (parsed.helpPhone) setHelpPhone(parsed.helpPhone);
-          if (parsed.tz) setTz(parsed.tz);
-          if (parsed.cur) setCur(parsed.cur);
-        }
-      } catch {
-        // Ignore storage read errors
-      }
-
       if (!isCompanyManager) {
         return;
       }
@@ -78,7 +59,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
           if (data?.companyName) setCoName(data.companyName);
         }
       } catch {
-        // Keep local defaults if offline
+        // Keep empty defaults if server cannot be reached
       }
     })();
   }, [isCompanyManager]);
@@ -86,35 +67,23 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   const { code: activeCurrencyCode, rate: activeCurrencyRate } = useCurrency();
 
   const persistCompanyProfile = async () => {
-    const profilePayload = {
-      coName: coName.trim(),
-      coLegal: coLegal.trim(),
-      hq: hq.trim(),
-      suppEmail: suppEmail.trim(),
-      helpPhone: helpPhone.trim(),
-      tz,
-      cur,
-    };
-
     try {
-      await AsyncStorage.setItem(COMPANY_PROFILE_STORAGE_KEY, JSON.stringify(profilePayload));
-      await currencyStore.setCurrency(cur);
       const res = await apiFetch('/api/v1/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          companyName: profilePayload.coName || undefined,
+          companyName: coName.trim() || undefined,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        Alert.alert('Save Warning', err?.message || 'Saved locally, but server sync failed.');
-      } else {
-        Alert.alert('Profile Saved', 'Company profile updated and persisted.');
+        Alert.alert('Save Failed', err?.message || 'Could not update company settings on server.');
+        return;
       }
+      await currencyStore.setCurrency(cur);
+      Alert.alert('Profile Saved', 'Company profile updated on server.');
       setEditProfile(false);
     } catch {
-      Alert.alert('Save Warning', 'Saved locally, but could not reach the server.');
-      setEditProfile(false);
+      Alert.alert('Network Error', 'Could not reach server to update company settings.');
     }
   };
 

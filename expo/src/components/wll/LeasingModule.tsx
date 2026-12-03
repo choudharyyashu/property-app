@@ -212,13 +212,38 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
     let active = true;
     (async () => {
       try {
-        const [leadsRes, appsRes, scrRes, leasesRes] = await Promise.all([
+        const [leadsRes, appsRes, scrRes, leasesRes, propsRes, tenantsRes] = await Promise.all([
           apiFetch('/api/v1/leasing/leads'),
           apiFetch('/api/v1/leasing/applications'),
           apiFetch('/api/v1/leasing/screenings'),
           apiFetch('/api/v1/leases'),
+          apiFetch('/api/v1/properties'),
+          apiFetch('/api/v1/tenants'),
         ]);
         if (!active) return;
+
+        if (propsRes.ok) {
+          const propRows = await propsRes.json().catch(() => []);
+          if (Array.isArray(propRows)) {
+            pmStore.setProperties(propRows.filter((p: any) => p.status !== 'Draft'));
+            const extractedUnits: any[] = [];
+            propRows.forEach((p: any) => {
+              if (Array.isArray(p.unitsList)) {
+                extractedUnits.push(...p.unitsList);
+              }
+            });
+            if (extractedUnits.length > 0) {
+              pmStore.setUnits(extractedUnits);
+            }
+          }
+        }
+
+        if (tenantsRes.ok) {
+          const tenantRows = await tenantsRes.json().catch(() => []);
+          if (Array.isArray(tenantRows)) {
+            pmStore.setTenants(tenantRows);
+          }
+        }
 
         if (leadsRes.ok) {
           const rows = (await leadsRes.json()) as Array<Record<string, any>>;
@@ -229,11 +254,11 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 name: r.name,
                 email: r.email,
                 phone: r.phone || '',
-                property: r.property?.name || 'Property 1',
-                monthlyRent: r.budget ? Number(r.budget) : 1500,
+                property: r.property?.name || 'Unassigned Property',
+                monthlyRent: r.budget ? Number(r.budget) : 0,
                 targetDate: r.desiredMoveIn
                   ? String(r.desiredMoveIn).split('T')[0]
-                  : '2026-12-01',
+                  : '',
                 priority: 'Medium',
                 stage: (r.stage as LeadItem['stage']) || 'NEW',
                 notes: r.notes || '',
@@ -278,8 +303,8 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 id: r.id,
                 applicantName: r.applicantName,
                 email: `${String(r.applicantName || 'applicant').toLowerCase().replace(/\s+/g, '')}@gmail.com`,
-                property: 'Property 1',
-                unit: 'Unit 101',
+                property: r.property?.name || r.application?.property?.name || 'Unassigned Property',
+                unit: r.unitNumber || r.application?.unitId || 'Unassigned',
                 package: 'Credit + Criminal',
                 status:
                   r.status === 'COMPLETED'
@@ -2033,17 +2058,12 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     style={s.modalSelectBox}
                     onPress={() => {
                       const storeProps = pmStore.getProperties();
-                      const propList = storeProps.length > 0
-                        ? storeProps.map((p) => ({
-                            label: p.name,
-                            value: p.name,
-                            sublabel: p.address || `${p.units || 2} Units Registered`,
-                            badge: p.status || 'Active',
-                          }))
-                        : [
-                            { label: 'Property 1', value: 'Property 1', sublabel: 'Indore, MP • 2 Units', badge: 'Active' },
-                            { label: '133-24 SANFORD AVENUE', value: '133-24 SANFORD AVENUE', sublabel: 'Flushing, NY', badge: 'Active' },
-                          ];
+                      const propList = storeProps.map((p) => ({
+                        label: p.name,
+                        value: p.name,
+                        sublabel: p.address || `${p.units || 0} Units Registered`,
+                        badge: p.status || 'Active',
+                      }));
 
                       openPicker(
                         'Select Property for Lease',
@@ -2492,17 +2512,12 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                       style={s.modalSelectBox}
                       onPress={() => {
                         const storeProps = pmStore.getProperties();
-                        const propList = storeProps.length > 0
-                          ? storeProps.map((p) => ({
-                              label: p.name,
-                              value: p.name,
-                              sublabel: p.address || `${p.units || 2} Units Registered`,
-                              badge: p.status || 'Active',
-                            }))
-                          : [
-                              { label: 'Property 1', value: 'Property 1', sublabel: 'Indore, MP • 2 Units', badge: 'Active' },
-                              { label: '133-24 SANFORD AVENUE', value: '133-24 SANFORD AVENUE', sublabel: 'Flushing, NY', badge: 'Active' },
-                            ];
+                        const propList = storeProps.map((p) => ({
+                          label: p.name,
+                          value: p.name,
+                          sublabel: p.address || `${p.units || 0} Units Registered`,
+                          badge: p.status || 'Active',
+                        }));
 
                         openPicker(
                           'Select Applied Property',

@@ -561,14 +561,12 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
       await fetchPropertiesFromApi();
       if (asDraft || formStatus === 'Draft') {
-        setDraftsList((prev) => [newRecord, ...prev]);
         setActiveSubMenu('Drafts');
         Alert.alert(
-          'Draft Saved (Borradores)',
-          `"${name}" saved to Property Drafts (hidden from public listing & tenant portals until published).`
+          'Draft Saved',
+          `"${name}" saved to Property Drafts on the server.`
         );
       } else {
-        setPropertiesList((prev) => [newRecord, ...prev]);
         setActiveSubMenu('Properties');
         Alert.alert(
           'Property Created',
@@ -584,7 +582,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     setShowAddPropertyForm(false);
   };
 
-  const handleSaveUnit = () => {
+  const handleSaveUnit = async () => {
     if (unitTargetProperty === 'Select Property...') {
       Alert.alert('Target Property Required', 'Please select a property first.');
       return;
@@ -608,88 +606,47 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     const parsedDueDay = Math.min(28, Math.max(1, parseInt(unitRentDueDay, 10) || 1));
 
     if (editingUnitId) {
-      const updatedUnit: UnitRecord = {
-        id: editingUnitId,
-        unitNumber: uNum,
-        property: unitTargetProperty,
-        floor: unitFloor.replace('Floor ', '') || '1',
-        beds: unitBedrooms || '0',
-        baths: unitBathrooms || '0',
-        sqft: unitSqft || '0',
-        rent: `$${Number(unitMonthlyRent || 0).toLocaleString()}`,
-        tenant: tenantFullName,
-        status: unitInitialStatus,
-        leaseStart: finalLeaseStart,
-        leaseEnd: finalLeaseEnd,
-        openingBalance: Number(tenantOutstandingBalance) || 0,
-        rentDueDay: parsedDueDay,
-      };
-
-      pmStore.updateUnit(editingUnitId, updatedUnit);
-
-      // Send PATCH to backend
-      apiFetch(`${API_BASE_URL}/api/v1/properties/units/${editingUnitId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          unitNumber: uNum,
-          bedrooms: parseInt(unitBedrooms, 10) || 1,
-          bathrooms: parseFloat(unitBathrooms) || 1.0,
-          sqft: parseInt(unitSqft, 10) || 650,
-          rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
-          status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
-        }),
-      })
-        .then((res) => res.json())
-        .then(() => fetchPropertiesFromApi())
-        .catch((err) => console.warn('Failed to update unit in backend:', err));
-
-      resetAddUnitForm();
-      setShowAddUnitForm(false);
-      setActiveSubMenu('Units');
-      Alert.alert('Unit Updated', `Unit "${uNum}" updated successfully.`);
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/units/${editingUnitId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            unitNumber: uNum,
+            bedrooms: parseInt(unitBedrooms, 10) || 1,
+            bathrooms: parseFloat(unitBathrooms) || 1.0,
+            sqft: parseInt(unitSqft, 10) || 650,
+            rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
+            status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = Array.isArray(data?.message)
+            ? data.message[0]
+            : data?.error?.message || data?.message || 'Could not update unit on server.';
+          Alert.alert('Update Failed', String(msg));
+          return;
+        }
+        await fetchPropertiesFromApi();
+        resetAddUnitForm();
+        setShowAddUnitForm(false);
+        setActiveSubMenu('Units');
+        Alert.alert('Unit Updated', `Unit "${uNum}" updated successfully.`);
+      } catch {
+        Alert.alert('Network Error', 'Could not reach server to update unit.');
+      }
       return;
     }
 
-    const newUnit: UnitRecord = {
-      id: `unit-${Date.now()}`,
-      unitNumber: uNum,
-      property: unitTargetProperty,
-      floor: unitFloor.replace('Floor ', '') || '1',
-      beds: unitBedrooms || '2',
-      baths: unitBathrooms || '2',
-      sqft: unitSqft || '850',
-      rent: `$${Number(unitMonthlyRent || 1500).toLocaleString()}`,
-      tenant: tenantFullName,
-      status: unitInitialStatus,
-      leaseStart: finalLeaseStart,
-      leaseEnd: finalLeaseEnd,
-      openingBalance: Number(tenantOutstandingBalance) || 0,
-      rentDueDay: parsedDueDay,
-    };
-
-    pmStore.addUnit(
-      newUnit,
-      isOccupiedOnboarding
-        ? {
-            firstName: tenantFirstName,
-            lastName: tenantLastName,
-            email: tenantEmail,
-            phone: tenantMobile,
-            moveInDate: tenantMoveInDate,
-            openingBalance: Number(tenantOutstandingBalance) || 0,
-            leaseStart: finalLeaseStart,
-            leaseEnd: finalLeaseEnd,
-            rentDueDay: parsedDueDay,
-          }
-        : undefined
-    );
-
-    // Sync unit to backend
     const allProps = [...propertiesList, ...draftsList];
     const targetProp = allProps.find((p) => p.name === unitTargetProperty || p.id === unitTargetProperty);
-    if (targetProp && targetProp.id) {
-      apiFetch(`${API_BASE_URL}/api/v1/properties/${targetProp.id}/units`, {
+    if (!targetProp || !targetProp.id) {
+      Alert.alert('Property Not Found', 'Selected property could not be matched to a server record.');
+      return;
+    }
+
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/${targetProp.id}/units`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -700,31 +657,59 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
           status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
         }),
-      })
-        .then((res) => res.json())
-        .then((createdUnit) => {
-          if (createdUnit?.id) {
-            pmStore.updateUnit(newUnit.id, { id: createdUnit.id });
-          }
-          fetchPropertiesFromApi();
-        })
-        .catch((err) => console.warn('Backend unit creation error:', err));
-    }
+      });
+      const createdUnit = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = Array.isArray(createdUnit?.message)
+          ? createdUnit.message[0]
+          : createdUnit?.error?.message || createdUnit?.message || 'Could not create unit on server.';
+        Alert.alert('Create Failed', String(msg));
+        return;
+      }
 
-    resetAddUnitForm();
-    setShowAddUnitForm(false);
-    setActiveSubMenu('Units');
+      if (isOccupiedOnboarding) {
+        pmStore.addUnit(
+          {
+            id: createdUnit?.id || `unit-${Date.now()}`,
+            unitNumber: uNum,
+            property: unitTargetProperty,
+            floor: unitFloor.replace('Floor ', '') || '1',
+            beds: unitBedrooms || '2',
+            baths: unitBathrooms || '2',
+            sqft: unitSqft || '850',
+            rent: `$${Number(unitMonthlyRent || 1500).toLocaleString()}`,
+            tenant: tenantFullName,
+            status: unitInitialStatus,
+            leaseStart: finalLeaseStart,
+            leaseEnd: finalLeaseEnd,
+            openingBalance: Number(tenantOutstandingBalance) || 0,
+            rentDueDay: parsedDueDay,
+          },
+          {
+            firstName: tenantFirstName,
+            lastName: tenantLastName,
+            email: tenantEmail,
+            phone: tenantMobile,
+            moveInDate: tenantMoveInDate,
+            openingBalance: Number(tenantOutstandingBalance) || 0,
+            leaseStart: finalLeaseStart,
+            leaseEnd: finalLeaseEnd,
+            rentDueDay: parsedDueDay,
+          },
+        );
+      }
 
-    if (isOccupiedOnboarding) {
+      await fetchPropertiesFromApi();
+      resetAddUnitForm();
+      setShowAddUnitForm(false);
+      setActiveSubMenu('Units');
+
       Alert.alert(
-        '3-in-1 Smart Onboarding Complete',
-        `1. POST /units → Unit "${uNum}" created under ${unitTargetProperty}\n2. POST /tenants → Resident "${tenantFullName}" profile & portal credentials created\n3. POST /units/:id/assign-tenant → Assigned to ${uNum}\n4. POST /leases → 1-Year Active Lease generated from ${tenantMoveInDate} (Opening Ledger Balance: $${tenantOutstandingBalance || '0'})`
+        'Unit Created',
+        `Unit "${uNum}" saved to database under ${unitTargetProperty}.`,
       );
-    } else {
-      Alert.alert(
-        'Vacant Unit Created',
-        `POST /units → Unit "${uNum}" created under ${unitTargetProperty} with Vacant status (${advertiseVacantUnit === 'Yes' ? 'Marketing Listing Active' : 'Private'}).`
-      );
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to create unit.');
     }
   };
 
@@ -1902,24 +1887,42 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                       <TouchableOpacity
                         style={[styles.modernBtnSmall, { borderColor: '#FEE2E2' }]}
                         onPress={() => {
-                          const doDelete = () => {
-                            pmStore.deleteProperty(p.id);
-                            apiFetch(`${API_BASE_URL}/api/v1/properties/${p.id}`, {
-                              method: 'DELETE',
-                            })
-                              .then(() => fetchPropertiesFromApi())
-                              .catch((err) => console.warn('Failed to delete property in backend:', err));
-
-                            if (Platform.OS === 'web') {
-                              window.alert(`Property "${p.name}" has been removed.`);
-                            } else {
-                              Alert.alert('Property Deleted', `"${p.name}" has been removed.`);
+                          const doDelete = async () => {
+                            try {
+                              const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/${p.id}`, {
+                                method: 'DELETE',
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (!res.ok) {
+                                const msg = Array.isArray(data?.message)
+                                  ? data.message[0]
+                                  : data?.error?.message || data?.message || 'Failed to delete property on server.';
+                                if (Platform.OS === 'web') {
+                                  window.alert(String(msg));
+                                } else {
+                                  Alert.alert('Delete Failed', String(msg));
+                                }
+                                return;
+                              }
+                              pmStore.deleteProperty(p.id);
+                              await fetchPropertiesFromApi();
+                              if (Platform.OS === 'web') {
+                                window.alert(`Property "${p.name}" has been removed.`);
+                              } else {
+                                Alert.alert('Property Deleted', `"${p.name}" has been removed.`);
+                              }
+                            } catch {
+                              if (Platform.OS === 'web') {
+                                window.alert('Could not reach server to delete property.');
+                              } else {
+                                Alert.alert('Network Error', 'Could not reach server to delete property.');
+                              }
                             }
                           };
 
                           if (Platform.OS === 'web') {
                             if (typeof window !== 'undefined' && window.confirm(`Delete "${p.name}"?`)) {
-                              doDelete();
+                              void doDelete();
                             }
                             return;
                           }
@@ -1929,7 +1932,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                             {
                               text: 'Delete',
                               style: 'destructive',
-                              onPress: doDelete,
+                              onPress: () => void doDelete(),
                             },
                           ]);
                         }}
@@ -2021,10 +2024,29 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
                         <TouchableOpacity
                           style={styles.modernBtnSmall}
-                          onPress={() => {
+                          onPress={async () => {
                             const newStatus = u.status === 'Occupied' ? 'Vacant' : 'Occupied';
-                            pmStore.updateUnitStatus(u.id, newStatus);
-                            Alert.alert('Status Updated', `Unit ${u.unitNumber} is now ${newStatus}`);
+                            try {
+                              const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/units/${u.id}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  status: newStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
+                                }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (!res.ok) {
+                                const msg = Array.isArray(data?.message)
+                                  ? data.message[0]
+                                  : data?.error?.message || data?.message || 'Could not update unit status on server.';
+                                Alert.alert('Update Failed', String(msg));
+                                return;
+                              }
+                              await fetchPropertiesFromApi();
+                              Alert.alert('Status Updated', `Unit ${u.unitNumber} is now ${newStatus}`);
+                            } catch {
+                              Alert.alert('Network Error', 'Could not reach server to update unit status.');
+                            }
                           }}
                         >
                           <Ionicons name="swap-horizontal" size={15} color="#334155" />
@@ -2034,24 +2056,42 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                         <TouchableOpacity
                           style={[styles.modernBtnSmall, { borderColor: '#FEE2E2' }]}
                           onPress={() => {
-                            const doDeleteUnit = () => {
-                              pmStore.deleteUnit(u.id);
-                              apiFetch(`${API_BASE_URL}/api/v1/properties/units/${u.id}`, {
-                                method: 'DELETE',
-                              })
-                                .then(() => fetchPropertiesFromApi())
-                                .catch((err) => console.warn('Backend unit delete error:', err));
-
-                              if (Platform.OS === 'web') {
-                                window.alert(`Unit "${u.unitNumber}" has been removed.`);
-                              } else {
-                                Alert.alert('Unit Deleted', `Unit "${u.unitNumber}" has been removed.`);
+                            const doDeleteUnit = async () => {
+                              try {
+                                const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/units/${u.id}`, {
+                                  method: 'DELETE',
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok) {
+                                  const msg = Array.isArray(data?.message)
+                                    ? data.message[0]
+                                    : data?.error?.message || data?.message || 'Could not delete unit on server.';
+                                  if (Platform.OS === 'web') {
+                                    window.alert(String(msg));
+                                  } else {
+                                    Alert.alert('Delete Failed', String(msg));
+                                  }
+                                  return;
+                                }
+                                pmStore.deleteUnit(u.id);
+                                await fetchPropertiesFromApi();
+                                if (Platform.OS === 'web') {
+                                  window.alert(`Unit "${u.unitNumber}" has been removed.`);
+                                } else {
+                                  Alert.alert('Unit Deleted', `Unit "${u.unitNumber}" has been removed.`);
+                                }
+                              } catch {
+                                if (Platform.OS === 'web') {
+                                  window.alert('Could not reach server to delete unit.');
+                                } else {
+                                  Alert.alert('Network Error', 'Could not reach server to delete unit.');
+                                }
                               }
                             };
 
                             if (Platform.OS === 'web') {
                               if (typeof window !== 'undefined' && window.confirm(`Delete Unit "${u.unitNumber}"?`)) {
-                                doDeleteUnit();
+                                void doDeleteUnit();
                               }
                               return;
                             }
@@ -2061,7 +2101,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                               {
                                 text: 'Delete',
                                 style: 'destructive',
-                                onPress: doDeleteUnit,
+                                onPress: () => void doDeleteUnit(),
                               },
                             ]);
                           }}
@@ -2098,21 +2138,38 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                     <View style={styles.modernCardActions}>
                       <TouchableOpacity
                         style={[styles.modernBtnSmall, { backgroundColor: '#1765F5', borderColor: '#1765F5' }]}
-                        onPress={() => {
-                          setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
-                          pmStore.addProperty({ ...d, status: 'Active' });
-                          apiFetch(`${API_BASE_URL}/api/v1/properties/${d.id}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ status: 'OCCUPIED' }),
-                          })
-                            .then(() => fetchPropertiesFromApi())
-                            .catch((err) => console.warn(err));
-
-                          if (Platform.OS === 'web') {
-                            window.alert(`Property "${d.name}" published!`);
-                          } else {
-                            Alert.alert('Success', `Property "${d.name}" published!`);
+                        onPress={async () => {
+                          try {
+                            const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/${d.id}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ status: 'OCCUPIED' }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok) {
+                              const msg = Array.isArray(data?.message)
+                                ? data.message[0]
+                                : data?.error?.message || data?.message || 'Failed to publish property on server.';
+                              if (Platform.OS === 'web') {
+                                window.alert(String(msg));
+                              } else {
+                                Alert.alert('Publish Failed', String(msg));
+                              }
+                              return;
+                            }
+                            setDraftsList((prev) => prev.filter((item) => item.id !== d.id));
+                            await fetchPropertiesFromApi();
+                            if (Platform.OS === 'web') {
+                              window.alert(`Property "${d.name}" published!`);
+                            } else {
+                              Alert.alert('Success', `Property "${d.name}" published!`);
+                            }
+                          } catch {
+                            if (Platform.OS === 'web') {
+                              window.alert('Could not reach server to publish property.');
+                            } else {
+                              Alert.alert('Network Error', 'Could not reach server to publish property.');
+                            }
                           }
                         }}
                       >
