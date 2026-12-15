@@ -5,7 +5,7 @@ export function toIsoDate(value: string): string | null {
   const year = Number(isoMatch?.[1] || dayFirstMatch?.[3]);
   const month = Number(isoMatch?.[2] || dayFirstMatch?.[2]);
   const day = Number(isoMatch?.[3] || dayFirstMatch?.[1]);
-  if (!year || !month || !day) return null;
+  if (year < 1000 || !month || !day) return null;
   const date = new Date(Date.UTC(year, month - 1, day));
   if (
     date.getUTCFullYear() !== year ||
@@ -14,5 +14,9 @@ export function toIsoDate(value: string): string | null {
   ) {
     return null;
   }
-  return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+  return [
+    year.toString().padStart(4, '0'),
+    month.toString().padStart(2, '0'),
+    day.toString().padStart(2, '0'),
+  ].join('-');
 }

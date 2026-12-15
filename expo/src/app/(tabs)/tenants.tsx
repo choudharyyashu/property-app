@@ -2800,7 +2800,14 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           showAlert('Title Required', 'Please enter a maintenance issue title.');
                           return;
                         }
-                        if (!selectedResident?.propertyId) {
+                        const resolvedPropId =
+                          (selectedResident as any)?.propertyId ||
+                          assignedProperties.find(
+                            (p) =>
+                              p.name.trim().toLowerCase() ===
+                              String(selectedResident?.property || '').trim().toLowerCase(),
+                          )?.id;
+                        if (!resolvedPropId) {
                           showAlert('Property Required', 'Tenant must be assigned to a property before logging a maintenance request.');
                           return;
                         }
@@ -2816,7 +2823,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           const res = await apiFetch('/api/v1/maintenance', {
                             method: 'POST',
                             body: JSON.stringify({
-                              propertyId: selectedResident.propertyId,
+                              propertyId: resolvedPropId,
                               tenantId: selectedResident.id,
                               title,
                               description: newTicketSlot ? `Preferred slot: ${newTicketSlot}` : undefined,

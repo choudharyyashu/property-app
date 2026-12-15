@@ -558,7 +558,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   };
 
   // ==========================================================================
-  // STEP 4: ATOMIC TRANSACTION + FIFO INVOICE RECONCILIATION + WHATSAPP ALERT
+  // STEP 4: ATOMIC SINGLE-INVOICE PAYMENT + SERVER RECONCILIATION
   // ==========================================================================
   const executeAtomicPaymentTransaction = async (params: {
     tenantName: string;
@@ -708,7 +708,9 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       unitLocation: params.unitLocation,
       amount: Number(confirmedPayment.amount) || params.paymentAmount,
       channel: params.channel,
-      paymentDate: params.paymentDate,
+      paymentDate: String(
+        confirmedPayment.paidDate || new Date().toISOString(),
+      ).slice(0, 10),
       dueDateRef: params.dueDateRef,
       referenceNo: serverRef,
       rentAlloc: params.paymentAmount,
@@ -760,7 +762,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 ? 'Overdue'
                 : inv.status === 'PARTIALLY_PAID'
                   ? 'Partially Paid'
-                : 'Sent',
+                  : 'Sent',
         })),
       );
       let running = 0;
