@@ -25,6 +25,7 @@ import { API_BASE_URL, apiFetch, downloadBackendFile } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import { showAlert } from '@/utils/crossAlert';
 
 type TenantSubMenu =
   | 'Tenant Directory'
@@ -2793,27 +2794,61 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                         styles.saveTenantBlueBtn,
                         { alignItems: 'center' },
                       ]}
-                      onPress={() => {
-                        const title =
-                          newTicketTitle.trim() || 'HVAC Filter & Cooling Check';
-                        setResidentTickets((prev) => [
-                          {
-                            id: `TKT-${Math.floor(100 + Math.random() * 900)}`,
-                            title,
-                            category: newTicketCategory,
-                            urgency: newTicketUrgency,
-                            timeslot: newTicketSlot,
-                            stage: 1,
-                            technician: 'Pending Vendor Dispatch',
-                            createdAt: '2026-10-28',
-                          },
-                          ...prev,
-                        ]);
-                        setNewTicketTitle('');
-                        Alert.alert(
-                          'Maintenance Ticket Submitted',
-                          `Ticket "${title}" logged at Stage 1 (Submitted).`
-                        );
+                      onPress={async () => {
+                        const title = newTicketTitle.trim();
+                        if (!title) {
+                          showAlert('Title Required', 'Please enter a maintenance issue title.');
+                          return;
+                        }
+                        if (!selectedResident?.propertyId) {
+                          showAlert('Property Required', 'Tenant must be assigned to a property before logging a maintenance request.');
+                          return;
+                        }
+                        const catUpper = String(newTicketCategory || 'GENERAL').trim().toUpperCase();
+                        const mappedCategory = ['PLUMBING', 'ELECTRICAL', 'HVAC', 'APPLIANCE', 'STRUCTURAL', 'GENERAL'].includes(catUpper)
+                          ? catUpper
+                          : 'GENERAL';
+                        const prioUpper = String(newTicketUrgency || 'MEDIUM').trim().toUpperCase();
+                        const mappedPriority = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'].includes(prioUpper)
+                          ? prioUpper
+                          : 'MEDIUM';
+                        try {
+                          const res = await apiFetch('/api/v1/maintenance', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              propertyId: selectedResident.propertyId,
+                              tenantId: selectedResident.id,
+                              title,
+                              description: newTicketSlot ? `Preferred slot: ${newTicketSlot}` : undefined,
+                              category: mappedCategory,
+                              priority: mappedPriority,
+                            }),
+                          });
+                          if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+                            showAlert('Submit Failed', msg || 'Could not submit maintenance ticket.');
+                            return;
+                          }
+                          const saved = await res.json();
+                          setResidentTickets((prev) => [
+                            {
+                              id: String(saved.id),
+                              title,
+                              category: newTicketCategory,
+                              urgency: newTicketUrgency,
+                              timeslot: newTicketSlot,
+                              stage: 1,
+                              technician: 'Pending Vendor Dispatch',
+                              createdAt: String(saved.createdAt || new Date().toISOString()).slice(0, 10),
+                            },
+                            ...prev,
+                          ]);
+                          setNewTicketTitle('');
+                          showAlert('Maintenance Ticket Submitted', `Ticket "${title}" saved to backend.`);
+                        } catch {
+                          showAlert('Network Error', 'Could not reach server to submit maintenance ticket.');
+                        }
                       }}
                     >
                       <Text style={styles.saveTenantBlueBtnText}>

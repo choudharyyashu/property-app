@@ -128,7 +128,7 @@ export const permissionsStore = {
     const role = normalizeRoleLabel(roleInput);
     if (role === 'Super Admin') return true;
     const modPerms = matrixState[role]?.[moduleName];
-    if (!modPerms) return true;
+    if (!modPerms) return false;
     return Boolean(modPerms[action]);
   },
 

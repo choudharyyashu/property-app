@@ -17,6 +17,7 @@ import {
   canPaySingleInvoiceAmount,
   selectOldestOpenInvoice,
 } from '../src/utils/paymentAllocations.ts';
+import { toIsoDate } from '../src/utils/dateInput.ts';
 
 function defaultMatrixPerm(role, mod) {
   const r = String(role || '');
@@ -91,6 +92,13 @@ test('Single-invoice payment limit uses cents and rejects invalid amounts', () =
   assert.equal(canPaySingleInvoiceAmount(10.02, 10.01), false);
   assert.equal(canPaySingleInvoiceAmount(Number.NaN, 10), false);
   assert.equal(canPaySingleInvoiceAmount(1, -1), false);
+});
+
+test('Lease date inputs are validated and normalized to ISO dates', () => {
+  assert.equal(toIsoDate('2026-10-28'), '2026-10-28');
+  assert.equal(toIsoDate('28-10-2026'), '2026-10-28');
+  assert.equal(toIsoDate('31-02-2026'), null);
+  assert.equal(toIsoDate('2026-13-01'), null);
 });
 
 test('Drawer permissions: OWNER sees only authorized owner menus (no Settings bypass)', () => {

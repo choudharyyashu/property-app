@@ -803,18 +803,20 @@ export class BillingService {
         credit: 0,
         status: inv.status,
       })),
-      ...payments.map((p) => ({
-        id: `CREDIT-${p.id}`,
-        date: p.paidDate,
-        type: 'CREDIT',
-        account: 'Cash / Operating Account',
-        reference: p.referenceNo || p.id.slice(0, 8),
-        tenantName: p.tenantName,
-        description: `Rent Payment (${p.method})`,
-        debit: 0,
-        credit: p.amount,
-        status: p.status,
-      })),
+      ...payments
+        .filter((p) => String(p.status).toUpperCase() === 'PAID')
+        .map((p) => ({
+          id: `CREDIT-${p.id}`,
+          date: p.paidDate,
+          type: 'CREDIT',
+          account: 'Cash / Operating Account',
+          reference: p.referenceNo || p.id.slice(0, 8),
+          tenantName: p.tenantName,
+          description: `Rent Payment (${p.method})`,
+          debit: 0,
+          credit: p.amount,
+          status: p.status,
+        })),
     ];
 
     return entries.sort((a, b) => String(b.date).localeCompare(String(a.date)));

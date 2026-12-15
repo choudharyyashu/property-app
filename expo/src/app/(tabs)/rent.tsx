@@ -375,55 +375,113 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   // ==========================================================================
   // STEP 1: AUTO-BILLING ENGINE (CRON / NY MIDNIGHT) & LATE FEE ENGINE
   // ==========================================================================
-  const handleRunAutoBillingCron = () => {
+  const handleRunAutoBillingCron = async () => {
     const activeResidents = residentOptions.filter(
-      (r) => r.label !== 'Select Resident...'
+      (r) => r.label !== 'Select Resident...' && Number(r.monthlyRent) > 0
     );
-    const createdInvoices: CreatedInvoiceItem[] = [];
-    const createdLedgerRows: LedgerEntryItem[] = [];
+    if (activeResidents.length === 0) {
+      showAlert('No Active Leases', 'No active resident leases with monthly rent were found.');
+      return;
+    }
 
-    activeResidents.forEach((res, idx) => {
-      const invNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
-      const prevBal = getTenantPendingBalance(res.label);
-      const newBal = prevBal + res.monthlyRent;
+    const dueDate = new Date().toISOString().split('T')[0];
+    let createdCount = 0;
+    let skippedCount = 0;
 
-      createdInvoices.push({
-        id: `inv-cron-${Date.now()}-${idx}`,
-        invoiceNo: invNo,
-        tenant: res.label,
-        unitLocation: res.unitLocation,
-        dueDate: new Date().toISOString().split('T')[0],
-        sortOrder: 2 + idx,
-        lineItemsCount: 1,
-        lineItemsSummary: `Rent Charge (${formatCurrency(res.monthlyRent)})`,
-        totalAmount: res.monthlyRent,
-        paidAmount: 0,
-        balanceAmount: res.monthlyRent,
-        notes: 'Generated monthly rent invoice',
-        gracePeriodDays: res.graceDays,
-        agingBucket: '0-30 Days',
-        status: 'Sent',
-      });
+    for (let idx = 0; idx < activeResidents.length; idx++) {
+      const res = activeResidents[idx];
+      const leaseInfo = leasesMapRef.current[res.label];
+      if (!leaseInfo?.leaseId) {
+        skippedCount += 1;
+        continue;
+      }
+      try {
+        const apiRes = await apiFetch('/api/v1/invoices', {
+          method: 'POST',
+          body: JSON.stringify({
+            leaseId: leaseInfo.leaseId,
+            amount: Number(res.monthlyRent),
+            dueDate,
+          }),
+        });
+        if (apiRes.ok) {
+          createdCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      } catch {
+        skippedCount += 1;
+      }
+    }
 
-      createdLedgerRows.push({
-        id: `led-cron-${Date.now()}-${idx}`,
-        date: new Date().toISOString().split('T')[0],
-        resident: res.label,
-        unit: res.unitLocation,
-        description: `Auto-Invoice ${invNo} — Monthly Rent Charge (Debit)`,
-        entryType: 'DEBIT (Charge)',
-        charge: res.monthlyRent,
-        payment: 0,
-        balance: newBal,
-      });
-    });
+    try {
+      const [invRes, ledgerRes] = await Promise.all([
+        apiFetch('/api/v1/invoices'),
+        apiFetch('/api/v1/billing/audit-ledger'),
+      ]);
+      if (invRes.ok) {
+        const invRows = (await invRes.json()) as Array<Record<string, any>>;
+        if (Array.isArray(invRows)) {
+          setBackendInvoices(
+            invRows.map((inv, idx) => {
+              const totalAmount = Number(inv.amount || 0);
+              const paidAmount = Number(inv.paidAmount || 0);
+              const balanceAmount = Number(inv.balanceDue ?? Math.max(0, totalAmount - paidAmount));
+              const rawStatus = String(inv.status || '').toUpperCase();
+              const status: InvoiceStatusType =
+                rawStatus === 'PAID' || balanceAmount <= 0
+                  ? 'Paid'
+                  : paidAmount > 0
+                    ? 'Partially Paid'
+                    : rawStatus === 'OVERDUE'
+                      ? 'Overdue'
+                      : 'Sent';
+              return {
+                id: String(inv.id),
+                invoiceNo: String(inv.invoiceNo || `INV-${idx + 1}`),
+                tenant: String(inv.tenantName || 'Resident'),
+                unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
+                dueDate: String(inv.dueDate || '').slice(0, 10),
+                sortOrder: idx + 1,
+                lineItemsCount: 1,
+                lineItemsSummary: `Monthly Rent ($${totalAmount.toLocaleString()})`,
+                totalAmount,
+                paidAmount,
+                balanceAmount,
+                notes: 'Synced from backend billing service',
+                gracePeriodDays: 5,
+                agingBucket: status === 'Paid' ? 'Settled' : '0-30 Days',
+                status,
+              };
+            }),
+          );
+        }
+      }
+      if (ledgerRes.ok) {
+        const ledgerRows = (await ledgerRes.json()) as Array<Record<string, any>>;
+        if (Array.isArray(ledgerRows)) {
+          setBackendLedger(
+            ledgerRows.map((entry) => ({
+              id: String(entry.id || `led-${Math.random()}`),
+              date: String(entry.date || '').slice(0, 10),
+              resident: String(entry.tenantName || entry.reference || 'Resident'),
+              unit: String(entry.reference || 'Ledger'),
+              description: String(entry.description || ''),
+              entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
+              charge: Number(entry.debit || 0),
+              payment: Number(entry.credit || 0),
+              balance: Number(entry.debit || 0) - Number(entry.credit || 0),
+            })),
+          );
+        }
+      }
+    } catch {
+      // Non-fatal refresh error
+    }
 
-    setInvoicesList((prev) => [...createdInvoices, ...prev]);
-    setLedgerList((prev) => [...createdLedgerRows, ...prev]);
-
-    Alert.alert(
-      'NY Midnight Auto-Billing Complete',
-      `Scanned ${activeResidents.length} Active Leases.\n• Generated ${createdInvoices.length} Monthly Rent Invoices (Status: Sent, Paid: $0)\n• Updated Double-Entry Rent Ledger (Debit Charges).`
+    showAlert(
+      'Auto-Billing Run Complete',
+      `Created ${createdCount} invoice(s) on server.${skippedCount > 0 ? ` Skipped ${skippedCount} lease(s) without valid lease ID or due to error.` : ''}`,
     );
   };
 
