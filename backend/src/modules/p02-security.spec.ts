@@ -192,6 +192,7 @@ describe('P0.2 Security Remediation Suite', () => {
       rentInvoice: { count: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn() },
       rentPayment: { aggregate: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
       lease: { aggregate: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(async (cb: any) => cb(prismaMock)),
     };
 
