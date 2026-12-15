@@ -116,21 +116,41 @@ export class TenantsService {
         leaseEnd: activeLease ? activeLease.endDate.toISOString().split('T')[0] : '',
         status: (t.status || 'Active') as 'Active' | 'Pending' | 'Past / Evicted',
         idType: t.idType || 'Driver License',
-        idNumber: t.idNumber || '',
+        idNumber: ownerId ? null : t.idNumber || '',
         emergencyName: t.emergencyContact || '',
         emergencyRelation: t.emergencyRelation || '',
         emergencyPhone: t.emergencyPhone || '',
         employerName: t.employerName || '',
         jobPosition: t.jobPosition || '',
-        monthlyIncome: t.monthlyIncome || '',
+        monthlyIncome: ownerId ? null : t.monthlyIncome || '',
         employmentStatus: t.employmentStatus || 'Full-Time',
         currentAddress: t.currentAddress || '',
         previousAddress: t.previousAddress || '',
-        pets: t.pets ? (Array.isArray(t.pets) ? t.pets : JSON.parse(String(t.pets))) : [],
-        vehicles: t.vehicles ? (Array.isArray(t.vehicles) ? t.vehicles : JSON.parse(String(t.vehicles))) : [],
+        pets: t.pets
+          ? Array.isArray(t.pets)
+            ? t.pets
+            : (() => {
+                try {
+                  return JSON.parse(String(t.pets));
+                } catch {
+                  return [];
+                }
+              })()
+          : [],
+        vehicles: t.vehicles
+          ? Array.isArray(t.vehicles)
+            ? t.vehicles
+            : (() => {
+                try {
+                  return JSON.parse(String(t.vehicles));
+                } catch {
+                  return [];
+                }
+              })()
+          : [],
         photoFile: t.photoFile || undefined,
-        govIdFile: t.govIdFile || undefined,
-        incomeProofFile: t.incomeProofFile || undefined,
+        govIdFile: ownerId ? null : t.govIdFile || undefined,
+        incomeProofFile: ownerId ? null : t.incomeProofFile || undefined,
       };
     });
   }
@@ -290,8 +310,28 @@ export class TenantsService {
         employmentStatus: dto.employmentStatus || 'Full-Time',
         currentAddress: dto.currentAddress,
         previousAddress: dto.previousAddress,
-        pets: dto.pets ? (typeof dto.pets === 'string' ? JSON.parse(dto.pets) : dto.pets) : [],
-        vehicles: dto.vehicles ? (typeof dto.vehicles === 'string' ? JSON.parse(dto.vehicles) : dto.vehicles) : [],
+        pets: dto.pets
+          ? typeof dto.pets === 'string'
+            ? (() => {
+                try {
+                  return JSON.parse(dto.pets);
+                } catch {
+                  throw new BadRequestException('Invalid pets JSON format');
+                }
+              })()
+            : dto.pets
+          : [],
+        vehicles: dto.vehicles
+          ? typeof dto.vehicles === 'string'
+            ? (() => {
+                try {
+                  return JSON.parse(dto.vehicles);
+                } catch {
+                  throw new BadRequestException('Invalid vehicles JSON format');
+                }
+              })()
+            : dto.vehicles
+          : [],
         photoFile: dto.photoFile,
         govIdFile: dto.govIdFile,
         incomeProofFile: dto.incomeProofFile,
@@ -417,6 +457,20 @@ export class TenantsService {
 
   async delete(id: string, companyId?: string, managerId?: string) {
     const tenant = await this.findOne(id, companyId, managerId);
+
+    const [activeLeaseCount, invoiceCount] = await Promise.all([
+      this.prisma.lease.count({
+        where: { tenantId: id, status: 'ACTIVE' },
+      }),
+      this.prisma.rentInvoice.count({
+        where: { lease: { tenantId: id } },
+      }),
+    ]);
+    if (activeLeaseCount > 0 || invoiceCount > 0) {
+      throw new BadRequestException(
+        'Tenant cannot be deleted because it has active leases or rent history',
+      );
+    }
 
     // Free up units associated with active leases
     for (const lease of tenant.leases) {

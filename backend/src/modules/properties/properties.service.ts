@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
@@ -362,9 +368,39 @@ export class PropertiesService {
   }
 
   async delete(id: string, companyId?: string, managerId?: string, ownerId?: string) {
-    await this.findOne(id, companyId, managerId, ownerId);
-    return this.prisma.property.delete({
-      where: { id },
+    const existing = await this.findOne(id, companyId, managerId, ownerId);
+
+    const [
+      activeLeaseCount,
+      invoiceCount,
+      expenseCount,
+      maintenanceCount,
+      documentCount,
+    ] = await Promise.all([
+      this.prisma.lease.count({
+        where: {
+          status: 'ACTIVE',
+          unit: { propertyId: existing.id },
+        },
+      }),
+      this.prisma.rentInvoice.count({
+        where: { lease: { unit: { propertyId: existing.id } } },
+      }),
+      this.prisma.expense.count({ where: { propertyId: existing.id } }),
+      this.prisma.maintenanceRequest.count({ where: { propertyId: existing.id } }),
+      this.prisma.storedDocument.count({ where: { propertyId: existing.id } }),
+    ]);
+
+    if (activeLeaseCount > 0 || invoiceCount > 0 || expenseCount > 0 ||
+        maintenanceCount > 0 || documentCount > 0) {
+      throw new BadRequestException(
+        'Property cannot be deleted because it has active leases or historical financial/operational records',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.property.delete({ where: { id: existing.id } });
+      return { deleted: true, id: existing.id };
     });
   }
 
@@ -456,19 +492,28 @@ export class PropertiesService {
       throw new NotFoundException(`Unit with ID ${unitId} not found`);
     }
 
-    const deleted = await this.prisma.propertyUnit.delete({
-      where: { id: unitId },
-    });
+    const [activeLeaseCount, invoiceCount] = await Promise.all([
+      this.prisma.lease.count({
+        where: { unitId, status: 'ACTIVE' },
+      }),
+      this.prisma.rentInvoice.count({
+        where: { lease: { unitId } },
+      }),
+    ]);
 
-    await this.prisma.property
-      .update({
+    if (activeLeaseCount > 0 || invoiceCount > 0) {
+      throw new BadRequestException(
+        'Unit cannot be deleted because it has active leases or rent history',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.propertyUnit.delete({ where: { id: unitId } });
+      await tx.property.update({
         where: { id: existing.propertyId },
-        data: {
-          totalUnits: { decrement: 1 },
-        },
-      })
-      .catch(() => {});
-
-    return deleted;
+        data: { totalUnits: { decrement: 1 } },
+      });
+      return deleted;
+    });
   }
 }

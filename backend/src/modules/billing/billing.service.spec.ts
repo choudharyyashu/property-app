@@ -18,6 +18,7 @@ describe('BillingService (Company Isolation)', () => {
         cb({
           tenant: { findFirst: jest.fn().mockResolvedValue(null) },
           rentInvoice: { findFirst: jest.fn().mockResolvedValue(null) },
+          $queryRaw: jest.fn().mockResolvedValue([]),
         }),
       ),
     };

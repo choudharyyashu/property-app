@@ -58,28 +58,27 @@ describe('AuthService (Registration Security)', () => {
     expect(prismaMock.company.create).not.toHaveBeenCalled();
   });
 
-  it('assigns TENANT by default when role is omitted without creating a company', async () => {
-    const res = await authService.register({
+  it('rejects TENANT self-registration without an invitation and property assignment', async () => {
+    await expect(authService.register({
       email: 'resident@example.com',
       password: 'password123',
       fullName: 'Resident User',
-    });
+    })).rejects.toThrow(ForbiddenException);
 
-    expect(usersServiceMock.create).toHaveBeenCalledWith(
-      expect.objectContaining({ role: UserRole.TENANT, companyId: undefined }),
-    );
+    expect(usersServiceMock.create).not.toHaveBeenCalled();
     expect(prismaMock.company.create).not.toHaveBeenCalled();
-    expect(res.user.role).toBe(UserRole.TENANT);
   });
 
-  it('allows legitimate TENANT self-registration only', async () => {
-    const tenantRes = await authService.register({
+  it('does not issue an account or JWT for public TENANT registration', async () => {
+    await expect(authService.register({
       email: 'tenant@example.com',
       password: 'password123',
       fullName: 'Tenant User',
       role: UserRole.TENANT,
-    });
-    expect(tenantRes.user.role).toBe(UserRole.TENANT);
+    })).rejects.toThrow(ForbiddenException);
+
+    expect(usersServiceMock.create).not.toHaveBeenCalled();
+    expect(jwtServiceMock.sign).not.toHaveBeenCalled();
     expect(prismaMock.company.create).not.toHaveBeenCalled();
   });
 });

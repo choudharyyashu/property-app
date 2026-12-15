@@ -101,6 +101,8 @@ async function main() {
     create: {
       id: 'prop-skyline-tower-001',
       companyId: company.id,
+      ownerId: owner.id,
+      managerId: manager.id,
       name: 'Skyline Tower & Residences',
       address: '742 Evergreen Terrace',
       city: 'Austin',
@@ -144,6 +146,7 @@ async function main() {
     update: {},
     create: {
       id: 'tenant-sarah-001',
+      companyId: company.id,
       userId: 'usr-tenant-001',
       name: 'Sarah Jenkins',
       email: 'tenant@skylineapartments.com',
@@ -172,6 +175,8 @@ async function main() {
     create: {
       id: 'prop-grand-horizon-002',
       companyId: company.id,
+      ownerId: owner.id,
+      managerId: manager.id,
       name: 'Grand Horizon Estates',
       address: '1204 Sunset Blvd',
       city: 'Dallas',
@@ -215,6 +220,8 @@ async function main() {
     create: {
       id: 'prop-oakridge-suites-003',
       companyId: company.id,
+      ownerId: owner.id,
+      managerId: manager.id,
       name: 'Oakridge Luxury Suites',
       address: '450 North Oakway',
       city: 'Houston',
@@ -249,6 +256,21 @@ async function main() {
       sqft: 750,
       rentAmount: 3200.0,
       status: 'OCCUPIED',
+    },
+  });
+
+  await prisma.propertyStaff.upsert({
+    where: {
+      propertyId_staffId: {
+        propertyId: property.id,
+        staffId: staff.id,
+      },
+    },
+    update: {},
+    create: {
+      companyId: company.id,
+      propertyId: property.id,
+      staffId: staff.id,
     },
   });
 

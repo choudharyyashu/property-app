@@ -157,6 +157,7 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
           findUnique: jest.fn(),
           update: jest.fn(),
         },
+        $queryRaw: jest.fn().mockResolvedValue([]),
         $transaction: jest.fn(async (cb: any) => cb(prismaMock)),
       };
 
@@ -191,6 +192,7 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
         tenant: { findFirst: jest.fn().mockResolvedValue({ id: 'ten-1', balance: 1000 }) },
         rentInvoice: { findFirst: jest.fn().mockResolvedValue(null) },
         rentPayment: { findFirst: jest.fn().mockResolvedValue(null) },
+        $queryRaw: jest.fn().mockResolvedValue([]),
         $transaction: jest.fn(async (cb: any) => cb(prismaMock)),
       };
       const billing = new BillingService(prismaMock);
@@ -219,7 +221,7 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
   });
 
   describe('3. Public Registration Role Restriction', () => {
-    it('blocks OWNER, PROPERTY_MANAGER, STAFF, SUPER_ADMIN self-signup and allows only TENANT without company auto-creation', async () => {
+    it('blocks privileged and unassigned public tenant self-signup', async () => {
       const usersMock = {
         findByEmail: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockImplementation(async (d) => ({ id: 'u-1', ...d, avatar: null })),
@@ -246,17 +248,16 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
       }
       expect(prismaMock.company.create).not.toHaveBeenCalled();
 
-      const ok = await auth.register({
-        email: 'tenant-signup@example.com',
-        password: 'password123',
-        fullName: 'Valid Tenant',
-        role: UserRole.TENANT,
-        companyName: 'Ignored Corp',
-      });
-      expect(ok.user.role).toBe(UserRole.TENANT);
-      expect(usersMock.create).toHaveBeenCalledWith(
-        expect.objectContaining({ role: UserRole.TENANT, companyId: undefined }),
-      );
+      await expect(
+        auth.register({
+          email: 'tenant-signup@example.com',
+          password: 'password123',
+          fullName: 'Valid Tenant',
+          role: UserRole.TENANT,
+          companyName: 'Ignored Corp',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(usersMock.create).not.toHaveBeenCalled();
       expect(prismaMock.company.create).not.toHaveBeenCalled();
     });
   });

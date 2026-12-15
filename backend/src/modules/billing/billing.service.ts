@@ -223,7 +223,9 @@ export class BillingService {
     });
 
     return invoices.map((inv) => {
-      const paidCents = inv.payments.reduce((sum, p) => sum + toCents(Number(p.amount)), 0);
+      const paidCents = inv.payments
+        .filter((p) => p.status === PaymentStatus.PAID)
+        .reduce((sum, p) => sum + toCents(Number(p.amount)), 0);
       const amountCents = toCents(Number(inv.amount));
       return {
         id: inv.id,
@@ -393,6 +395,10 @@ export class BillingService {
 
     let recipientUserId: string | null = null;
     const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM tenants WHERE id = ${dto.tenantId} FOR UPDATE
+      `;
+
       const tenantWhere: Prisma.TenantWhereInput = { id: dto.tenantId };
       if (managerId) {
         tenantWhere.leases = {
@@ -421,6 +427,10 @@ export class BillingService {
       recipientUserId = tenant.userId || null;
 
       if (dto.invoiceId) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM rent_invoices WHERE id = ${dto.invoiceId} FOR UPDATE
+        `;
+
         const ownedInvoice = await tx.rentInvoice.findFirst({
           where: {
             id: dto.invoiceId,
@@ -446,10 +456,9 @@ export class BillingService {
         if (ownedInvoice.status === PaymentStatus.PAID) {
           throw new BadRequestException('Invoice is already paid');
         }
-        const alreadyPaidCents = ownedInvoice.payments.reduce(
-          (s, p) => s + toCents(Number(p.amount)),
-          0,
-        );
+        const alreadyPaidCents = ownedInvoice.payments
+          .filter((p) => p.status === PaymentStatus.PAID)
+          .reduce((s, p) => s + toCents(Number(p.amount)), 0);
         const remainingCents = Math.max(0, toCents(Number(ownedInvoice.amount)) - alreadyPaidCents);
         if (remainingCents > 0 && toCents(normalizedAmount) > remainingCents) {
           throw new BadRequestException('Payment amount exceeds remaining invoice balance');
@@ -489,10 +498,9 @@ export class BillingService {
           include: { payments: true },
         });
         if (invoice) {
-          const totalPaidCents = invoice.payments.reduce(
-            (s, p) => s + toCents(Number(p.amount)),
-            0,
-          );
+          const totalPaidCents = invoice.payments
+            .filter((p) => p.status === PaymentStatus.PAID)
+            .reduce((s, p) => s + toCents(Number(p.amount)), 0);
           if (totalPaidCents >= toCents(Number(invoice.amount))) {
             await tx.rentInvoice.update({
               where: { id: invoice.id },
@@ -667,9 +675,22 @@ export class BillingService {
     companyId?: string,
     managerId?: string,
   ) {
-    await this.getInvoice(id, companyId, undefined, managerId);
+    const existing = await this.getInvoice(id, companyId, undefined, managerId);
+    if (dto.status === PaymentStatus.PAID) {
+      throw new BadRequestException(
+        'Invoice cannot be marked PAID directly; record a verified payment instead',
+      );
+    }
     if (dto.amount !== undefined && dto.amount <= 0) {
       throw new BadRequestException('Invoice amount must be greater than zero');
+    }
+    if (dto.amount !== undefined) {
+      const paidCents = existing.payments
+        .filter((p) => p.status === PaymentStatus.PAID)
+        .reduce((s, p) => s + toCents(Number(p.amount)), 0);
+      if (toCents(dto.amount) < paidCents) {
+        throw new BadRequestException('Invoice amount cannot be less than already paid amount');
+      }
     }
     return this.prisma.rentInvoice.update({
       where: { id },

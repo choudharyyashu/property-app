@@ -236,6 +236,15 @@ export class LeasesService {
     });
     if (!existing) throw new NotFoundException('Lease not found');
 
+    const invoiceCount = await this.prisma.rentInvoice.count({
+      where: { leaseId: id },
+    });
+    if (existing.status === LeaseStatus.ACTIVE || invoiceCount > 0) {
+      throw new BadRequestException(
+        'Lease cannot be deleted because it has active status or rent history',
+      );
+    }
+
     return this.prisma.$transaction(async (tx) => {
       await tx.lease.delete({ where: { id } });
       await tx.propertyUnit.update({

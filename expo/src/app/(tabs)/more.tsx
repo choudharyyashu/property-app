@@ -18,6 +18,8 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { useAppRole, useAppLanguage, roleStore, OwnerPortalMenu, StaffPortalMenu, TenantPortalMenu } from '@/store/roleStore';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 // ============================================================================
 // MENU CATEGORIES & ITEMS DEFINITIONS (ALL MODULES)
@@ -595,7 +597,7 @@ const TENANT_MENU_ITEMS: {
   },
 ];
 
-export default function MoreScreen() {
+function MoreScreenContent() {
   const [role] = useAppRole();
   const [lang] = useAppLanguage();
   const isOwner = role === 'owner';
@@ -1806,6 +1808,14 @@ export default function MoreScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+export default function MoreScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/more']}>
+      <MoreScreenContent />
+    </AuthRouteGate>
   );
 }
 

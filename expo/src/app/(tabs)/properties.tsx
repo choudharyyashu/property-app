@@ -21,6 +21,8 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { API_BASE_URL, apiFetch } from '@/config/api';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 type PropertySubMenu = 'Properties' | 'Units' | 'Drafts';
 
@@ -2731,7 +2733,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   );
 }
 
-export default function PropertiesScreen() {
+function PropertiesScreenContent() {
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
 
@@ -2761,6 +2763,14 @@ export default function PropertiesScreen() {
   }
 
   return <PropertyManagerPropertiesView params={params} />;
+}
+
+export default function PropertiesScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/properties']}>
+      <PropertiesScreenContent />
+    </AuthRouteGate>
+  );
 }
 
 

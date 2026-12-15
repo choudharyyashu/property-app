@@ -57,6 +57,10 @@ export const ROUTE_ALLOWED_ROLES = {
   '/maintenance': ['property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
   '/notifications': ['super_admin', 'property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
   '/profile': ['super_admin', 'property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
+  '/properties': ['property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
+  '/rent': ['property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
+  '/tenants': ['property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
+  '/more': ['property_manager', 'owner', 'staff', 'tenant'] as readonly AppUserRole[],
 } as const;
 
 export function canViewDrawerMenu(

@@ -23,6 +23,8 @@ import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { API_BASE_URL, apiFetch, downloadBackendFile } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 type TenantSubMenu =
   | 'Tenant Directory'
@@ -3176,7 +3178,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   );
 }
 
-export default function TenantsScreen() {
+function TenantsScreenContent() {
   useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
@@ -3207,6 +3209,14 @@ export default function TenantsScreen() {
   }
 
   return <PropertyManagerTenantsView params={params} />;
+}
+
+export default function TenantsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/tenants']}>
+      <TenantsScreenContent />
+    </AuthRouteGate>
+  );
 }
 
 

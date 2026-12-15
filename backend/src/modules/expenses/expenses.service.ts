@@ -211,12 +211,13 @@ export class ExpensesService {
     if (existing.paymentStatus === 'CANCELLED') {
       throw new BadRequestException('Cannot record payment on a cancelled expense');
     }
-    const nextPaid = Number(existing.paidAmount) + dto.amount;
-    const total = Number(existing.amount);
-    if (nextPaid > total) {
+    const paidCents = Math.round(Number(existing.paidAmount) * 100) + Math.round(dto.amount * 100);
+    const totalCents = Math.round(Number(existing.amount) * 100);
+    if (paidCents > totalCents) {
       throw new BadRequestException('Payment exceeds remaining expense balance');
     }
-    const nextStatus = nextPaid >= total ? 'PAID' : 'PARTIAL';
+    const nextPaid = Number((paidCents / 100).toFixed(2));
+    const nextStatus = paidCents >= totalCents ? 'PAID' : 'PARTIAL';
 
     return this.prisma.expense.update({
       where: { id },

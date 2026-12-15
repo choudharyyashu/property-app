@@ -153,13 +153,18 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  company         Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  tenantProfile   Tenant?
-  assignedTasks   WorkOrder[]
-  ownedProperties Property[]       @relation("OwnedProperties")
-  managedProperties Property[]     @relation("ManagedProperties")
-  uploadedDocs    StoredDocument[] @relation("UploadedDocuments")
-  staffAssignments PropertyStaff[] @relation("StaffPropertyAssignments")
+  company          Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  tenantProfile    Tenant?
+  assignedTasks    WorkOrder[]
+  ownedProperties  Property[]           @relation("OwnedProperties")
+  managedProperties Property[]          @relation("ManagedProperties")
+  uploadedDocs     StoredDocument[]     @relation("UploadedDocuments")
+  staffAssignments PropertyStaff[]      @relation("StaffPropertyAssignments")
+  notifications    Notification[]
+  chatParticipationsA ChatConversation[] @relation("ChatParticipantA")
+  chatParticipationsB ChatConversation[] @relation("ChatParticipantB")
+  sentChatMessages ChatMessage[]        @relation("SentChatMessages")
+  inspections      PropertyInspection[] @relation("InspectorUser")
 
   @@index([companyId, role])
   @@map("users")
@@ -206,6 +211,7 @@ model Property {
   staffAssignments PropertyStaff[]
 
   @@index([companyId])
+  @@index([ownerId])
   @@index([managerId])
   @@map("properties")
 }
@@ -241,8 +247,11 @@ model PropertyUnit {
   createdAt  DateTime   @default(now()) @map("created_at")
   updatedAt  DateTime   @updatedAt @map("updated_at")
 
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  leases   Lease[]
+  property          Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases            Lease[]
+  leaseApplications LeaseApplication[]
+  expenses          Expense[]
+  inspections       PropertyInspection[]
 
   @@unique([propertyId, unitNumber])
   @@index([propertyId, status])
@@ -341,6 +350,7 @@ model RentInvoice {
   lease    Lease         @relation(fields: [leaseId], references: [id], onDelete: Cascade)
   payments RentPayment[]
 
+  @@index([leaseId])
   @@index([status, dueDate])
   @@map("rent_invoices")
 }
@@ -404,7 +414,11 @@ model WorkOrder {
 
   request      MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   assignedUser User?              @relation(fields: [assignedUserId], references: [id], onDelete: SetNull)
+  expenses     Expense[]
 
+  @@index([requestId])
+  @@index([assignedUserId])
+  @@index([status])
   @@map("work_orders")
 }
 
@@ -435,6 +449,8 @@ model StoredDocument {
   lease          Lease?    @relation(fields: [leaseId], references: [id], onDelete: SetNull)
   uploadedByUser User?     @relation("UploadedDocuments", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
 
+  @@index([companyId])
+  @@index([propertyId])
   @@index([tenantId])
   @@index([leaseId])
   @@map("stored_documents")
@@ -449,6 +465,8 @@ model Notification {
   read        Boolean  @default(false)
   actionRoute String?  @map("action_route") @db.VarChar(255)
   createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, read])
   @@map("notifications")
@@ -520,6 +538,7 @@ model Lead {
   property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
 
   @@index([stage])
+  @@index([companyId, stage])
   @@map("leads")
 }
 
@@ -543,9 +562,11 @@ model LeaseApplication {
 
   company    Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   property   Property?         @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  unit       PropertyUnit?     @relation(fields: [unitId], references: [id], onDelete: SetNull)
   screenings TenantScreening[]
 
   @@index([status])
+  @@index([companyId, status])
   @@map("lease_applications")
 }
 
@@ -570,6 +591,7 @@ model TenantScreening {
   tenant      Tenant?           @relation(fields: [tenantId], references: [id], onDelete: SetNull)
 
   @@index([status])
+  @@index([companyId, status])
   @@map("tenant_screenings")
 }
 
@@ -594,7 +616,9 @@ model ChatConversation {
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
-  messages ChatMessage[]
+  participantA User?         @relation("ChatParticipantA", fields: [participantAId], references: [id], onDelete: SetNull)
+  participantB User?         @relation("ChatParticipantB", fields: [participantBId], references: [id], onDelete: SetNull)
+  messages     ChatMessage[]
 
   @@index([companyId, updatedAt])
   @@index([companyId, participantAId, participantBId])
@@ -612,8 +636,10 @@ model ChatMessage {
   createdAt      DateTime         @default(now()) @map("created_at")
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUser   User?            @relation("SentChatMessages", fields: [senderUserId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt])
+  @@index([senderUserId])
   @@map("chat_messages")
 }
 
@@ -654,9 +680,12 @@ model Expense {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property  Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit      PropertyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  workOrder WorkOrder?    @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
 
+  @@index([companyId, propertyId])
   @@index([expenseDate])
   @@index([paymentStatus])
   @@map("expenses")
@@ -675,9 +704,12 @@ model PropertyInspection {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property  Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit      PropertyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  inspector User?         @relation("InspectorUser", fields: [inspectorId], references: [id], onDelete: SetNull)
 
+  @@index([companyId, propertyId])
   @@index([scheduledDate])
   @@map("property_inspections")
 }

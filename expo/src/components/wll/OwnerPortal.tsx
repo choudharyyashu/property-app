@@ -476,13 +476,15 @@ export function OwnerPortalContent({
   useEffect(() => {
     (async () => {
       try {
-        const [summaryRes, propsRes, ledgerRes, notifRes, maintRes, docsRes] = await Promise.all([
+        const [summaryRes, propsRes, ledgerRes, notifRes, maintRes, docsRes, monthlyRentRes, monthlyExpRes] = await Promise.all([
           apiFetch('/api/v1/billing/owner-summary'),
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/billing/audit-ledger'),
           apiFetch('/api/v1/notifications'),
           apiFetch('/api/v1/maintenance'),
           apiFetch('/api/v1/documents'),
+          apiFetch('/api/v1/billing/monthly-rent'),
+          apiFetch('/api/v1/billing/monthly-expenses'),
         ]);
         if (summaryRes.ok) {
           const data = await summaryRes.json();
@@ -607,6 +609,55 @@ export function OwnerPortalContent({
             }))
           );
         }
+
+        // Hydrate 6M & 1Y owner cashflow chart from real monthly rent & expense records
+        const rentPayload = monthlyRentRes.ok ? await monthlyRentRes.json().catch(() => null) : null;
+        const expPayload = monthlyExpRes.ok ? await monthlyExpRes.json().catch(() => null) : null;
+        const rentRecords: any[] = Array.isArray(rentPayload?.records) ? rentPayload.records : [];
+        const expRecords: any[] = Array.isArray(expPayload?.records) ? expPayload.records : [];
+        if (rentRecords.length > 0 || expRecords.length > 0) {
+          const monthMap = new Map<string, { inc: number; exp: number }>();
+          for (const r of rentRecords) {
+            if (String(r.status || 'PAID').toUpperCase() !== 'PAID') continue;
+            const dateStr = String(r.paidDate || r.date || '').slice(0, 7);
+            if (!/^\d{4}-\d{2}$/.test(dateStr)) continue;
+            const cur = monthMap.get(dateStr) || { inc: 0, exp: 0 };
+            cur.inc += Number(r.amount || 0);
+            monthMap.set(dateStr, cur);
+          }
+          for (const e of expRecords) {
+            if (String(e.status || '').toUpperCase() === 'CANCELLED') continue;
+            const dateStr = String(e.expenseDate || e.date || '').slice(0, 7);
+            if (!/^\d{4}-\d{2}$/.test(dateStr)) continue;
+            const cur = monthMap.get(dateStr) || { inc: 0, exp: 0 };
+            cur.exp += Number(e.amount || 0);
+            monthMap.set(dateStr, cur);
+          }
+          const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+          const shortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const now = new Date();
+          const buildSeries = (count: number): ChartMonthData[] => {
+            const list: ChartMonthData[] = [];
+            for (let i = count - 1; i >= 0; i--) {
+              const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+              const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+              const vals = monthMap.get(key) || { inc: 0, exp: 0 };
+              list.push({
+                m: shortNames[d.getMonth()],
+                fullName: monthNames[d.getMonth()],
+                inc: Math.round(vals.inc * 100) / 100,
+                exp: Math.round(vals.exp * 100) / 100,
+                year: d.getFullYear(),
+              });
+            }
+            return list;
+          };
+          const live6M = buildSeries(6);
+          const live1Y = buildSeries(12);
+          setLiveChart6M(live6M);
+          setLiveChart1Y(live1Y);
+          setSelectedChartBar(live6M[live6M.length - 1]);
+        }
       } catch {
         // Fallback to local portfolio summary if offline
       }
@@ -692,6 +743,8 @@ export function OwnerPortalContent({
   };
 
   // Timeframe and Animated Chart States
+  const [liveChart6M, setLiveChart6M] = useState<ChartMonthData[]>(CHART_DATA_6M);
+  const [liveChart1Y, setLiveChart1Y] = useState<ChartMonthData[]>(CHART_DATA_1Y);
   const [chartTimeframe, setChartTimeframe] = useState<'6M' | '1Y' | 'YTD'>('6M');
   const [showIncomeSeries, setShowIncomeSeries] = useState(true);
   const [showExpenseSeries, setShowExpenseSeries] = useState(true);
@@ -699,13 +752,13 @@ export function OwnerPortalContent({
 
   const currentChartData =
     chartTimeframe === '6M'
-      ? CHART_DATA_6M
+      ? liveChart6M
       : chartTimeframe === '1Y'
-        ? CHART_DATA_1Y
-        : CHART_DATA_YTD;
+        ? liveChart1Y
+        : liveChart6M;
 
   const [selectedChartBar, setSelectedChartBar] = useState<ChartMonthData>(
-    CHART_DATA_6M[3] // Default to 'May' matching screenshot!
+    liveChart6M[liveChart6M.length - 1]
   );
 
   const runChartAnimation = () => {

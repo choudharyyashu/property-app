@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Injectable,
   UnauthorizedException,
-  ConflictException,
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
@@ -98,40 +97,9 @@ export class AuthService {
       );
     }
 
-    const existing = await this.usersService.findByEmail(registerDto.email);
-    if (existing) {
-      throw new ConflictException('An account with this email address already exists');
-    }
-
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(registerDto.password, saltRounds);
-
-    const user = await this.usersService.create({
-      email: registerDto.email,
-      passwordHash,
-      fullName: registerDto.fullName,
-      phone: registerDto.phone,
-      role: UserRole.TENANT,
-      companyId: undefined,
-    });
-
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      companyId: user.companyId,
-    };
-
-    return {
-      accessToken: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        companyId: user.companyId,
-      },
-    };
+    throw new ForbiddenException(
+      'Public tenant registration requires an invitation and property assignment. This account must be provisioned by an authorized Property Manager.',
+    );
   }
 
   async getProfile(userId: string) {

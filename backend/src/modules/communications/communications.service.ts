@@ -166,7 +166,7 @@ export class CommunicationsService {
                       {
                         managedProperties: {
                           some: {
-                            maintenanceRequests: {
+                            maintenance: {
                               some: {
                                 workOrders: { some: { assignedUserId: currentUserId } },
                               },

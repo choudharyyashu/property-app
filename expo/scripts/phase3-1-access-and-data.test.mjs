@@ -218,6 +218,15 @@ test('Session-based route guards enforce five-role isolation for direct URLs', (
   assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES['/notifications']), 'authorized');
   assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES['/profile']), 'authorized');
   assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES['/profile']), 'authorized');
+
+  // /(tabs)/properties, /rent, /tenants, /more -> PM, OWNER, STAFF, TENANT (not SUPER_ADMIN)
+  for (const tabRoute of ['/properties', '/rent', '/tenants', '/more']) {
+    assert.equal(evaluateRouteAccess(pmSession, ROUTE_ALLOWED_ROLES[tabRoute]), 'authorized');
+    assert.equal(evaluateRouteAccess(ownerSession, ROUTE_ALLOWED_ROLES[tabRoute]), 'authorized');
+    assert.equal(evaluateRouteAccess(staffSession, ROUTE_ALLOWED_ROLES[tabRoute]), 'authorized');
+    assert.equal(evaluateRouteAccess(tenantSession, ROUTE_ALLOWED_ROLES[tabRoute]), 'authorized');
+    assert.equal(evaluateRouteAccess(saSession, ROUTE_ALLOWED_ROLES[tabRoute]), 'forbidden');
+  }
 });
 
 test('Dashboard metric helpers return honest zeroes on empty data and aggregate real records accurately', () => {

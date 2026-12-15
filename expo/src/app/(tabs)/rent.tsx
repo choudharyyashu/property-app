@@ -23,6 +23,8 @@ import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { apiFetch } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert } from '@/utils/crossAlert';
+import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
@@ -3080,7 +3082,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   );
 }
 
-export default function RentAndPaymentsScreen() {
+function RentAndPaymentsScreenContent() {
   useCurrency();
   const [role] = useAppRole();
   const params = useLocalSearchParams<{ subMenu?: string }>();
@@ -3111,6 +3113,14 @@ export default function RentAndPaymentsScreen() {
   }
 
   return <PropertyManagerRentView params={params} />;
+}
+
+export default function RentAndPaymentsScreen() {
+  return (
+    <AuthRouteGate allowedRoles={ROUTE_ALLOWED_ROLES['/rent']}>
+      <RentAndPaymentsScreenContent />
+    </AuthRouteGate>
+  );
 }
 
 
