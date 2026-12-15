@@ -41,18 +41,17 @@ property-app/
 
 | Role | Portal / Responsibilities |
 | :--- | :--- |
-| **Super Admin** | Platform KPIs, company settings, user & role management (`View`, `Edit`, `Delete`), properties, reports, direct chat |
-| **Property Manager** | Properties & units, tenants, leasing pipeline, rent & payments, invoices, maintenance dispatch, reports, direct chat |
-| **Owner** | Owner portfolio dashboard, owned properties, live portfolio ledger, statements, distributions, documents, reports, direct chat |
-| **Tenant** | Personal lease & unit overview, rent invoices & payments, maintenance requests, visitor passes, packages, direct chat with PM |
-| **Maintenance Staff** | Assigned work orders, status updates, parts/labor tracking, direct chat with PM |
-| **Collection Agent** | Delinquent accounts, payment collection, rent ledger, reports |
+| **Super Admin** | Platform KPIs, company & owner account management (`View`, `Edit`, `Delete`), system security, direct chat with Owners |
+| **Property Manager** | Properties & units, tenants, leasing pipeline, rent & payments, expenses, maintenance dispatch & staff assignment, documents, reports, settings, direct chat |
+| **Owner** | Owner portfolio dashboard, owned properties, assign/unassign property managers, live portfolio ledger, distributions, maintenance overview, documents, reports, direct chat |
+| **Tenant** | Personal lease & unit overview, rent invoices & payments, maintenance requests, visitor passes, packages, documents, direct chat |
+| **Maintenance Staff** | Assigned maintenance work orders, status updates (Accept / Reject / Complete with notes), direct chat |
 
 ### Direct Chat Access Rules (`/communications`)
-- **Super Admin / Admin:** Can chat with Property Managers, Owners, Tenants, and Maintenance Staff.
-- **Property Manager:** Can chat with Owners, Tenants, and Maintenance Staff.
-- **Owner:** Can chat with Property Managers, Tenants, and Maintenance Staff.
-- **Tenant & Maintenance Staff:** Can chat only with Property Managers.
+- **Super Admin:** Can chat with **Owners** (`OWNER`).
+- **Property Manager:** Can chat with **Owners**, **Tenants**, and **Maintenance Staff** within scope.
+- **Owner:** Can chat with **Super Admin**, **Property Managers**, **Tenants**, and **Maintenance Staff** scoped to their properties.
+- **Tenant & Maintenance Staff:** Can chat with **Property Managers** (and **Owners**).
 - All 1-on-1 conversations are strictly scoped per `(participantAId, participantBId)` user pair.
 
 ---
@@ -97,15 +96,27 @@ cd expo
 npm install
 ```
 
-Configure `expo/.env`:
+Configure `expo/.env` (toggle between Live Railway and Local Backend):
 ```env
-# Use localhost for Web, or your PC's LAN IPv4 (e.g. http://192.168.1.137:3000) for Expo Go on mobile
-EXPO_PUBLIC_API_URL=http://localhost:3000
+# Live Railway Backend (Default for APK / production testing)
+EXPO_PUBLIC_API_URL=https://property-app-backend-yashwant-production.up.railway.app
+
+# Local Backend (Uncomment for local Web development)
+# EXPO_PUBLIC_API_URL=http://localhost:3000
 ```
 
 Run on **Web** (`http://localhost:8081`):
 ```powershell
-npx expo start --web
+cd expo
+npm run web
+# Or override API URL for local backend without editing .env:
+$env:EXPO_PUBLIC_API_URL="http://localhost:3000"; npm run web
+```
+
+Build **Android APK** via EAS (`preview` profile):
+```powershell
+cd expo
+npx eas-cli build --platform android --profile preview --non-interactive
 ```
 
 Run on **Mobile (Expo Go QR Scan)**:
@@ -131,7 +142,17 @@ npx tsc --noEmit
 - **Properties & Units:** `GET /properties`, `POST /properties`, `PATCH /properties/:id`, `DELETE /properties/:id`, unit endpoints
 - **Tenants & Leases:** `GET /tenants`, `POST /tenants`, `PATCH /tenants/:id`, `DELETE /tenants/:id`, `GET /leases`
 - **Billing & Accounting:** `GET /invoices`, `GET /payments`, `POST /payments`, `GET /billing/audit-ledger`, `GET /billing/owner-summary`, `GET /billing/superadmin-summary`, `GET /billing/monthly-rent`
-- **Maintenance:** `GET /maintenance/requests`, `POST /maintenance/requests`, `PATCH /maintenance/requests/:id`
+- **Maintenance:** `GET /maintenance`, `POST /maintenance`, `PATCH /maintenance/:id`, `GET /maintenance/work-orders`, `POST /maintenance/work-orders`, `PATCH /maintenance/work-orders/:id`, `GET /maintenance/staff`, `POST /maintenance/staff`, `POST /maintenance/staff/assign`, `DELETE /maintenance/staff/assign`
+- **Expenses:** `GET /expenses`, `POST /expenses`, `PATCH /expenses/:id`, `DELETE /expenses/:id`
 - **Communications:** `GET /communications`, `POST /communications/conversations/:id/messages`, `PATCH /communications/conversations/:id/read`
-- **Documents & Notifications:** `GET /documents`, `POST /documents`, `GET /notifications`, `PATCH /notifications/read-all`
+- **Documents & Notifications:** `GET /documents`, `POST /documents/upload`, `GET /notifications`, `PATCH /notifications/read-all`
 - **Settings:** `GET /settings`, `PUT /settings`
+
+---
+
+## Agent & Documentation Index
+
+- **Root Agent & Workflow Rules:** [AGENTS.md](./AGENTS.md)
+- **Expo Mobile/Web Guidelines:** [expo/AGENTS.md](./expo/AGENTS.md)
+- **Database Schema Reference:** [DBDIAGRAM_SCHEMA.md](./DBDIAGRAM_SCHEMA.md)
+- **Backend Docs:** [backend/docs/BACKEND_ARCHITECTURE.md](./backend/docs/BACKEND_ARCHITECTURE.md), [backend/docs/API_STANDARDS.md](./backend/docs/API_STANDARDS.md), [backend/docs/SECURITY_ARCHITECTURE.md](./backend/docs/SECURITY_ARCHITECTURE.md)
