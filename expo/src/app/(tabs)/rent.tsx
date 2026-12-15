@@ -25,6 +25,10 @@ import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert } from '@/utils/crossAlert';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import {
+  canPaySingleInvoiceAmount,
+  selectOldestOpenInvoice,
+} from '@/utils/paymentAllocations';
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
@@ -180,6 +184,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 id: inv.id,
                 invoiceNo: inv.invoiceNo || `INV-${1000 + idx}`,
                 tenant: inv.tenantName || 'Resident',
+                tenantId: inv.tenantId,
                 unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
                 dueDate: inv.dueDate || '',
                 sortOrder: idx,
@@ -544,13 +549,46 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       return false;
     }
 
-    // Sort tenant's unpaid/overdue/partial invoices oldest first for backend linkage + FIFO allocation
-    const tenantOpenInvoices = invoicesList
-      .filter(
-        (inv) => inv.tenant === params.tenantName && inv.status !== 'Paid'
+    const primaryOpenInvoice = selectOldestOpenInvoice(
+      invoicesList,
+      params.tenantName,
+      matchedLease.tenantId,
+    );
+    if (
+      primaryOpenInvoice &&
+      !canPaySingleInvoiceAmount(
+        params.paymentAmount,
+        primaryOpenInvoice.balanceAmount,
       )
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-    const primaryOpenInvoice = tenantOpenInvoices[0];
+    ) {
+      showAlert(
+        'Payment Exceeds Invoice Balance',
+        `This payment is larger than ${primaryOpenInvoice.invoiceNo}'s remaining balance of ${formatCurrency(primaryOpenInvoice.balanceAmount)}. Record payments against one invoice at a time.`,
+      );
+      return false;
+    }
+
+    if (
+      Number(params.utilitiesAlloc || 0) > 0 ||
+      Number(params.parkingAlloc || 0) > 0 ||
+      Number(params.petFeeAlloc || 0) > 0
+    ) {
+      showAlert(
+        'Itemized Allocation Unavailable',
+        'The server records a payment against one invoice as a single amount. Utility, parking, and pet-fee splits cannot be persisted separately.',
+      );
+      return false;
+    }
+    if (
+      Number(params.rentAlloc || 0) > 0 &&
+      Math.round(Number(params.rentAlloc) * 100) !== Math.round(params.paymentAmount * 100)
+    ) {
+      showAlert(
+        'Payment Allocation Mismatch',
+        'The server records one payment amount against one invoice. Set the rent allocation equal to the full payment amount.',
+      );
+      return false;
+    }
 
     const backendMethod = normalizeBackendPaymentMethod(params.channel);
 
@@ -590,57 +628,15 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     const serverRef = confirmedPayment?.referenceNo || cleanRef;
 
-    // 2. FIFO (First-In, First-Out) Invoice Reconciliation (Oldest dueDate ASC first)
-    let remainingToAllocate = params.paymentAmount;
-    const fifoSteps: string[] = [];
-
-    const updatedInvoicesMap = new Map<string, CreatedInvoiceItem>();
-
-    tenantOpenInvoices.forEach((inv) => {
-      if (remainingToAllocate <= 0) return;
-
-      const currentBalance = inv.balanceAmount;
-      if (remainingToAllocate >= currentBalance) {
-        // Full settlement of this invoice
-        remainingToAllocate -= currentBalance;
-        const settledInv: CreatedInvoiceItem = {
-          ...inv,
-          paidAmount: inv.totalAmount,
-          balanceAmount: 0,
-          status: 'Paid',
-        };
-        updatedInvoicesMap.set(inv.id, settledInv);
-        fifoSteps.push(
-          `${inv.invoiceNo}: Paid (${formatCurrency(currentBalance)} cleared ➔ Balance $0)`
-        );
-      } else {
-        // Partial settlement of this invoice
-        const applied = remainingToAllocate;
-        const newBal = currentBalance - applied;
-        remainingToAllocate = 0;
-        const partialInv: CreatedInvoiceItem = {
-          ...inv,
-          paidAmount: inv.paidAmount + applied,
-          balanceAmount: newBal,
-          status: 'Partially Paid',
-        };
-        updatedInvoicesMap.set(inv.id, partialInv);
-        fifoSteps.push(
-          `${inv.invoiceNo}: Partially Paid (${formatCurrency(applied)} applied ➔ Balance ${formatCurrency(newBal)} left)`
-        );
-      }
-    });
-
-    if (updatedInvoicesMap.size > 0) {
-      setInvoicesList((prev) =>
-        prev.map((inv) => updatedInvoicesMap.get(inv.id) || inv)
-      );
-    }
-
-    const fifoSummaryText =
-      fifoSteps.length > 0
-        ? fifoSteps.join(' • ')
-        : 'Applied as Credit on Resident Account (No open invoices)';
+    const invoiceBalanceAfterPayment = primaryOpenInvoice
+      ? Math.max(
+          0,
+          Math.round((primaryOpenInvoice.balanceAmount - params.paymentAmount) * 100) / 100,
+        )
+      : null;
+    const paymentSummary = primaryOpenInvoice
+      ? `${primaryOpenInvoice.invoiceNo}: ${invoiceBalanceAfterPayment === 0 ? 'Paid' : `remaining balance ${formatCurrency(invoiceBalanceAfterPayment)}`}`
+      : 'Recorded as an account credit because no open invoice exists.';
 
     // 3. Meta WhatsApp Cloud Message Generation
     const firstName = params.tenantName.split(' ')[0] || params.tenantName;
@@ -657,49 +653,93 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       paymentDate: params.paymentDate,
       dueDateRef: params.dueDateRef,
       referenceNo: serverRef,
-      rentAlloc: params.rentAlloc,
-      utilitiesAlloc: params.utilitiesAlloc,
-      parkingAlloc: params.parkingAlloc,
-      petFeeAlloc: params.petFeeAlloc,
+      rentAlloc: params.paymentAmount,
+      utilitiesAlloc: 0,
+      parkingAlloc: 0,
+      petFeeAlloc: 0,
       notes: params.notes,
       status: 'Cleared',
-      fifoSummary: fifoSummaryText,
+      fifoSummary: paymentSummary,
       whatsappMsg: whatsappMessage,
     };
 
-    // 5. Double-Entry Rent Ledger Update (Payment = Credit, reduces balance)
-    const previousOpenBalance = tenantOpenInvoices.reduce(
-      (sum, i) => sum + i.balanceAmount,
-      0
-    );
-    const updatedRunningBalance = Math.max(
-      0,
-      previousOpenBalance - params.paymentAmount
-    );
-    pmStore.recordPayment({
-      resident: params.tenantName,
-      unit: params.unitLocation,
-      amount: params.paymentAmount,
-      channel: params.channel,
-      date: params.paymentDate,
-      notes: params.notes,
-    });
-
-    const newLedgerRow: LedgerEntryItem = {
-      id: `led-${Date.now()}`,
-      date: params.paymentDate,
-      resident: params.tenantName,
-      unit: params.unitLocation,
-      description: `Payment Receipt ${newPayment.receiptNo} (${params.channel} • ${serverRef})`,
-      entryType: 'CREDIT (Payment)',
-      charge: 0,
-      payment: params.paymentAmount,
-      balance: updatedRunningBalance,
-    };
+    let refreshFailed = false;
+    try {
+      const [invoiceResponse, ledgerResponse] = await Promise.all([
+        apiFetch('/api/v1/invoices'),
+        apiFetch('/api/v1/billing/audit-ledger'),
+      ]);
+      if (!invoiceResponse.ok || !ledgerResponse.ok) {
+        throw new Error('Could not reload the updated billing records.');
+      }
+      const [invoiceRows, ledgerRows] = await Promise.all([
+        invoiceResponse.json(),
+        ledgerResponse.json(),
+      ]);
+      if (!Array.isArray(invoiceRows) || !Array.isArray(ledgerRows)) {
+        throw new Error('The server returned invalid billing records.');
+      }
+      setBackendInvoices(
+        invoiceRows.map((inv: any, idx: number) => ({
+          id: inv.id,
+          invoiceNo: inv.invoiceNo || `INV-${1000 + idx}`,
+          tenant: inv.tenantName || 'Resident',
+          tenantId: inv.tenantId,
+          unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
+          dueDate: inv.dueDate || '',
+          sortOrder: idx,
+          lineItemsCount: 1,
+          lineItemsSummary: 'Rent / Charges',
+          totalAmount: Number(inv.amount || 0),
+          paidAmount: Number(inv.paidAmount || 0),
+          balanceAmount: Number(inv.balanceDue ?? inv.amount ?? 0),
+          notes: '',
+          agingBucket: '0-30 Days',
+          status:
+            inv.status === 'PAID'
+              ? 'Paid'
+              : inv.status === 'OVERDUE'
+                ? 'Overdue'
+                : inv.status === 'PARTIALLY_PAID'
+                  ? 'Partially Paid'
+                : 'Sent',
+        })),
+      );
+      let running = 0;
+      setBackendLedger(
+        ledgerRows.map((entry: any) => {
+          const debit = Number(entry.debit || entry.amount || 0);
+          const credit = Number(entry.credit || 0);
+          if (entry.type === 'CREDIT') {
+            running = Math.max(0, running - credit);
+          } else {
+            running += debit;
+          }
+          return {
+            id: entry.id,
+            date: String(entry.date || '').slice(0, 10),
+            resident: entry.tenantName || 'Resident',
+            unit: entry.account || `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`,
+            description: entry.description || entry.reference || entry.referenceNo || 'Ledger Entry',
+            entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
+            charge: entry.type === 'DEBIT' ? debit : 0,
+            payment: entry.type === 'CREDIT' ? credit : 0,
+            balance: Number(entry.balance ?? running),
+          };
+        }),
+      );
+    } catch {
+      refreshFailed = true;
+    }
 
     setPaymentsList((prev) => [newPayment, ...prev]);
-    setLedgerList((prev) => [newLedgerRow, ...prev]);
     setActiveReceiptModal(newPayment);
+    if (refreshFailed) {
+      showAlert(
+        'Payment Saved; Refresh Required',
+        'The server confirmed the payment, but the latest invoice/ledger view could not be reloaded. Refresh the billing screen before recording another payment.',
+      );
+    }
     return true;
   };
 

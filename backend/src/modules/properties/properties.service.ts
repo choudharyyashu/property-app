@@ -3,12 +3,21 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
-import { PropertyType, PropertyStatus, UnitStatus, UserRole } from '@prisma/client';
+import { CreateOccupiedUnitDto } from './dto/create-occupied-unit.dto';
+import {
+  LeaseStatus,
+  PropertyType,
+  PropertyStatus,
+  UnitStatus,
+  UserRole,
+} from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class PropertiesService {
@@ -413,27 +422,172 @@ export class PropertiesService {
   ) {
     const property = await this.findOne(propertyId, companyId, managerId, ownerId);
 
-    const unit = await this.prisma.propertyUnit.create({
-      data: {
-        propertyId: property.id,
-        unitNumber: dto.unitNumber,
-        bedrooms: dto.bedrooms || 1,
-        bathrooms: dto.bathrooms || 1.0,
-        sqft: dto.sqft || 650,
-        rentAmount: dto.rentAmount,
-        status: dto.status || UnitStatus.VACANT,
-      },
-    });
+    if (dto.status === UnitStatus.OCCUPIED) {
+      throw new BadRequestException(
+        'Occupied units must be created with tenant and lease onboarding',
+      );
+    }
 
-    // Update total units count on property
-    await this.prisma.property.update({
-      where: { id: propertyId },
-      data: {
-        totalUnits: { increment: 1 },
-      },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const unit = await tx.propertyUnit.create({
+        data: {
+          propertyId: property.id,
+          unitNumber: dto.unitNumber,
+          floor: dto.floor ?? 1,
+          rentDueDay: dto.rentDueDay ?? 1,
+          bedrooms: dto.bedrooms ?? 1,
+          bathrooms: dto.bathrooms ?? 1.0,
+          sqft: dto.sqft ?? 650,
+          rentAmount: dto.rentAmount,
+          status: UnitStatus.VACANT,
+        },
+      });
 
-    return unit;
+      await tx.property.update({
+        where: { id: property.id },
+        data: {
+          totalUnits: { increment: 1 },
+        },
+      });
+
+      return unit;
+    });
+  }
+
+  async createOccupiedUnit(
+    propertyId: string,
+    dto: CreateOccupiedUnitDto,
+    companyId?: string,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    const leaseStart = new Date(dto.leaseStart);
+    const leaseEnd = new Date(dto.leaseEnd);
+    if (
+      Number.isNaN(leaseStart.getTime()) ||
+      Number.isNaN(leaseEnd.getTime()) ||
+      leaseEnd <= leaseStart
+    ) {
+      throw new BadRequestException('Lease end date must be after the lease start date');
+    }
+
+    const email = dto.email.trim().toLowerCase();
+    const fullName = `${dto.firstName.trim()} ${dto.lastName.trim()}`.trim();
+    const targetCompanyId = companyId;
+    if (!targetCompanyId) {
+      throw new ForbiddenException('Verified company context is required to onboard a tenant');
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const property = await tx.property.findFirst({
+          where: {
+            id: propertyId,
+            companyId: targetCompanyId,
+            ...(managerId ? { managerId } : {}),
+            ...(ownerId ? { ownerId } : {}),
+          },
+          select: { id: true, companyId: true },
+        });
+        if (!property) throw new NotFoundException('Property not found');
+
+        const existingUser = await tx.user.findUnique({ where: { email } });
+        let userId: string;
+        if (existingUser) {
+          if (existingUser.role !== UserRole.TENANT) {
+            throw new ConflictException(
+              'This email address belongs to a non-tenant account',
+            );
+          }
+          if (existingUser.companyId !== targetCompanyId) {
+            throw new ForbiddenException('Cannot link a tenant account from another company');
+          }
+          if (!existingUser.isVerified) {
+            throw new ForbiddenException('Cannot link an inactive tenant account');
+          }
+          const existingTenant = await tx.tenant.findFirst({
+            where: { userId: existingUser.id },
+            select: { id: true },
+          });
+          if (existingTenant) {
+            throw new ConflictException('A tenant profile already exists for this account');
+          }
+          userId = existingUser.id;
+        } else {
+          const existingTenant = await tx.tenant.findFirst({
+            where: { companyId: targetCompanyId, email },
+            select: { id: true },
+          });
+          if (existingTenant) {
+            throw new ConflictException('A tenant profile already exists for this email address');
+          }
+          const passwordHash = await bcrypt.hash(dto.password, await bcrypt.genSalt(10));
+          const createdUser = await tx.user.create({
+            data: {
+              email,
+              passwordHash,
+              fullName,
+              phone: dto.phone.trim(),
+              role: UserRole.TENANT,
+              companyId: targetCompanyId,
+            },
+            select: { id: true },
+          });
+          userId = createdUser.id;
+        }
+
+        const unit = await tx.propertyUnit.create({
+          data: {
+            propertyId: property.id,
+            unitNumber: dto.unitNumber.trim(),
+            floor: dto.floor ?? 1,
+            rentDueDay: dto.rentDueDay ?? 1,
+            bedrooms: dto.bedrooms ?? 1,
+            bathrooms: dto.bathrooms ?? 1.0,
+            sqft: dto.sqft ?? 650,
+            rentAmount: dto.rentAmount,
+            status: UnitStatus.VACANT,
+          },
+        });
+
+        const tenant = await tx.tenant.create({
+          data: {
+            userId,
+            companyId: targetCompanyId,
+            name: fullName,
+            email,
+            phone: dto.phone.trim(),
+            balance: dto.openingBalance ?? 0,
+            status: 'Active',
+          },
+          select: { id: true, userId: true, name: true, email: true, balance: true },
+        });
+
+        const lease = await tx.lease.create({
+          data: {
+            unitId: unit.id,
+            tenantId: tenant.id,
+            startDate: leaseStart,
+            endDate: leaseEnd,
+            monthlyRent: dto.rentAmount,
+            securityDeposit: dto.securityDeposit ?? 0,
+            status: LeaseStatus.ACTIVE,
+          },
+        });
+
+        await tx.propertyUnit.update({
+          where: { id: unit.id },
+          data: { status: UnitStatus.OCCUPIED },
+        });
+        await tx.property.update({
+          where: { id: property.id },
+          data: { totalUnits: { increment: 1 } },
+        });
+
+        return { unit: { ...unit, status: UnitStatus.OCCUPIED }, tenant, lease };
+      },
+      { maxWait: 15000, timeout: 30000 },
+    );
   }
 
   async getUnits(propertyId: string, companyId?: string, managerId?: string, ownerId?: string) {
@@ -467,6 +621,23 @@ export class PropertiesService {
       throw new NotFoundException(`Unit with ID ${unitId} not found`);
     }
 
+    if (dto.status === UnitStatus.OCCUPIED || dto.status === UnitStatus.VACANT) {
+      const activeLease = await this.prisma.lease.findFirst({
+        where: { unitId, status: LeaseStatus.ACTIVE },
+        select: { id: true },
+      });
+      if (dto.status === UnitStatus.OCCUPIED && !activeLease) {
+        throw new BadRequestException(
+          'Create an active tenant lease before marking the unit occupied',
+        );
+      }
+      if (dto.status === UnitStatus.VACANT && activeLease) {
+        throw new BadRequestException(
+          'Terminate the active lease before marking the unit vacant',
+        );
+      }
+    }
+
     return this.prisma.propertyUnit.update({
       where: { id: unitId },
       data: {
@@ -475,6 +646,8 @@ export class PropertiesService {
         bathrooms: dto.bathrooms,
         sqft: dto.sqft,
         rentAmount: dto.rentAmount,
+        floor: dto.floor,
+        rentDueDay: dto.rentDueDay,
         status: dto.status,
       },
     });

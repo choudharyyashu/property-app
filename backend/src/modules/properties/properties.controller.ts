@@ -14,6 +14,7 @@ import {
 import { PropertiesService } from './properties.service';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
+import { CreateOccupiedUnitDto } from './dto/create-occupied-unit.dto';
 import {
   AssignManagerDto,
   UpdatePropertyDto,
@@ -115,6 +116,23 @@ export class PropertiesController {
   ) {
     return this.propertiesService.getUnits(
       id,
+      this.resolveCompanyId(user),
+      this.resolveManagerId(user),
+      this.resolveOwnerId(user),
+    );
+  }
+
+  @Roles('PROPERTY_MANAGER', 'OWNER')
+  @Post(':id/occupied-unit-onboarding')
+  @HttpCode(HttpStatus.CREATED)
+  async createOccupiedUnit(
+    @Param('id') id: string,
+    @Body() dto: CreateOccupiedUnitDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.propertiesService.createOccupiedUnit(
+      id,
+      dto,
       this.resolveCompanyId(user),
       this.resolveManagerId(user),
       this.resolveOwnerId(user),

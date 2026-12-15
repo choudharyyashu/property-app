@@ -26,6 +26,25 @@ import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 
 type PropertySubMenu = 'Properties' | 'Units' | 'Drafts';
 
+function toIsoDate(value: string): string | null {
+  const trimmed = value.trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  const dayFirstMatch = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(trimmed);
+  const year = Number(isoMatch?.[1] || dayFirstMatch?.[3]);
+  const month = Number(isoMatch?.[2] || dayFirstMatch?.[2]);
+  const day = Number(isoMatch?.[3] || dayFirstMatch?.[1]);
+  if (!year || !month || !day) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+}
+
 // ============================================================================
 // DROPDOWN OPTIONS
 // ============================================================================
@@ -231,11 +250,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [tenantEmail, setTenantEmail] = useState('');
   const [tenantMobile, setTenantMobile] = useState('');
   const [tenantAltPhone, setTenantAltPhone] = useState('');
-  const [tenantPassword, setTenantPassword] = useState('123456');
+  const [tenantPassword, setTenantPassword] = useState('');
   const [showTenantPassword, setShowTenantPassword] = useState(false);
-  const [tenantMoveInDate, setTenantMoveInDate] = useState('28-10-2026');
-  const [tenantLeaseStartDate, setTenantLeaseStartDate] = useState('28-10-2026');
-  const [tenantLeaseEndDate, setTenantLeaseEndDate] = useState('28-10-2027');
+  const [tenantLeaseStartDate, setTenantLeaseStartDate] = useState('');
+  const [tenantLeaseEndDate, setTenantLeaseEndDate] = useState('');
   const [tenantInvoicesFromDate, setTenantInvoicesFromDate] =
     useState('28-10-2026');
   const [tenantOutstandingBalance, setTenantOutstandingBalance] = useState('0');
@@ -407,11 +425,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     setTenantEmail('');
     setTenantMobile('');
     setTenantAltPhone('');
-    setTenantPassword('123456');
+    setTenantPassword('');
     setShowTenantPassword(false);
-    setTenantMoveInDate('28-10-2026');
-    setTenantLeaseStartDate('28-10-2026');
-    setTenantLeaseEndDate('28-10-2027');
+    setTenantLeaseStartDate('');
+    setTenantLeaseEndDate('');
     setTenantInvoicesFromDate('28-10-2026');
     setTenantOutstandingBalance('0');
     setPastBillingMonths([
@@ -595,17 +612,12 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       Alert.alert('Unit Number Required', 'Please enter a unit number or identifier.');
       return;
     }
-    const isOccupiedOnboarding =
-      unitInitialStatus === 'Occupied' && tenantEntryMode === 'now';
-    const tenantFullName = isOccupiedOnboarding
-      ? [tenantFirstName.trim(), tenantLastName.trim()]
-          .filter(Boolean)
-          .join(' ')
-      : 'Vacant';
-
-    const finalLeaseStart = tenantLeaseStartDate.trim() || tenantMoveInDate.trim();
-    const finalLeaseEnd = tenantLeaseEndDate.trim();
+    const leaseStart = toIsoDate(tenantLeaseStartDate);
+    const leaseEnd = toIsoDate(tenantLeaseEndDate);
     const parsedDueDay = Math.min(28, Math.max(1, parseInt(unitRentDueDay, 10) || 1));
+    const parsedFloor = parseInt(unitFloor.replace('Floor ', ''), 10) || 1;
+    const rentAmount =
+      parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500;
 
     if (editingUnitId) {
       try {
@@ -617,7 +629,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
             bedrooms: parseInt(unitBedrooms, 10) || 1,
             bathrooms: parseFloat(unitBathrooms) || 1.0,
             sqft: parseInt(unitSqft, 10) || 650,
-            rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
+            rentAmount,
+            floor: parsedFloor,
+            rentDueDay: parsedDueDay,
             status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
           }),
         });
@@ -647,17 +661,71 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       return;
     }
 
+    if (unitInitialStatus === 'Occupied') {
+      const openingBalance = Number(tenantOutstandingBalance || 0);
+      const securityDeposit = Number(unitSecurityDeposit || 0);
+      if (!tenantFirstName.trim() || !tenantLastName.trim()) {
+        Alert.alert('Tenant Name Required', 'Enter the tenant first and last name.');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail.trim())) {
+        Alert.alert('Valid Email Required', 'Enter a valid tenant email address.');
+        return;
+      }
+      if (!tenantMobile.trim()) {
+        Alert.alert('Phone Required', 'Enter the tenant phone number.');
+        return;
+      }
+      if (tenantPassword.length < 8) {
+        Alert.alert('Password Required', 'Tenant password must be at least 8 characters.');
+        return;
+      }
+      if (!leaseStart || !leaseEnd || leaseEnd <= leaseStart) {
+        Alert.alert(
+          'Valid Lease Dates Required',
+          'Enter valid lease start and end dates in YYYY-MM-DD or DD-MM-YYYY format; the end date must be later.',
+        );
+        return;
+      }
+      if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+        Alert.alert('Invalid Opening Balance', 'Opening balance must be zero or greater.');
+        return;
+      }
+      if (!Number.isFinite(securityDeposit) || securityDeposit < 0) {
+        Alert.alert('Invalid Security Deposit', 'Security deposit must be zero or greater.');
+        return;
+      }
+    }
+
     try {
-      const res = await apiFetch(`${API_BASE_URL}/api/v1/properties/${targetProp.id}/units`, {
+      const occupiedOnboarding = unitInitialStatus === 'Occupied';
+      const endpoint = occupiedOnboarding
+        ? `${API_BASE_URL}/api/v1/properties/${targetProp.id}/occupied-unit-onboarding`
+        : `${API_BASE_URL}/api/v1/properties/${targetProp.id}/units`;
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           unitNumber: uNum,
+          floor: parsedFloor,
+          rentDueDay: parsedDueDay,
           bedrooms: parseInt(unitBedrooms, 10) || 1,
           bathrooms: parseFloat(unitBathrooms) || 1.0,
           sqft: parseInt(unitSqft, 10) || 650,
-          rentAmount: parseFloat(String(unitMonthlyRent || 1500).replace(/[^0-9.]/g, '')) || 1500,
-          status: unitInitialStatus === 'Occupied' ? 'OCCUPIED' : 'VACANT',
+          rentAmount,
+          ...(occupiedOnboarding
+            ? {
+                firstName: tenantFirstName.trim(),
+                lastName: tenantLastName.trim(),
+                email: tenantEmail.trim(),
+                phone: tenantMobile.trim(),
+                password: tenantPassword,
+                leaseStart,
+                leaseEnd,
+                securityDeposit: Number(unitSecurityDeposit || 0),
+                openingBalance: Number(tenantOutstandingBalance || 0),
+              }
+            : { status: 'VACANT' }),
         }),
       });
       const createdUnit = await res.json().catch(() => ({}));
@@ -669,36 +737,22 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         return;
       }
 
-      if (isOccupiedOnboarding) {
-        pmStore.addUnit(
-          {
-            id: createdUnit?.id || `unit-${Date.now()}`,
-            unitNumber: uNum,
-            property: unitTargetProperty,
-            floor: unitFloor.replace('Floor ', '') || '1',
-            beds: unitBedrooms || '2',
-            baths: unitBathrooms || '2',
-            sqft: unitSqft || '850',
-            rent: `$${Number(unitMonthlyRent || 1500).toLocaleString()}`,
-            tenant: tenantFullName,
-            status: unitInitialStatus,
-            leaseStart: finalLeaseStart,
-            leaseEnd: finalLeaseEnd,
-            openingBalance: Number(tenantOutstandingBalance) || 0,
-            rentDueDay: parsedDueDay,
-          },
-          {
-            firstName: tenantFirstName,
-            lastName: tenantLastName,
-            email: tenantEmail,
-            phone: tenantMobile,
-            moveInDate: tenantMoveInDate,
-            openingBalance: Number(tenantOutstandingBalance) || 0,
-            leaseStart: finalLeaseStart,
-            leaseEnd: finalLeaseEnd,
-            rentDueDay: parsedDueDay,
-          },
-        );
+      let refreshWarning = '';
+      if (occupiedOnboarding) {
+        try {
+          const tenantsResponse = await apiFetch(`${API_BASE_URL}/api/v1/tenants`);
+          if (!tenantsResponse.ok) {
+            throw new Error('Tenant directory refresh failed.');
+          }
+          const tenantRows = await tenantsResponse.json();
+          if (!Array.isArray(tenantRows)) {
+            throw new Error('Server returned an invalid tenant directory.');
+          }
+          pmStore.setTenants(tenantRows);
+        } catch (error: any) {
+          refreshWarning =
+            error?.message || 'Tenant directory refresh failed; reload it before continuing.';
+        }
       }
 
       await fetchPropertiesFromApi();
@@ -707,11 +761,16 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       setActiveSubMenu('Units');
 
       Alert.alert(
-        'Unit Created',
-        `Unit "${uNum}" saved to database under ${unitTargetProperty}.`,
+        occupiedOnboarding ? 'Tenant and Unit Onboarded' : 'Unit Created',
+        occupiedOnboarding
+          ? `Unit "${uNum}", tenant account, and active lease were saved under ${unitTargetProperty}.${refreshWarning ? ` ${refreshWarning}` : ''}`
+          : `Unit "${uNum}" saved to database under ${unitTargetProperty}.`,
       );
-    } catch {
-      Alert.alert('Network Error', 'Could not reach server to create unit.');
+    } catch (err: any) {
+      Alert.alert(
+        'Onboarding Refresh Failed',
+        err?.message || 'The server request or tenant/property refresh failed.',
+      );
     }
   };
 
@@ -1126,10 +1185,11 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
                 <View style={[styles.twoColRow, { marginTop: 12 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
+                    <Text style={styles.fieldLabel}>EMAIL ADDRESS *</Text>
                     <TextInput
                       style={styles.formInput}
                       keyboardType="email-address"
+                      autoCapitalize="none"
                       placeholder="john@example.com"
                       placeholderTextColor="#94A3B8"
                       value={tenantEmail}
@@ -1149,17 +1209,33 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   </View>
                 </View>
 
-                <View style={[styles.twoColRow, { marginTop: 12 }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>MOVE-IN DATE</Text>
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.fieldLabel}>TENANT ACCOUNT PASSWORD *</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <TextInput
-                      style={styles.formInput}
-                      placeholder="YYYY-MM-DD"
+                      style={[styles.formInput, { flex: 1 }]}
+                      secureTextEntry={!showTenantPassword}
+                      autoCapitalize="none"
+                      placeholder="At least 8 characters"
                       placeholderTextColor="#94A3B8"
-                      value={tenantMoveInDate}
-                      onChangeText={setTenantMoveInDate}
+                      value={tenantPassword}
+                      onChangeText={setTenantPassword}
                     />
+                    <TouchableOpacity
+                      onPress={() => setShowTenantPassword((value) => !value)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showTenantPassword ? 'Hide password' : 'Show password'}
+                    >
+                      <Ionicons
+                        name={showTenantPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={22}
+                        color="#64748B"
+                      />
+                    </TouchableOpacity>
                   </View>
+                </View>
+
+                <View style={[styles.twoColRow, { marginTop: 12 }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>OPENING / PAST DUE BALANCE ($)</Text>
                     <TextInput
@@ -1175,7 +1251,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
                 <View style={[styles.twoColRow, { marginTop: 12 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>HISTORICAL LEASE START</Text>
+                    <Text style={styles.fieldLabel}>LEASE START DATE *</Text>
                     <TextInput
                       style={styles.formInput}
                       placeholder="YYYY-MM-DD (e.g. 2024-01-01)"
@@ -1185,7 +1261,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>HISTORICAL LEASE END</Text>
+                    <Text style={styles.fieldLabel}>LEASE END DATE *</Text>
                     <TextInput
                       style={styles.formInput}
                       placeholder="YYYY-MM-DD (e.g. 2025-12-31)"

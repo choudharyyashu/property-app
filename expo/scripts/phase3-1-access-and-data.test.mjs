@@ -13,6 +13,10 @@ import {
   countOpenMaintenanceRequests,
   getExpiringLeasesWithinDays,
 } from '../src/utils/dashboardMetrics.ts';
+import {
+  canPaySingleInvoiceAmount,
+  selectOldestOpenInvoice,
+} from '../src/utils/paymentAllocations.ts';
 
 function defaultMatrixPerm(role, mod) {
   const r = String(role || '');
@@ -68,6 +72,25 @@ test('Drawer permissions: SUPER_ADMIN sees only Overview, Owners, Communications
   assert.deepEqual(visible, ['Overview', 'Owners', 'Communications', 'Settings']);
   assert.equal(canViewDrawerMenu('super_admin', 'Communications', defaultMatrixPerm), true);
   assert.equal(canViewDrawerMenu('super_admin', 'Properties', defaultMatrixPerm), false);
+});
+
+test('Payment allocation selects the oldest open invoice for the exact tenant', () => {
+  const invoices = [
+    { id: 'later', tenant: 'Alex Lee', tenantId: 'tenant-a', dueDate: '2026-11-01', balanceAmount: 80 },
+    { id: 'same-name', tenant: 'Alex Lee', tenantId: 'tenant-b', dueDate: '2026-09-01', balanceAmount: 40 },
+    { id: 'older', tenant: 'Alex Lee', tenantId: 'tenant-a', dueDate: '2026-10-01', balanceAmount: 20 },
+    { id: 'paid', tenant: 'Alex Lee', tenantId: 'tenant-a', dueDate: '2026-08-01', balanceAmount: 0 },
+  ];
+
+  assert.equal(selectOldestOpenInvoice(invoices, 'alex lee', 'tenant-a')?.id, 'older');
+  assert.equal(selectOldestOpenInvoice(invoices, 'Alex Lee', 'tenant-b')?.id, 'same-name');
+});
+
+test('Single-invoice payment limit uses cents and rejects invalid amounts', () => {
+  assert.equal(canPaySingleInvoiceAmount(10.01, 10.01), true);
+  assert.equal(canPaySingleInvoiceAmount(10.02, 10.01), false);
+  assert.equal(canPaySingleInvoiceAmount(Number.NaN, 10), false);
+  assert.equal(canPaySingleInvoiceAmount(1, -1), false);
 });
 
 test('Drawer permissions: OWNER sees only authorized owner menus (no Settings bypass)', () => {

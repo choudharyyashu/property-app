@@ -4,6 +4,8 @@ import {
   IsString,
   IsNumber,
   IsEnum,
+  IsInt,
+  Max,
   Min,
 } from 'class-validator';
 import { UnitStatus } from '@prisma/client';
@@ -12,6 +14,17 @@ export class CreateUnitDto {
   @IsString()
   @IsNotEmpty({ message: 'Unit number is required' })
   unitNumber!: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(0)
+  floor?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(28)
+  rentDueDay?: number;
 
   @IsNumber()
   @IsOptional()
@@ -30,7 +43,7 @@ export class CreateUnitDto {
 
   @IsNumber()
   @IsNotEmpty({ message: 'Rent amount is required' })
-  @Min(0)
+  @Min(0.01)
   rentAmount!: number;
 
   @IsEnum(UnitStatus)
