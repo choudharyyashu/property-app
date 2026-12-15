@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -17,7 +18,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { roleStore, AppUserRole } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
-import { apiFetch } from '@/config/api';
+import { apiFetch, apiUrl } from '@/config/api';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import { showAlert } from '@/utils/crossAlert';
@@ -67,12 +68,15 @@ function ProfileScreenContent() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   useEffect(() => {
     const applyUserToState = (u: {
       fullName?: string;
       email?: string;
       phone?: string;
+      avatar?: string | null;
       entityName?: string;
       taxId?: string;
       payoutBankAccount?: string;
@@ -107,6 +111,9 @@ function ProfileScreenContent() {
       }
       if (u.payoutBankAccount !== undefined && u.payoutBankAccount !== null) {
         setOwnerBank(u.payoutBankAccount);
+      }
+      if (u.avatar !== undefined && u.avatar !== null) {
+        setAvatarUrl(String(u.avatar));
       }
     };
 
@@ -330,20 +337,68 @@ function ProfileScreenContent() {
             {/* User Hero Card */}
             <View style={styles.heroCard}>
               <View style={styles.avatarCircle}>
-                <Text style={styles.avatarInitials}>
-                  {role === 'owner'
-                    ? getProfileInitials(ownerName, 'OW')
-                    : role === 'tenant'
-                    ? getProfileInitials(tenantName, 'TN')
-                    : role === 'super_admin'
-                    ? getProfileInitials(pmName, 'SA')
-                    : role === 'staff'
-                    ? getProfileInitials(pmName, 'ST')
-                    : getProfileInitials(pmName, 'PM')}
-                </Text>
+                {avatarUrl ? (
+                  <Image source={{ uri: apiUrl(avatarUrl) }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarInitials}>
+                    {role === 'owner'
+                      ? getProfileInitials(ownerName, 'OW')
+                      : role === 'tenant'
+                      ? getProfileInitials(tenantName, 'TN')
+                      : role === 'super_admin'
+                      ? getProfileInitials(pmName, 'SA')
+                      : role === 'staff'
+                      ? getProfileInitials(pmName, 'ST')
+                      : getProfileInitials(pmName, 'PM')}
+                  </Text>
+                )}
                 <TouchableOpacity
-                  style={styles.avatarCameraBtn}
-                  onPress={() => showAlert('Upload Photo', 'Profile photo upload can be updated by your administrator.')}
+                  style={[styles.avatarCameraBtn, uploadingAvatar && { opacity: 0.6 }]}
+                  disabled={uploadingAvatar}
+                  onPress={() => {
+                    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                      const input = document.createElement('input');
+                      input.type = 'file';
+                      input.accept = 'image/png,image/jpeg,image/webp';
+                      input.onchange = async (e: any) => {
+                        const file = e?.target?.files?.[0];
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          showAlert('File Too Large', 'Please choose an image smaller than 5 MB.');
+                          return;
+                        }
+                        setUploadingAvatar(true);
+                        try {
+                          const formData = new FormData();
+                          formData.append('file', file);
+                          const res = await apiFetch('/api/v1/auth/me/avatar', {
+                            method: 'POST',
+                            body: formData as any,
+                          });
+                          if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+                            showAlert('Upload Failed', msg || 'Could not upload profile photo.');
+                            return;
+                          }
+                          const data = await res.json();
+                          const nextAvatar = String(data?.avatar || '');
+                          setAvatarUrl(nextAvatar);
+                          if (data?.user) {
+                            await AsyncStorage.setItem('@whatslandlord_user', JSON.stringify(data.user));
+                          }
+                          showAlert('Photo Updated', 'Your profile photo has been updated.');
+                        } catch {
+                          showAlert('Network Error', 'Could not reach server to upload profile photo.');
+                        } finally {
+                          setUploadingAvatar(false);
+                        }
+                      };
+                      input.click();
+                      return;
+                    }
+                    showAlert('Upload Photo', 'Profile photo upload is currently available on Web.');
+                  }}
                 >
                   <Ionicons name="camera" size={13} color="#FFFFFF" />
                 </TouchableOpacity>
@@ -965,6 +1020,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  avatarImage: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
   },
   avatarCameraBtn: {
     position: 'absolute',

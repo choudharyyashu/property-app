@@ -12,6 +12,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UserRole } from '@prisma/client';
+import { existsSync, unlinkSync } from 'fs';
+import { join } from 'path';
 
 const ALLOWED_PUBLIC_REGISTRATION_ROLES = new Set<UserRole>([
   UserRole.TENANT,
@@ -122,6 +124,35 @@ export class AuthService {
     },
   ) {
     return this.usersService.updateProfile(userId, dto);
+  }
+
+  async updateAvatar(userId: string, avatarUrl: string, avatarsDir?: string) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, avatar: true },
+    });
+    if (!existing) {
+      throw new UnauthorizedException('User account not found');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatar: avatarUrl },
+    });
+    if (avatarsDir && existing.avatar && existing.avatar.startsWith('/api/v1/auth/avatar/')) {
+      const oldName = existing.avatar.split('/').pop();
+      if (oldName && /^[a-zA-Z0-9._-]+$/.test(oldName)) {
+        const oldPath = join(avatarsDir, oldName);
+        if (existsSync(oldPath)) {
+          try {
+            unlinkSync(oldPath);
+          } catch {
+            // Non-fatal old avatar cleanup
+          }
+        }
+      }
+    }
+    const updatedUser = await this.usersService.findById(userId);
+    return { avatar: avatarUrl, user: updatedUser };
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {

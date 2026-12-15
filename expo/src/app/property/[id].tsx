@@ -18,6 +18,8 @@ import { WLLColors } from '@/constants/theme';
 import { apiFetch } from '@/config/api';
 import { pmStore } from '@/store/pmStore';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import { exportCsvFile } from '@/utils/exportFile';
+import { showAlert } from '@/utils/crossAlert';
 
 interface PropertyDetailView {
   id: string;
@@ -333,12 +335,64 @@ function PropertyDetailsScreenContent() {
 
           <TouchableOpacity
             style={styles.secondaryBtn}
-            onPress={() =>
-              Alert.alert(
-                'Owner Financial Report',
-                `Generating statement for ${property.name}.`
-              )
-            }
+            onPress={async () => {
+              const safeSlug = (property.name || 'property')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '') || 'property';
+              const rows =
+                property.units && property.units.length > 0
+                  ? property.units.map((u) => [
+                      property.name,
+                      property.address,
+                      property.type,
+                      u.unitNumber,
+                      u.status,
+                      u.bedrooms,
+                      u.bathrooms,
+                      u.sqft,
+                      u.rentAmount ?? u.rent ?? 0,
+                      u.tenantName || '',
+                      u.leaseEnd || '',
+                    ])
+                  : [
+                      [
+                        property.name,
+                        property.address,
+                        property.type,
+                        'Summary',
+                        `${property.occupiedUnits}/${property.totalUnits} Occupied`,
+                        '',
+                        '',
+                        '',
+                        property.monthlyRevenue || 0,
+                        property.manager || '',
+                        '',
+                      ],
+                    ];
+              try {
+                await exportCsvFile(
+                  `${safeSlug}-report.csv`,
+                  [
+                    'Property',
+                    'Address',
+                    'Type',
+                    'Unit',
+                    'Status',
+                    'Bedrooms',
+                    'Bathrooms',
+                    'SqFt',
+                    'Monthly Rent',
+                    'Tenant',
+                    'Lease End',
+                  ],
+                  rows,
+                );
+                showAlert('Report Exported', `Exported report for ${property.name}.`);
+              } catch {
+                showAlert('Export Failed', `Could not export report for ${property.name}.`);
+              }
+            }}
           >
             <Ionicons name="document-text" size={16} color={WLLColors.navy} />
             <Text style={styles.secondaryBtnText}>Export Report</Text>

@@ -748,6 +748,7 @@ export function TenantPortalContent({
   const [customDocCategory, setCustomDocCategory] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [selectedFileSize, setSelectedFileSize] = useState<string | null>(null);
+  const [selectedFileObj, setSelectedFileObj] = useState<any>(null);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
 
   // In-App Communications & Messages State (hydrated via messages / backend; starts empty)
@@ -1166,106 +1167,107 @@ export function TenantPortalContent({
   };
 
   const handlePickFile = () => {
-    Alert.alert(
-      'Select Document to Upload',
-      'Supported formats: PDF, PNG, JPG, JPEG (Max 5 MB)',
-      [
-        {
-          text: '📄 Renter_Insurance.pdf (1.4 MB)',
-          onPress: () => {
-            setSelectedFileName('Renter_Insurance.pdf');
-            setSelectedFileSize('1.4 MB');
-            if (!newDocTitle) setNewDocTitle('Renter Insurance Policy');
-            setNewDocCategory("Renter's Insurance");
-          },
-        },
-        {
-          text: '🖼️ Aadhaar_Card.jpg (842 KB)',
-          onPress: () => {
-            setSelectedFileName('Aadhaar_Card.jpg');
-            setSelectedFileSize('842 KB');
-            if (!newDocTitle) setNewDocTitle('Aadhaar Card');
-            setNewDocCategory('Identity Proof (Govt ID)');
-          },
-        },
-        {
-          text: '📄 Vehicle_RC_Certificate.pdf (1.2 MB)',
-          onPress: () => {
-            setSelectedFileName('Vehicle_RC_Certificate.pdf');
-            setSelectedFileSize('1.2 MB');
-            if (!newDocTitle) setNewDocTitle('Vehicle RC Certificate');
-            setNewDocCategory('Other');
-            setCustomDocCategory('Vehicle Documents');
-          },
-        },
-        {
-          text: '📄 Salary_Pay_Slip_Oct.pdf (920 KB)',
-          onPress: () => {
-            setSelectedFileName('Salary_Pay_Slip_Oct.pdf');
-            setSelectedFileSize('920 KB');
-            if (!newDocTitle) setNewDocTitle('Salary Slip Pay Stub');
-            setNewDocCategory('Proof of Income');
-          },
-        },
-        {
-          text: '📄 Utility_Electricity_Bill.pdf (610 KB)',
-          onPress: () => {
-            setSelectedFileName('Utility_Electricity_Bill.pdf');
-            setSelectedFileSize('610 KB');
-            if (!newDocTitle) setNewDocTitle('Electricity Utility Bill');
-            setNewDocCategory('Utility Bills');
-          },
-        },
-        { text: 'Cancel', style: 'cancel' },
-      ]
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.pdf,.png,.jpg,.jpeg,.webp';
+      input.onchange = (e: any) => {
+        const file = e?.target?.files?.[0];
+        if (!file) return;
+        if (file.size > 15 * 1024 * 1024) {
+          showAlert('File Too Large', 'Maximum allowed document size is 15 MB.');
+          return;
+        }
+        const sizeLabel =
+          file.size < 1024 * 1024
+            ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+            : `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+        setSelectedFileObj(file);
+        setSelectedFileName(file.name);
+        setSelectedFileSize(sizeLabel);
+        if (!newDocTitle.trim()) {
+          setNewDocTitle(file.name.replace(/\.[^/.]+$/, ''));
+        }
+      };
+      input.click();
+      return;
+    }
+    showAlert(
+      'File Upload',
+      'Document picker on mobile requires expo-document-picker. Please upload via the Web portal.',
     );
   };
 
-  const handleUploadSubmit = () => {
-    // 1. Validate file selected
-    if (!selectedFileName) {
-      Alert.alert('File Required', 'Please drag & drop or click to browse a document file (PDF, PNG, JPG up to 5MB).');
+  const handleUploadSubmit = async () => {
+    if (isUploadingDoc) return;
+    if (!selectedFileName || !selectedFileObj) {
+      showAlert('File Required', 'Please select a PDF, PNG, JPEG, or WEBP file before uploading.');
       return;
     }
-    // 2. If title is empty, use original filename as document title (Rule 5.B)
-    const effectiveTitle = newDocTitle.trim() || selectedFileName;
 
-    // 3. Category & dynamic Other category (Rule 5.D)
+    const rawTitle = newDocTitle.trim();
+    const origExtMatch = String(selectedFileName).match(/\.([a-zA-Z0-9]+)$/);
+    const sourceExt = origExtMatch ? `.${origExtMatch[1].toLowerCase()}` : '.pdf';
+    const fileName = rawTitle
+      ? /\.[a-zA-Z0-9]{2,5}$/.test(rawTitle)
+        ? rawTitle
+        : `${rawTitle}${sourceExt}`
+      : selectedFileName;
+
     const finalCategory =
       newDocCategory === 'Other'
-        ? (customDocCategory.trim() || 'Other')
+        ? customDocCategory.trim() || 'Other'
         : newDocCategory;
 
     setIsUploadingDoc(true);
-    setTimeout(() => {
-      const fileName = selectedFileName;
-      const fileSize = selectedFileSize || '1.4 MB';
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFileObj);
+      formData.append('name', fileName);
+      formData.append('category', finalCategory);
+      if (activeLeaseInfo?.propertyName) {
+        formData.append('propertyName', activeLeaseInfo.propertyName);
+      }
 
+      const res = await apiFetch('/api/v1/documents/upload', {
+        method: 'POST',
+        body: formData as any,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Upload failed';
+        showAlert('Upload Failed', msg);
+        return;
+      }
+
+      const saved = await res.json();
       const newDoc: TenantDoc = {
-        id: `doc-${Date.now()}`,
-        title: fileName,
-        category: finalCategory,
-        size: fileSize,
-        date: 'Nov 02, 2026',
-        fileType: fileName.endsWith('.jpg') || fileName.endsWith('.png') || fileName.endsWith('.jpeg') ? 'image' : 'pdf',
+        id: String(saved.id),
+        title: String(saved.name || fileName),
+        category: String(saved.category || finalCategory),
+        size: String(saved.fileSize || selectedFileSize || 'File'),
+        date: String(saved.createdAt || new Date().toISOString()).slice(0, 10),
+        fileType: /\.(jpg|jpeg|png|webp)$/i.test(String(saved.name || fileName)) ? 'image' : 'pdf',
         hasFile: true,
       };
 
-      // Put newly uploaded document at top of the list (Rule 6.12)
       setDocumentsList((prev) => [newDoc, ...prev]);
-      setIsUploadingDoc(false);
       setShowUploadDocModal(false);
       setNewDocTitle('');
       setSelectedFileName(null);
       setSelectedFileSize(null);
+      setSelectedFileObj(null);
       setCustomDocCategory('');
 
-      // Show top upload success banner (Panel 5)
-      setUploadSuccessToast('Document uploaded successfully!');
+      setUploadSuccessToast('Document uploaded and saved successfully!');
       setTimeout(() => {
         setUploadSuccessToast(null);
       }, 4500);
-    }, 900);
+    } catch {
+      showAlert('Network Error', 'Could not reach server to upload document.');
+    } finally {
+      setIsUploadingDoc(false);
+    }
   };
 
     const handleSendDepartmentMessage = () => {
