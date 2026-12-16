@@ -9,8 +9,10 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
-import { LeaseStatus, Prisma, UnitStatus, UserRole } from '@prisma/client';
+import { LeaseStatus, PaymentStatus, Prisma, UnitStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { fromCents, toCents } from '../billing/financial-calculator';
+import { applyAvailableCredits } from '../billing/financial-ledger';
 
 @Injectable()
 export class TenantsService {
@@ -240,6 +242,59 @@ export class TenantsService {
     }
 
     const fullName = `${dto.firstName.trim()} ${dto.lastName.trim()}`.trim();
+    const openingBalanceCents = toCents(dto.openingBalance ?? 0);
+    if (openingBalanceCents < 0) {
+      throw new BadRequestException('Opening balance cannot be negative');
+    }
+
+    let targetUnitId = dto.unitId;
+    if (!targetUnitId && dto.unitNumber) {
+      let propId = dto.propertyId;
+      if (!propId && dto.propertyName) {
+        const prop = await this.prisma.property.findFirst({
+          where: {
+            name: dto.propertyName,
+            companyId: resolvedCompanyId,
+            ...(managerId ? { managerId } : {}),
+          },
+        });
+        propId = prop?.id;
+      }
+
+      if (propId) {
+        const unit = await this.prisma.propertyUnit.findFirst({
+          where: {
+            propertyId: propId,
+            unitNumber: dto.unitNumber,
+            property: {
+              companyId: resolvedCompanyId,
+              ...(managerId ? { managerId } : {}),
+            },
+          },
+        });
+        targetUnitId = unit?.id;
+      }
+      if (!targetUnitId) {
+        throw new NotFoundException('Property unit not found');
+      }
+    } else if (targetUnitId) {
+      const ownedUnit = await this.prisma.propertyUnit.findFirst({
+        where: {
+          id: targetUnitId,
+          property: {
+            companyId: resolvedCompanyId,
+            ...(managerId ? { managerId } : {}),
+          },
+        },
+      });
+      if (!ownedUnit) {
+        throw new NotFoundException('Property unit not found');
+      }
+    }
+
+    if (openingBalanceCents > 0 && !targetUnitId) {
+      throw new BadRequestException('An opening balance requires an assigned lease and unit');
+    }
 
     // 1. Optionally create or link User
     let userId: string | undefined = undefined;
@@ -287,131 +342,99 @@ export class TenantsService {
       }
     }
 
-    // 2. Create Tenant Profile
-    const tenant = await this.prisma.tenant.create({
-      data: {
-        userId,
-        companyId: resolvedCompanyId,
-        name: fullName,
-        email: dto.email.toLowerCase().trim(),
-        phone: dto.phone,
-        alternatePhone: dto.alternatePhone,
-        dob: dto.dob,
-        gender: dto.gender || 'Male',
-        nationality: dto.nationality || 'American',
-        idType: dto.idType || 'Driver License',
-        idNumber: dto.idNumber,
-        emergencyContact: dto.emergencyName,
-        emergencyRelation: dto.emergencyRelation,
-        emergencyPhone: dto.emergencyPhone,
-        employerName: dto.employerName,
-        jobPosition: dto.jobPosition,
-        monthlyIncome: dto.monthlyIncome,
-        employmentStatus: dto.employmentStatus || 'Full-Time',
-        currentAddress: dto.currentAddress,
-        previousAddress: dto.previousAddress,
-        pets: dto.pets
-          ? typeof dto.pets === 'string'
-            ? (() => {
-                try {
-                  return JSON.parse(dto.pets);
-                } catch {
-                  throw new BadRequestException('Invalid pets JSON format');
-                }
-              })()
-            : dto.pets
-          : [],
-        vehicles: dto.vehicles
-          ? typeof dto.vehicles === 'string'
-            ? (() => {
-                try {
-                  return JSON.parse(dto.vehicles);
-                } catch {
-                  throw new BadRequestException('Invalid vehicles JSON format');
-                }
-              })()
-            : dto.vehicles
-          : [],
-        photoFile: dto.photoFile,
-        govIdFile: dto.govIdFile,
-        incomeProofFile: dto.incomeProofFile,
-        status: dto.status || 'Active',
-        balance: dto.openingBalance || 0.0,
-      },
+    const startDate = dto.leaseStart ? new Date(dto.leaseStart) : new Date();
+    const endDate = dto.leaseEnd
+      ? new Date(dto.leaseEnd)
+      : new Date(new Date().setFullYear(startDate.getFullYear() + 1));
+    const tenantId = await this.prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          userId,
+          companyId: resolvedCompanyId,
+          name: fullName,
+          email: dto.email.toLowerCase().trim(),
+          phone: dto.phone,
+          alternatePhone: dto.alternatePhone,
+          dob: dto.dob,
+          gender: dto.gender || 'Male',
+          nationality: dto.nationality || 'American',
+          idType: dto.idType || 'Driver License',
+          idNumber: dto.idNumber,
+          emergencyContact: dto.emergencyName,
+          emergencyRelation: dto.emergencyRelation,
+          emergencyPhone: dto.emergencyPhone,
+          employerName: dto.employerName,
+          jobPosition: dto.jobPosition,
+          monthlyIncome: dto.monthlyIncome,
+          employmentStatus: dto.employmentStatus || 'Full-Time',
+          currentAddress: dto.currentAddress,
+          previousAddress: dto.previousAddress,
+          pets: dto.pets
+            ? typeof dto.pets === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(dto.pets);
+                  } catch {
+                    throw new BadRequestException('Invalid pets JSON format');
+                  }
+                })()
+              : dto.pets
+            : [],
+          vehicles: dto.vehicles
+            ? typeof dto.vehicles === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(dto.vehicles);
+                  } catch {
+                    throw new BadRequestException('Invalid vehicles JSON format');
+                  }
+                })()
+              : dto.vehicles
+            : [],
+          photoFile: dto.photoFile,
+          govIdFile: dto.govIdFile,
+          incomeProofFile: dto.incomeProofFile,
+          status: dto.status || 'Active',
+          balance: fromCents(openingBalanceCents),
+        },
+        select: { id: true },
+      });
+
+      if (targetUnitId) {
+        const lease = await tx.lease.create({
+          data: {
+            unitId: targetUnitId,
+            tenantId: tenant.id,
+            startDate,
+            endDate,
+            monthlyRent: dto.monthlyRent || 1500.0,
+            securityDeposit: dto.securityDeposit || 1500.0,
+            status: LeaseStatus.ACTIVE,
+          },
+        });
+
+        await tx.propertyUnit.update({
+          where: { id: targetUnitId },
+          data: { status: UnitStatus.OCCUPIED },
+        });
+
+        if (openingBalanceCents > 0) {
+          await tx.rentInvoice.create({
+            data: {
+              leaseId: lease.id,
+              invoiceNo: `OPEN-${tenant.id}`,
+              amount: fromCents(openingBalanceCents),
+              dueDate: startDate,
+              status: PaymentStatus.PENDING,
+            },
+          });
+        }
+      }
+
+      return tenant.id;
     });
 
-    // 3. Link Lease to Unit if unitId or propertyId/unitNumber provided (scoped to resolvedCompanyId)
-    let targetUnitId = dto.unitId;
-    if (!targetUnitId && dto.unitNumber) {
-      let propId = dto.propertyId;
-      if (!propId && dto.propertyName) {
-        const prop = await this.prisma.property.findFirst({
-          where: {
-            name: dto.propertyName,
-            companyId: resolvedCompanyId,
-            ...(managerId ? { managerId } : {}),
-          },
-        });
-        propId = prop?.id;
-      }
-
-      if (propId) {
-        const unit = await this.prisma.propertyUnit.findFirst({
-          where: {
-            propertyId: propId,
-            unitNumber: dto.unitNumber,
-            property: {
-              companyId: resolvedCompanyId,
-              ...(managerId ? { managerId } : {}),
-            },
-          },
-        });
-        targetUnitId = unit?.id;
-      }
-      if (!targetUnitId) {
-        throw new NotFoundException('Property unit not found');
-      }
-    } else if (targetUnitId) {
-      const ownedUnit = await this.prisma.propertyUnit.findFirst({
-        where: {
-          id: targetUnitId,
-          property: {
-            companyId: resolvedCompanyId,
-            ...(managerId ? { managerId } : {}),
-          },
-        },
-      });
-      if (!ownedUnit) {
-        throw new NotFoundException('Property unit not found');
-      }
-    }
-
-    if (targetUnitId) {
-      const startDate = dto.leaseStart ? new Date(dto.leaseStart) : new Date();
-      const endDate = dto.leaseEnd
-        ? new Date(dto.leaseEnd)
-        : new Date(new Date().setFullYear(startDate.getFullYear() + 1));
-
-      await this.prisma.lease.create({
-        data: {
-          unitId: targetUnitId,
-          tenantId: tenant.id,
-          startDate,
-          endDate,
-          monthlyRent: dto.monthlyRent || 1500.0,
-          securityDeposit: dto.securityDeposit || 1500.0,
-          status: LeaseStatus.ACTIVE,
-        },
-      });
-
-      // Update unit status to OCCUPIED
-      await this.prisma.propertyUnit.update({
-        where: { id: targetUnitId },
-        data: { status: UnitStatus.OCCUPIED },
-      });
-    }
-
-    return this.findOne(tenant.id, resolvedCompanyId);
+    return this.findOne(tenantId, resolvedCompanyId);
   }
 
   async update(id: string, dto: UpdateTenantDto, companyId?: string, managerId?: string) {
@@ -445,12 +468,91 @@ export class TenantsService {
     if (dto.pets !== undefined) updateData.pets = dto.pets;
     if (dto.vehicles !== undefined) updateData.vehicles = dto.vehicles;
     if (dto.status !== undefined) updateData.status = dto.status;
-    if (dto.openingBalance !== undefined) updateData.balance = dto.openingBalance;
+    if (dto.openingBalance !== undefined) {
+      const openingBalanceCents = toCents(dto.openingBalance);
+      if (openingBalanceCents < 0) {
+        throw new BadRequestException('Opening balance cannot be negative');
+      }
 
-    await this.prisma.tenant.update({
-      where: { id },
-      data: updateData,
-    });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM tenants WHERE id = ${id} FOR UPDATE
+        `;
+        const openingInvoiceNo = `OPEN-${id}`;
+        const openingInvoice = await tx.rentInvoice.findUnique({
+          where: { invoiceNo: openingInvoiceNo },
+          include: {
+            allocations: { include: { payment: { select: { status: true } } } },
+            payments: { select: { id: true, amount: true, status: true } },
+          },
+        });
+        const activeLease = await tx.lease.findFirst({
+          where: { tenantId: id, status: LeaseStatus.ACTIVE },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, startDate: true },
+        });
+        if (openingBalanceCents > 0 && !openingInvoice && !activeLease) {
+          throw new BadRequestException(
+            'An opening balance requires an assigned active lease and unit',
+          );
+        }
+
+        if (openingInvoice) {
+          const allocatedPayments = new Set(
+            openingInvoice.allocations.map((allocation) => allocation.paymentId),
+          );
+          const paidCents =
+            openingInvoice.allocations
+              .filter((allocation) => allocation.payment.status === PaymentStatus.PAID)
+              .reduce((sum, allocation) => sum + toCents(Number(allocation.amount)), 0) +
+            openingInvoice.payments
+              .filter(
+                (payment) =>
+                  payment.status === PaymentStatus.PAID && !allocatedPayments.has(payment.id),
+              )
+              .reduce((sum, payment) => sum + toCents(Number(payment.amount)), 0);
+          if (openingBalanceCents < paidCents) {
+            throw new BadRequestException(
+              'Opening balance cannot be less than payments already applied',
+            );
+          }
+
+          if (openingBalanceCents === 0) {
+            if (openingInvoice.allocations.length > 0 || openingInvoice.payments.length > 0) {
+              throw new BadRequestException(
+                'Cannot remove an opening balance invoice with payment history',
+              );
+            }
+            await tx.rentInvoice.delete({ where: { id: openingInvoice.id } });
+          } else {
+            await tx.rentInvoice.update({
+              where: { id: openingInvoice.id },
+              data: { amount: fromCents(openingBalanceCents) },
+            });
+          }
+        } else if (openingBalanceCents > 0 && activeLease) {
+          await tx.rentInvoice.create({
+            data: {
+              leaseId: activeLease.id,
+              invoiceNo: openingInvoiceNo,
+              amount: fromCents(openingBalanceCents),
+              dueDate: activeLease.startDate,
+              status: PaymentStatus.PENDING,
+            },
+          });
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          await tx.tenant.update({ where: { id }, data: updateData });
+        }
+        await applyAvailableCredits(tx, id, { companyId, managerId });
+      });
+    } else {
+      await this.prisma.tenant.update({
+        where: { id },
+        data: updateData,
+      });
+    }
 
     return this.findOne(id, companyId, managerId);
   }

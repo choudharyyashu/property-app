@@ -52,6 +52,14 @@ Returns application status, timestamp, version, and MySQL connectivity status (`
 
 ---
 
+## Financial Ledger
+
+- `RentPayment` rows remain receipt history; `RentPaymentAllocation` records how paid amounts settle invoices.
+- Unapplied payment amounts remain tenant credit and are applied FIFO when eligible invoices exist.
+- `Tenant.balance` represents the sum of outstanding invoice balances. Invoice and payment mutations reconcile it transactionally.
+- Opening balances are represented by one `OPEN-<tenantId>` invoice when the tenant has a lease.
+- The payment-allocation migration includes a legacy ledger backfill. It is not applied automatically and must follow the approved database deployment process.
+
 ## Documentation
 
 - [Backend Architecture](docs/BACKEND_ARCHITECTURE.md)

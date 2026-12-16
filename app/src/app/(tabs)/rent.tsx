@@ -22,7 +22,7 @@ import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { apiFetch } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
-import { showAlert } from '@/utils/crossAlert';
+import { showAlert, showConfirm } from '@/utils/crossAlert';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import {
@@ -50,6 +50,10 @@ interface RecordedPaymentItem {
   status: 'Cleared' | 'Processing';
   fifoSummary: string;
   whatsappMsg: string;
+  appliedToBalance?: number;
+  creditBalance?: number;
+  convenienceFee?: number;
+  totalCharged?: number;
 }
 
 interface InvoiceLineItem {
@@ -120,6 +124,83 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   };
   const residentOptions = useResidentOptions();
   const [lateFeeInvoicesCount, setLateFeeInvoicesCount] = useState<number>(0);
+  const [editingInvoice, setEditingInvoice] = useState<CreatedInvoiceItem | null>(null);
+  const [editInvAmount, setEditInvAmount] = useState('');
+  const [editInvDueDate, setEditInvDueDate] = useState('');
+  const [savingInvoiceEdit, setSavingInvoiceEdit] = useState(false);
+
+  const refreshBillingFromApi = async () => {
+    const [invoiceResponse, ledgerResponse] = await Promise.all([
+      apiFetch('/api/v1/invoices'),
+      apiFetch('/api/v1/billing/audit-ledger'),
+    ]);
+    if (!invoiceResponse.ok || !ledgerResponse.ok) {
+      throw new Error('Could not reload updated billing records.');
+    }
+    const [invoiceRows, ledgerRows] = await Promise.all([
+      invoiceResponse.json(),
+      ledgerResponse.json(),
+    ]);
+    if (!Array.isArray(invoiceRows) || !Array.isArray(ledgerRows)) {
+      throw new Error('The server returned invalid billing records.');
+    }
+    setBackendInvoices(
+      invoiceRows.map((inv: any, idx: number) => {
+        const totalAmount = Number(inv.amount || 0);
+        const paidAmount = Number(inv.paidAmount || 0);
+        const balanceAmount = Number(inv.balanceDue ?? Math.max(0, totalAmount - paidAmount));
+        const rawStatus = String(inv.status || '').toUpperCase();
+        const status: InvoiceStatusType =
+          rawStatus === 'PAID' || balanceAmount <= 0
+            ? 'Paid'
+            : paidAmount > 0
+              ? 'Partially Paid'
+              : rawStatus === 'OVERDUE'
+                ? 'Overdue'
+                : 'Sent';
+        return {
+          id: String(inv.id),
+          invoiceNo: String(inv.invoiceNo || `INV-${1000 + idx}`),
+          tenant: String(inv.tenantName || 'Resident'),
+          tenantId: inv.tenantId,
+          unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
+          dueDate: String(inv.dueDate || '').slice(0, 10),
+          sortOrder: idx,
+          lineItemsCount: 1,
+          lineItemsSummary: 'Rent / Charges',
+          totalAmount,
+          paidAmount,
+          balanceAmount,
+          notes: '',
+          agingBucket: status === 'Paid' ? 'Settled' : '0-30 Days',
+          status,
+        };
+      }),
+    );
+    let running = 0;
+    setBackendLedger(
+      ledgerRows.map((entry: any) => {
+        const debit = Number(entry.debit || entry.amount || 0);
+        const credit = Number(entry.credit || 0);
+        if (entry.type === 'CREDIT') {
+          running = Math.max(0, running - credit);
+        } else {
+          running += debit;
+        }
+        return {
+          id: String(entry.id),
+          date: String(entry.date || '').slice(0, 10),
+          resident: String(entry.tenantName || 'Resident'),
+          unit: String(entry.account || `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`),
+          description: String(entry.description || entry.reference || entry.referenceNo || 'Ledger Entry'),
+          entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
+          charge: entry.type === 'DEBIT' ? debit : 0,
+          payment: entry.type === 'CREDIT' ? credit : 0,
+          balance: Number(entry.balance ?? running),
+        };
+      }),
+    );
+  };
 
   // Hydrate payments, invoices, leases & audit ledger from backend API when authenticated
   useEffect(() => {
@@ -651,6 +732,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     const backendMethod = normalizeBackendPaymentMethod(params.channel);
 
     let confirmedPayment: any = null;
+    let paymentPayload: any = {};
     setIsSubmittingPayment(true);
     try {
       const response = await apiFetch('/api/v1/payments', {
@@ -673,6 +755,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         showAlert('Payment Recording Failed', String(msg));
         return false;
       }
+      paymentPayload = payload;
       confirmedPayment = payload.payment;
     } catch (err: any) {
       showAlert(
@@ -721,73 +804,27 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       status: 'Cleared',
       fifoSummary: paymentSummary,
       whatsappMsg: whatsappMessage,
+      appliedToBalance:
+        typeof paymentPayload?.appliedToBalance === 'number'
+          ? paymentPayload.appliedToBalance
+          : undefined,
+      creditBalance:
+        typeof paymentPayload?.creditBalance === 'number'
+          ? paymentPayload.creditBalance
+          : undefined,
+      convenienceFee:
+        typeof paymentPayload?.convenienceFee === 'number'
+          ? paymentPayload.convenienceFee
+          : undefined,
+      totalCharged:
+        typeof paymentPayload?.totalCharged === 'number'
+          ? paymentPayload.totalCharged
+          : undefined,
     };
 
     let refreshFailed = false;
     try {
-      const [invoiceResponse, ledgerResponse] = await Promise.all([
-        apiFetch('/api/v1/invoices'),
-        apiFetch('/api/v1/billing/audit-ledger'),
-      ]);
-      if (!invoiceResponse.ok || !ledgerResponse.ok) {
-        throw new Error('Could not reload the updated billing records.');
-      }
-      const [invoiceRows, ledgerRows] = await Promise.all([
-        invoiceResponse.json(),
-        ledgerResponse.json(),
-      ]);
-      if (!Array.isArray(invoiceRows) || !Array.isArray(ledgerRows)) {
-        throw new Error('The server returned invalid billing records.');
-      }
-      setBackendInvoices(
-        invoiceRows.map((inv: any, idx: number) => ({
-          id: inv.id,
-          invoiceNo: inv.invoiceNo || `INV-${1000 + idx}`,
-          tenant: inv.tenantName || 'Resident',
-          tenantId: inv.tenantId,
-          unitLocation: `${inv.propertyName || 'Property'} • ${inv.unitNumber || 'Unit'}`,
-          dueDate: inv.dueDate || '',
-          sortOrder: idx,
-          lineItemsCount: 1,
-          lineItemsSummary: 'Rent / Charges',
-          totalAmount: Number(inv.amount || 0),
-          paidAmount: Number(inv.paidAmount || 0),
-          balanceAmount: Number(inv.balanceDue ?? inv.amount ?? 0),
-          notes: '',
-          agingBucket: '0-30 Days',
-          status:
-            inv.status === 'PAID'
-              ? 'Paid'
-              : inv.status === 'OVERDUE'
-                ? 'Overdue'
-                : inv.status === 'PARTIALLY_PAID'
-                  ? 'Partially Paid'
-                  : 'Sent',
-        })),
-      );
-      let running = 0;
-      setBackendLedger(
-        ledgerRows.map((entry: any) => {
-          const debit = Number(entry.debit || entry.amount || 0);
-          const credit = Number(entry.credit || 0);
-          if (entry.type === 'CREDIT') {
-            running = Math.max(0, running - credit);
-          } else {
-            running += debit;
-          }
-          return {
-            id: entry.id,
-            date: String(entry.date || '').slice(0, 10),
-            resident: entry.tenantName || 'Resident',
-            unit: entry.account || `${entry.propertyName || 'Property'} • ${entry.unitNumber || 'Unit'}`,
-            description: entry.description || entry.reference || entry.referenceNo || 'Ledger Entry',
-            entryType: entry.type === 'CREDIT' ? 'CREDIT (Payment)' : 'DEBIT (Charge)',
-            charge: entry.type === 'DEBIT' ? debit : 0,
-            payment: entry.type === 'CREDIT' ? credit : 0,
-            balance: Number(entry.balance ?? running),
-          };
-        }),
-      );
+      await refreshBillingFromApi();
     } catch {
       refreshFailed = true;
     }
@@ -1036,14 +1073,17 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       balance: prevBal + total,
     };
 
-    pmStore.createInvoice(newInvoice);
-    setInvoicesList((prev) => [newInvoice, ...prev]);
-    setLedgerList((prev) => [newLedgerRow, ...prev]);
+    try {
+      await refreshBillingFromApi();
+    } catch {
+      setInvoicesList((prev) => [newInvoice, ...prev]);
+      setLedgerList((prev) => [newLedgerRow, ...prev]);
+    }
 
     resetCreateInvoiceForm();
     setActiveFormView('none');
     setActiveSubMenu('Invoices');
-    Alert.alert(
+    showAlert(
       'Invoice Sent (Debit Recorded)',
       `Invoice ${newInvoice.invoiceNo} (${formatCurrency(total)}) saved and sent to ${chosenTenant}.`
     );
@@ -2559,45 +2599,69 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                               style={[
                                 styles.tdCell,
                                 {
-                                  width: 100,
+                                  width: 115,
                                   flexDirection: 'row',
                                   alignItems: 'center',
-                                  gap: 14,
+                                  gap: 12,
                                 },
                               ]}
                             >
+                              {inv.balanceAmount > 0 ? (
+                                <TouchableOpacity
+                                  onPress={() => {
+                                    setPayTenant(inv.tenant);
+                                    setPayUnitLocation(inv.unitLocation);
+                                    setPayAmount(String(inv.balanceAmount));
+                                    setAllocRent(String(inv.balanceAmount));
+                                    setActiveFormView('recordPayment');
+                                  }}
+                                >
+                                  <Ionicons
+                                    name="cash-outline"
+                                    size={17}
+                                    color="#10B981"
+                                  />
+                                </TouchableOpacity>
+                              ) : null}
                               <TouchableOpacity
                                 onPress={() => {
-                                  setInvoicesList((prev) =>
-                                    prev.map((item) =>
-                                      item.id === inv.id
-                                        ? {
-                                            ...item,
-                                            paidAmount: item.totalAmount,
-                                            balanceAmount: 0,
-                                            status: 'Paid',
-                                          }
-                                        : item
-                                    )
-                                  );
-                                  Alert.alert(
-                                    'Invoice Marked Paid',
-                                    `${inv.invoiceNo} status updated to Paid (Balance: $0).`
-                                  );
+                                  setEditingInvoice(inv);
+                                  setEditInvAmount(String(inv.totalAmount));
+                                  setEditInvDueDate(String(inv.dueDate || '').slice(0, 10));
                                 }}
                               >
                                 <Ionicons
-                                  name="checkmark-circle-outline"
-                                  size={17}
-                                  color="#10B981"
+                                  name="create-outline"
+                                  size={16}
+                                  color="#60A5FA"
                                 />
                               </TouchableOpacity>
                               <TouchableOpacity
-                                onPress={() =>
-                                  setInvoicesList((prev) =>
-                                    prev.filter((item) => item.id !== inv.id)
-                                  )
-                                }
+                                onPress={() => {
+                                  showConfirm(
+                                    'Delete Invoice',
+                                    `Delete invoice ${inv.invoiceNo}? Invoices with paid payments cannot be deleted.`,
+                                    async () => {
+                                      try {
+                                        const delRes = await apiFetch(`/api/v1/invoices/${inv.id}`, {
+                                          method: 'DELETE',
+                                        });
+                                        if (!delRes.ok) {
+                                          const err = await delRes.json().catch(() => ({}));
+                                          const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+                                          showAlert('Delete Failed', msg || 'Could not delete invoice.');
+                                          return;
+                                        }
+                                        await refreshBillingFromApi().catch(() => {});
+                                        showAlert('Invoice Deleted', `${inv.invoiceNo} was deleted.`);
+                                      } catch {
+                                        showAlert('Network Error', 'Could not reach server to delete invoice.');
+                                      }
+                                    },
+                                    'Delete',
+                                    'Cancel',
+                                  );
+                                }}
                               >
                                 <Ionicons
                                   name="trash-outline"
@@ -3135,6 +3199,38 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                       {activeReceiptModal.fifoSummary}
                     </Text>
                   </View>
+                  {typeof activeReceiptModal.appliedToBalance === 'number' ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Applied to Balance</Text>
+                      <Text style={styles.receiptVal}>
+                        {formatCurrency(activeReceiptModal.appliedToBalance)}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {typeof activeReceiptModal.creditBalance === 'number' && activeReceiptModal.creditBalance > 0 ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Credit Balance</Text>
+                      <Text style={[styles.receiptVal, { color: '#38BDF8' }]}>
+                        {formatCurrency(activeReceiptModal.creditBalance)}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {typeof activeReceiptModal.convenienceFee === 'number' && activeReceiptModal.convenienceFee > 0 ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Convenience Fee</Text>
+                      <Text style={styles.receiptVal}>
+                        {formatCurrency(activeReceiptModal.convenienceFee)}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {typeof activeReceiptModal.totalCharged === 'number' ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Total Charged</Text>
+                      <Text style={styles.receiptVal}>
+                        {formatCurrency(activeReceiptModal.totalCharged)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 {/* Meta WhatsApp Cloud Dispatch Box */}
@@ -3175,6 +3271,98 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 </View>
               </View>
             )}
+          </View>
+        </View>
+      </Modal>
+      {/* Edit Invoice Modal */}
+      <Modal
+        visible={!!editingInvoice}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingInvoice(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeaderRow}>
+              <View>
+                <Text style={styles.modalTitle}>Edit Invoice</Text>
+                <Text style={styles.modalSubtitle}>
+                  {editingInvoice?.invoiceNo} • {editingInvoice?.tenant}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.modalCloseBtn}
+                onPress={() => setEditingInvoice(null)}
+              >
+                <Ionicons name="close" size={18} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>INVOICE AMOUNT *</Text>
+                <TextInput
+                  value={editInvAmount}
+                  onChangeText={setEditInvAmount}
+                  keyboardType="numeric"
+                  style={styles.formInput}
+                />
+              </View>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>DUE DATE (YYYY-MM-DD) *</Text>
+                <TextInput
+                  value={editInvDueDate}
+                  onChangeText={setEditInvDueDate}
+                  placeholder="2026-12-01"
+                  placeholderTextColor="#94A3B8"
+                  style={styles.formInput}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.primaryBlueSubmitBtn, savingInvoiceEdit && { opacity: 0.65 }]}
+                disabled={savingInvoiceEdit}
+                onPress={async () => {
+                  if (!editingInvoice) return;
+                  const parsedAmount = Number(editInvAmount);
+                  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+                    showAlert('Invalid Amount', 'Invoice amount must be greater than zero.');
+                    return;
+                  }
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(editInvDueDate.trim())) {
+                    showAlert('Invalid Date', 'Please enter due date in YYYY-MM-DD format.');
+                    return;
+                  }
+                  setSavingInvoiceEdit(true);
+                  try {
+                    const res = await apiFetch(`/api/v1/invoices/${editingInvoice.id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({
+                        amount: parsedAmount,
+                        dueDate: editInvDueDate.trim(),
+                      }),
+                    });
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}));
+                      const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+                      showAlert('Update Failed', msg || 'Could not update invoice.');
+                      return;
+                    }
+                    await refreshBillingFromApi().catch(() => {});
+                    setEditingInvoice(null);
+                    showAlert('Invoice Updated', 'Invoice details updated on server.');
+                  } catch {
+                    showAlert('Network Error', 'Could not reach server to update invoice.');
+                  } finally {
+                    setSavingInvoiceEdit(false);
+                  }
+                }}
+              >
+                <Text style={styles.primaryBlueSubmitText}>
+                  {savingInvoiceEdit ? 'Saving...' : 'Save Invoice Changes'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

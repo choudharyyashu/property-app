@@ -254,6 +254,54 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   );
   const [portalPayAmount, setPortalPayAmount] = useState('5000');
   const [portalPayMethod, setPortalPayMethod] = useState<'ACH' | 'Card'>('ACH');
+  const [tenantInvoicesDetail, setTenantInvoicesDetail] = useState<any[]>([]);
+  const [tenantPaymentsDetail, setTenantPaymentsDetail] = useState<any[]>([]);
+  const [loadingTenantFinancials, setLoadingTenantFinancials] = useState(false);
+
+  useEffect(() => {
+    if (activeSubMenu !== 'Resident Portal' || !selectedResident?.id) {
+      return;
+    }
+    let active = true;
+    setLoadingTenantFinancials(true);
+    (async () => {
+      try {
+        const [tenantRes, invRes] = await Promise.all([
+          apiFetch(`${API_BASE_URL}/api/v1/tenants/${selectedResident.id}`),
+          apiFetch(`${API_BASE_URL}/api/v1/invoices`),
+        ]);
+        if (!active) return;
+        if (tenantRes.ok) {
+          const detail = await tenantRes.json();
+          setTenantPaymentsDetail(Array.isArray(detail?.payments) ? detail.payments : []);
+        } else {
+          setTenantPaymentsDetail([]);
+        }
+        if (invRes.ok) {
+          const allInvoices = await invRes.json();
+          if (Array.isArray(allInvoices)) {
+            setTenantInvoicesDetail(
+              allInvoices.filter((inv: any) => inv.tenantId === selectedResident.id),
+            );
+          } else {
+            setTenantInvoicesDetail([]);
+          }
+        } else {
+          setTenantInvoicesDetail([]);
+        }
+      } catch {
+        if (active) {
+          setTenantPaymentsDetail([]);
+          setTenantInvoicesDetail([]);
+        }
+      } finally {
+        if (active) setLoadingTenantFinancials(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeSubMenu, selectedResident?.id]);
 
   // Resident Maintenance Tickets (loaded from backend, never fake tickets)
   const [residentTickets, setResidentTickets] = useState<
@@ -2101,11 +2149,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                                 t.balanceDue === 0 && { color: '#10B981' },
                               ]}
                             >
-                              $
-                              {t.balanceDue.toLocaleString('en-US', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
+                              {formatCurrency(t.balanceDue)}
                             </Text>
                           </View>
 
@@ -2446,29 +2490,97 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                       </View>
                     </View>
 
-                    {/* 6-Month On-Time Payment History Track Bar */}
+                    {/* Real Backend Invoice-Wise & Payment Receipt History */}
                     <View style={styles.formMainCard}>
-                      <Text style={styles.sectionHeaderWhiteText}>
-                        6-MONTH ON-TIME PAYMENT TRACKER
-                      </Text>
-                      <View style={styles.sixMonthRow}>
-                        {['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'].map(
-                          (m, i) => (
-                            <View key={m} style={styles.monthTrackItem}>
-                              <View
-                                style={[
-                                  styles.monthBarFill,
-                                  i === 5 &&
-                                    selectedResident.balanceDue > 0 && {
-                                      backgroundColor: '#F59E0B',
-                                    },
-                                ]}
-                              />
-                              <Text style={styles.monthTrackLabel}>{m}</Text>
-                            </View>
-                          )
-                        )}
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={styles.sectionHeaderWhiteText}>
+                          INVOICE-WISE BALANCE & PAYMENT HISTORY
+                        </Text>
+                        <Text style={styles.tdRegularText}>
+                          Deposit Held: {formatCurrency(selectedResident.securityDeposit)}
+                        </Text>
                       </View>
+                      {loadingTenantFinancials ? (
+                        <Text style={[styles.tdRegularText, { marginTop: 10 }]}>
+                          Loading financial records...
+                        </Text>
+                      ) : tenantInvoicesDetail.length === 0 ? (
+                        <Text style={[styles.tdRegularText, { marginTop: 10 }]}>
+                          No backend invoices recorded for this tenant yet.
+                        </Text>
+                      ) : (
+                        <View style={{ marginTop: 10, gap: 8 }}>
+                          {tenantInvoicesDetail.map((inv: any) => (
+                            <View
+                              key={inv.id}
+                              style={{
+                                flexDirection: 'row',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                paddingVertical: 8,
+                                borderBottomWidth: 1,
+                                borderBottomColor: '#E2E8F0',
+                              }}
+                            >
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.tdBoldWhite}>
+                                  {inv.invoiceNo} • Due {String(inv.dueDate || '').slice(0, 10)}
+                                </Text>
+                                <Text style={styles.tdRegularText}>
+                                  Total {formatCurrency(Number(inv.amount || 0))} • Paid {formatCurrency(Number(inv.paidAmount || 0))}
+                                </Text>
+                              </View>
+                              <View style={{ alignItems: 'flex-end' }}>
+                                <Text
+                                  style={[
+                                    styles.tdBoldWhite,
+                                    Number(inv.balanceDue || 0) > 0 && { color: '#EF4444' },
+                                  ]}
+                                >
+                                  Due: {formatCurrency(Number(inv.balanceDue ?? 0))}
+                                </Text>
+                                <Text style={styles.tdRegularText}>{String(inv.status || 'PENDING')}</Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      <Text style={[styles.sectionHeaderWhiteText, { marginTop: 14 }]}>
+                        PAYMENT RECEIPTS & TRANSACTIONS
+                      </Text>
+                      {tenantPaymentsDetail.length === 0 ? (
+                        <Text style={[styles.tdRegularText, { marginTop: 8 }]}>
+                          No payment receipts recorded yet.
+                        </Text>
+                      ) : (
+                        <View style={{ marginTop: 8, gap: 6 }}>
+                          {tenantPaymentsDetail.map((pay: any) => (
+                            <View
+                              key={pay.id}
+                              style={{
+                                flexDirection: 'row',
+                                justifyContent: 'space-between',
+                                paddingVertical: 6,
+                                borderBottomWidth: 1,
+                                borderBottomColor: '#E2E8F0',
+                              }}
+                            >
+                              <View>
+                                <Text style={styles.tdBoldWhite}>
+                                  {pay.referenceNo || pay.id} • {pay.method}
+                                </Text>
+                                <Text style={styles.tdRegularText}>
+                                  {String(pay.paidDate || '').slice(0, 10)} • {pay.status}
+                                </Text>
+                              </View>
+                              <Text style={[styles.tdBoldWhite, { color: '#10B981' }]}>
+                                {formatCurrency(Number(pay.amount || 0))}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
                     </View>
 
                     {/* Live 3-Stage Maintenance Tracker */}

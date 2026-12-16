@@ -10,6 +10,7 @@ describe('PropertiesService (IDOR & Company Isolation)', () => {
     tenant: { findFirst: jest.Mock; create: jest.Mock };
     propertyUnit: { create: jest.Mock; update: jest.Mock };
     lease: { create: jest.Mock };
+    rentInvoice: { create: jest.Mock };
   };
   let prismaMock: {
     $transaction: jest.Mock;
@@ -54,6 +55,7 @@ describe('PropertiesService (IDOR & Company Isolation)', () => {
       lease: {
         create: jest.fn().mockResolvedValue({ id: 'lease-a', status: 'ACTIVE' }),
       },
+      rentInvoice: { create: jest.fn().mockResolvedValue({ id: 'opening-invoice-a' }) },
     };
     prismaMock = {
       $transaction: jest.fn((callback) => callback(transactionMock)),
@@ -174,6 +176,15 @@ describe('PropertiesService (IDOR & Company Isolation)', () => {
         }),
       }),
     );
+    expect(transactionMock.rentInvoice.create).toHaveBeenCalledWith({
+      data: {
+        leaseId: 'lease-a',
+        invoiceNo: 'OPEN-tenant-a',
+        amount: 75,
+        dueDate: new Date('2026-01-01'),
+        status: 'PENDING',
+      },
+    });
     expect(transactionMock.propertyUnit.update).toHaveBeenCalledWith({
       where: { id: 'unit-a' },
       data: { status: 'OCCUPIED' },

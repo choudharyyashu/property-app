@@ -143,6 +143,7 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
         },
         rentPayment: {
           findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
           create: jest.fn().mockResolvedValue({
             id: 'pay-1',
             tenantId: 'ten-1',
@@ -154,8 +155,13 @@ describe('Phase 3.3 Remediation Security & Functional Regression Suite', () => {
         },
         rentInvoice: {
           findFirst: jest.fn(),
+          findMany: jest.fn().mockResolvedValue([]),
           findUnique: jest.fn(),
           update: jest.fn(),
+        },
+        rentPaymentAllocation: {
+          create: jest.fn(),
+          aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
         },
         $queryRaw: jest.fn().mockResolvedValue([]),
         $transaction: jest.fn(async (cb: any) => cb(prismaMock)),

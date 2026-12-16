@@ -16,6 +16,7 @@ describe('BillingService (Company Isolation)', () => {
       rentInvoice: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn(async (cb) =>
         cb({
+          lease: { findFirst: jest.fn().mockResolvedValue(null) },
           tenant: { findFirst: jest.fn().mockResolvedValue(null) },
           rentInvoice: { findFirst: jest.fn().mockResolvedValue(null) },
           $queryRaw: jest.fn().mockResolvedValue([]),

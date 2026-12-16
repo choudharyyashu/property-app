@@ -3,8 +3,8 @@ import { TenantsService } from './tenants/tenants.service';
 import { PropertiesService } from './properties/properties.service';
 
 describe('P0.3.1 Security Remediation — Tenant Isolation & Property Update Ownership', () => {
-  const createMockPrisma = () =>
-    ({
+  const createMockPrisma = () => {
+    const prisma: any = {
       tenant: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn(),
@@ -43,7 +43,12 @@ describe('P0.3.1 Security Remediation — Tenant Isolation & Property Update Own
         update: jest.fn().mockResolvedValue({ id: 'pkg-1' }),
         delete: jest.fn().mockResolvedValue({ id: 'pkg-1' }),
       },
-    }) as any;
+    };
+    prisma.$transaction = jest.fn(async (callback: (tx: any) => Promise<unknown>) =>
+      callback(prisma),
+    );
+    return prisma;
+  };
 
   describe('TenantsService.create() — companyId persistence & managerId scoping', () => {
     it('sets companyId on both user.create and tenant.create when companyId is provided', async () => {

@@ -69,6 +69,9 @@ describe('P0.5 Remediation — Tenant Unit Assignment, PropertyStaff & Work Orde
         findFirst: jest.fn(),
       },
     };
+    tx.tenant = prisma.tenant;
+    tx.lease = prisma.lease;
+    tx.propertyUnit = prisma.propertyUnit;
     return prisma;
   };
 

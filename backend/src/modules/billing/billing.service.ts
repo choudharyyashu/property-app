@@ -12,10 +12,10 @@ import {
   calculateConvenienceFee,
   calculateLateFee,
   calculateOwnerStatement,
-  calculatePaymentAllocation,
   fromCents,
   toCents,
 } from './financial-calculator';
+import { applyAvailableCredits, getTenantLedgerState } from './financial-ledger';
 
 @Injectable()
 export class BillingService {
@@ -217,16 +217,22 @@ export class BillingService {
             unit: { include: { property: true } },
           },
         },
-        payments: true,
+        allocations: { include: { payment: { select: { status: true } } } },
+        payments: { where: { status: PaymentStatus.PAID }, select: { id: true, amount: true } },
       },
       orderBy: { dueDate: 'desc' },
     });
 
     return invoices.map((inv) => {
-      const paidCents = inv.payments
-        .filter((p) => p.status === PaymentStatus.PAID)
-        .reduce((sum, p) => sum + toCents(Number(p.amount)), 0);
       const amountCents = toCents(Number(inv.amount));
+      const allocatedPayments = new Set(inv.allocations.map((allocation) => allocation.paymentId));
+      const paidCents =
+        inv.allocations
+          .filter((allocation) => allocation.payment.status === PaymentStatus.PAID)
+          .reduce((sum, allocation) => sum + toCents(Number(allocation.amount)), 0) +
+        inv.payments
+          .filter((payment) => !allocatedPayments.has(payment.id))
+          .reduce((sum, payment) => sum + toCents(Number(payment.amount)), 0);
       return {
         id: inv.id,
         invoiceNo: inv.invoiceNo,
@@ -254,36 +260,44 @@ export class BillingService {
     companyId?: string,
     managerId?: string,
   ) {
-    if (dto.amount <= 0) {
+    const invoiceAmountCents = toCents(dto.amount);
+    if (invoiceAmountCents <= 0) {
       throw new BadRequestException('Invoice amount must be greater than zero');
     }
 
-    const lease = await this.prisma.lease.findFirst({
-      where:
-        companyId || managerId
-          ? {
-              id: dto.leaseId,
-              unit: {
-                property: {
-                  ...(companyId ? { companyId } : {}),
-                  ...(managerId ? { managerId } : {}),
-                },
-              },
-            }
-          : { id: dto.leaseId },
-    });
-    if (!lease) throw new NotFoundException('Lease not found');
-
     const invoiceNo = dto.invoiceNo || `INV-${Date.now().toString().slice(-6)}`;
+    return this.prisma.$transaction(async (tx) => {
+      const lease = await tx.lease.findFirst({
+        where:
+          companyId || managerId
+            ? {
+                id: dto.leaseId,
+                unit: {
+                  property: {
+                    ...(companyId ? { companyId } : {}),
+                    ...(managerId ? { managerId } : {}),
+                  },
+                },
+              }
+            : { id: dto.leaseId },
+        select: { id: true, tenantId: true },
+      });
+      if (!lease) throw new NotFoundException('Lease not found');
 
-    return this.prisma.rentInvoice.create({
-      data: {
-        leaseId: dto.leaseId,
-        invoiceNo,
-        amount: fromCents(toCents(dto.amount)),
-        dueDate: new Date(dto.dueDate),
-        status: PaymentStatus.PENDING,
-      },
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM tenants WHERE id = ${lease.tenantId} FOR UPDATE
+      `;
+      const invoice = await tx.rentInvoice.create({
+        data: {
+          leaseId: lease.id,
+          invoiceNo,
+          amount: fromCents(invoiceAmountCents),
+          dueDate: new Date(dto.dueDate),
+          status: PaymentStatus.PENDING,
+        },
+      });
+      await applyAvailableCredits(tx, lease.tenantId, { companyId, managerId });
+      return tx.rentInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
     });
   }
 
@@ -354,13 +368,14 @@ export class BillingService {
   }
 
   quotePayment(amount: number, method: PaymentMethod = PaymentMethod.ACH_BANK_TRANSFER) {
-    if (amount <= 0) {
+    const amountCents = toCents(amount);
+    if (amountCents <= 0) {
       throw new BadRequestException('Payment amount must be greater than zero');
     }
     const convenienceFee = calculateConvenienceFee(amount, method);
-    const totalCharged = fromCents(toCents(amount) + toCents(convenienceFee));
+    const totalCharged = fromCents(amountCents + toCents(convenienceFee));
     return {
-      amount: fromCents(toCents(amount)),
+      amount: fromCents(amountCents),
       method,
       convenienceFee,
       totalCharged,
@@ -385,7 +400,7 @@ export class BillingService {
         'Tenants cannot directly settle invoices without verified payment gateway confirmation',
       );
     }
-    if (dto.amount <= 0) {
+    if (dto.amount <= 0 || toCents(dto.amount) <= 0) {
       throw new BadRequestException('Payment amount must be greater than zero');
     }
 
@@ -456,11 +471,23 @@ export class BillingService {
         if (ownedInvoice.status === PaymentStatus.PAID) {
           throw new BadRequestException('Invoice is already paid');
         }
-        const alreadyPaidCents = ownedInvoice.payments
-          .filter((p) => p.status === PaymentStatus.PAID)
-          .reduce((s, p) => s + toCents(Number(p.amount)), 0);
-        const remainingCents = Math.max(0, toCents(Number(ownedInvoice.amount)) - alreadyPaidCents);
-        if (remainingCents > 0 && toCents(normalizedAmount) > remainingCents) {
+        const ledgerState = await getTenantLedgerState(tx, tenant.id);
+        const ledgerInvoice = ledgerState.invoices.find((invoice) => invoice.id === ownedInvoice.id);
+        const allocatedPayments = new Set(
+          ledgerInvoice?.allocations.map((allocation) => allocation.paymentId) || [],
+        );
+        const alreadyPaidCents =
+          (ledgerInvoice?.allocations || [])
+            .filter((allocation) => allocation.payment.status === PaymentStatus.PAID)
+            .reduce((sum, allocation) => sum + toCents(Number(allocation.amount)), 0) +
+          ownedInvoice.payments
+            .filter((payment) => !allocatedPayments.has(payment.id))
+            .reduce((sum, payment) => sum + toCents(Number(payment.amount)), 0);
+        const remainingCents = Math.max(
+          0,
+          toCents(Number(ownedInvoice.amount)) - alreadyPaidCents,
+        );
+        if (toCents(normalizedAmount) > remainingCents) {
           throw new BadRequestException('Payment amount exceeds remaining invoice balance');
         }
       }
@@ -493,35 +520,27 @@ export class BillingService {
       });
 
       if (dto.invoiceId) {
-        const invoice = await tx.rentInvoice.findUnique({
-          where: { id: dto.invoiceId },
-          include: { payments: true },
+        await tx.rentPaymentAllocation.create({
+          data: {
+            paymentId: payment.id,
+            invoiceId: dto.invoiceId,
+            amount: normalizedAmount,
+          },
         });
-        if (invoice) {
-          const totalPaidCents = invoice.payments
-            .filter((p) => p.status === PaymentStatus.PAID)
-            .reduce((s, p) => s + toCents(Number(p.amount)), 0);
-          if (totalPaidCents >= toCents(Number(invoice.amount))) {
-            await tx.rentInvoice.update({
-              where: { id: invoice.id },
-              data: { status: PaymentStatus.PAID },
-            });
-          }
-        }
       }
 
-      const allocation = calculatePaymentAllocation(Number(tenant.balance), normalizedAmount);
-      await tx.tenant.update({
-        where: { id: tenant.id },
-        data: { balance: allocation.nextBalance },
+      const ledger = await applyAvailableCredits(tx, tenant.id, { companyId, managerId });
+      const paymentAllocations = await tx.rentPaymentAllocation.aggregate({
+        where: { paymentId: payment.id },
+        _sum: { amount: true },
       });
 
       return {
         payment,
         convenienceFee,
         totalCharged: fromCents(toCents(normalizedAmount) + toCents(convenienceFee)),
-        appliedToBalance: allocation.appliedToBalance,
-        creditBalance: allocation.creditBalance,
+        appliedToBalance: fromCents(toCents(Number(paymentAllocations._sum.amount || 0))),
+        creditBalance: fromCents(ledger.creditByPayment.get(payment.id) || 0),
       };
     });
 
@@ -675,40 +694,116 @@ export class BillingService {
     companyId?: string,
     managerId?: string,
   ) {
-    const existing = await this.getInvoice(id, companyId, undefined, managerId);
     if (dto.status === PaymentStatus.PAID) {
       throw new BadRequestException(
         'Invoice cannot be marked PAID directly; record a verified payment instead',
       );
     }
-    if (dto.amount !== undefined && dto.amount <= 0) {
+    if (dto.amount !== undefined && (dto.amount <= 0 || toCents(dto.amount) <= 0)) {
       throw new BadRequestException('Invoice amount must be greater than zero');
     }
-    if (dto.amount !== undefined) {
-      const paidCents = existing.payments
-        .filter((p) => p.status === PaymentStatus.PAID)
-        .reduce((s, p) => s + toCents(Number(p.amount)), 0);
-      if (toCents(dto.amount) < paidCents) {
+
+    return this.prisma.$transaction(async (tx) => {
+      const scope: Prisma.RentInvoiceWhereInput = { id };
+      if (companyId || managerId) {
+        scope.lease = {
+          unit: {
+            property: {
+              ...(companyId ? { companyId } : {}),
+              ...(managerId ? { managerId } : {}),
+            },
+          },
+        };
+      }
+      const locator = await tx.rentInvoice.findFirst({
+        where: scope,
+        select: { id: true, lease: { select: { tenantId: true } } },
+      });
+      if (!locator) throw new NotFoundException('Invoice not found');
+
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM tenants WHERE id = ${locator.lease.tenantId} FOR UPDATE
+      `;
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM rent_invoices WHERE id = ${id} FOR UPDATE
+      `;
+      const existing = await tx.rentInvoice.findFirst({
+        where: scope,
+        include: {
+          allocations: { include: { payment: { select: { status: true } } } },
+          payments: { where: { status: PaymentStatus.PAID }, select: { id: true, amount: true } },
+        },
+      });
+      if (!existing) throw new NotFoundException('Invoice not found');
+
+      const allocatedPayments = new Set(
+        existing.allocations.map((allocation) => allocation.paymentId),
+      );
+      const paidCents =
+        existing.allocations
+          .filter((allocation) => allocation.payment.status === PaymentStatus.PAID)
+          .reduce((sum, allocation) => sum + toCents(Number(allocation.amount)), 0) +
+        existing.payments
+          .filter((payment) => !allocatedPayments.has(payment.id))
+          .reduce((sum, payment) => sum + toCents(Number(payment.amount)), 0);
+      if (dto.amount !== undefined && toCents(dto.amount) < paidCents) {
         throw new BadRequestException('Invoice amount cannot be less than already paid amount');
       }
-    }
-    return this.prisma.rentInvoice.update({
-      where: { id },
-      data: {
-        ...(dto.amount !== undefined ? { amount: fromCents(toCents(dto.amount)) } : {}),
-        ...(dto.dueDate !== undefined ? { dueDate: new Date(dto.dueDate) } : {}),
-        ...(dto.status !== undefined ? { status: dto.status } : {}),
-      },
+
+      await tx.rentInvoice.update({
+        where: { id },
+        data: {
+          ...(dto.amount !== undefined ? { amount: fromCents(toCents(dto.amount)) } : {}),
+          ...(dto.dueDate !== undefined ? { dueDate: new Date(dto.dueDate) } : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+        },
+      });
+      await applyAvailableCredits(tx, locator.lease.tenantId, { companyId, managerId });
+      return tx.rentInvoice.findUniqueOrThrow({ where: { id } });
     });
   }
 
   async deleteInvoice(id: string, companyId?: string, managerId?: string) {
-    const invoice = await this.getInvoice(id, companyId, undefined, managerId);
-    if (invoice.payments.some((p) => p.status === PaymentStatus.PAID)) {
-      throw new BadRequestException('Cannot delete an invoice with recorded paid payments');
-    }
-    await this.prisma.rentInvoice.delete({ where: { id } });
-    return { deleted: true, id };
+    return this.prisma.$transaction(async (tx) => {
+      const scope: Prisma.RentInvoiceWhereInput = { id };
+      if (companyId || managerId) {
+        scope.lease = {
+          unit: {
+            property: {
+              ...(companyId ? { companyId } : {}),
+              ...(managerId ? { managerId } : {}),
+            },
+          },
+        };
+      }
+      const locator = await tx.rentInvoice.findFirst({
+        where: scope,
+        select: { id: true, lease: { select: { tenantId: true } } },
+      });
+      if (!locator) throw new NotFoundException('Invoice not found');
+
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM tenants WHERE id = ${locator.lease.tenantId} FOR UPDATE
+      `;
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM rent_invoices WHERE id = ${id} FOR UPDATE
+      `;
+      const invoice = await tx.rentInvoice.findFirst({
+        where: scope,
+        include: {
+          payments: { select: { id: true } },
+          allocations: { select: { id: true } },
+        },
+      });
+      if (!invoice) throw new NotFoundException('Invoice not found');
+      if (invoice.payments.length > 0 || invoice.allocations.length > 0) {
+        throw new BadRequestException('Cannot delete an invoice with payment history');
+      }
+
+      await tx.rentInvoice.delete({ where: { id } });
+      await applyAvailableCredits(tx, locator.lease.tenantId, { companyId, managerId });
+      return { deleted: true, id };
+    });
   }
 
   async getPayment(

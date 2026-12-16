@@ -14,10 +14,12 @@ import {
   LeaseStatus,
   PropertyType,
   PropertyStatus,
+  PaymentStatus,
   UnitStatus,
   UserRole,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { fromCents, toCents } from '../billing/financial-calculator';
 
 @Injectable()
 export class PropertiesService {
@@ -557,7 +559,7 @@ export class PropertiesService {
             name: fullName,
             email,
             phone: dto.phone.trim(),
-            balance: dto.openingBalance ?? 0,
+            balance: fromCents(toCents(dto.openingBalance ?? 0)),
             status: 'Active',
           },
           select: { id: true, userId: true, name: true, email: true, balance: true },
@@ -574,6 +576,22 @@ export class PropertiesService {
             status: LeaseStatus.ACTIVE,
           },
         });
+
+        const openingBalanceCents = toCents(dto.openingBalance ?? 0);
+        if (openingBalanceCents < 0) {
+          throw new BadRequestException('Opening balance cannot be negative');
+        }
+        if (openingBalanceCents > 0) {
+          await tx.rentInvoice.create({
+            data: {
+              leaseId: lease.id,
+              invoiceNo: `OPEN-${tenant.id}`,
+              amount: fromCents(openingBalanceCents),
+              dueDate: leaseStart,
+              status: PaymentStatus.PENDING,
+            },
+          });
+        }
 
         await tx.propertyUnit.update({
           where: { id: unit.id },
