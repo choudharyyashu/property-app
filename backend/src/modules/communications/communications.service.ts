@@ -234,7 +234,10 @@ export class CommunicationsService {
         select: { participantAId: true, participantBId: true },
       });
       const existingPairs = new Set(
-        existingPairConvs.map((c) => `${c.participantAId}::${c.participantBId}`),
+        existingPairConvs.map((c) => {
+          const [a, b] = [String(c.participantAId || ''), String(c.participantBId || '')].sort();
+          return `${a}::${b}`;
+        }),
       );
 
       for (const other of allowedUsers) {
@@ -299,13 +302,24 @@ export class CommunicationsService {
     ]);
 
     const allowedUserIds = new Set(allowedUsers.map((u) => u.id));
-    const visibleConversations = conversations
-      .filter((c) => {
-        if (!currentUserId) return true;
-        const otherId =
-          c.participantAId === currentUserId ? c.participantBId : c.participantAId;
-        return Boolean(otherId && allowedUserIds.has(otherId));
-      })
+    const dedupedByOtherId = new Map<string, (typeof conversations)[number]>();
+    for (const c of conversations) {
+      if (!currentUserId) {
+        dedupedByOtherId.set(c.id, c);
+        continue;
+      }
+      const otherId =
+        c.participantAId === currentUserId ? c.participantBId : c.participantAId;
+      if (!otherId || !allowedUserIds.has(otherId)) continue;
+      const existing = dedupedByOtherId.get(otherId);
+      if (!existing) {
+        dedupedByOtherId.set(otherId, c);
+      } else if (c.messages.length > existing.messages.length) {
+        dedupedByOtherId.set(otherId, c);
+      }
+    }
+
+    const visibleConversations = Array.from(dedupedByOtherId.values())
       .map((c) => {
         const otherId =
           currentUserId && c.participantAId === currentUserId

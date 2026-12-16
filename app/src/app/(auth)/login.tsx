@@ -61,7 +61,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Property Owner',
     mainKaam: 'Net profit, statements, property ROI, payouts',
     primaryUrl: '/(tabs)/dashboard',
-    email: 'owner@gmail.com',
+    email: 'owner1@gmail.com',
     icon: 'home',
     badgeColor: '#059669',
     badgeBg: '#ECFDF5',
@@ -72,7 +72,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Property Manager',
     mainKaam: 'Properties, tenants, leases, accounting, repairs',
     primaryUrl: '/(tabs)/dashboard',
-    email: 'propertymanager@gmail.com',
+    email: 'pm1@gmail.com',
     icon: 'business',
     badgeColor: '#1765F5',
     badgeBg: '#EFF6FF',
@@ -83,7 +83,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Resident / Tenant',
     mainKaam: 'Pay rent online, view lease agreements, submit maintenance tickets',
     primaryUrl: '/(tabs)/dashboard',
-    email: 'tenant@gmail.com',
+    email: 'tenant1@gmail.com',
     icon: 'key',
     badgeColor: '#0891B2',
     badgeBg: '#ECFEFF',
@@ -94,7 +94,7 @@ export const DEMO_ROLES: RoleOption[] = [
     mainUser: 'Maintenance Technician',
     mainKaam: 'View assigned work orders, update repair progress, log parts',
     primaryUrl: '/(tabs)/dashboard',
-    email: 'staff@gmail.com',
+    email: 'staff1@gmail.com',
     icon: 'construct',
     badgeColor: '#D97706',
     badgeBg: '#FFFBEB',
@@ -107,7 +107,7 @@ export default function LoginScreen() {
 
   // Initial State: Property Manager selected by default
   const [selectedRole, setSelectedRole] = useState<DemoLoginRole>('property_manager');
-  const [email, setEmail] = useState('propertymanager@gmail.com');
+  const [email, setEmail] = useState('pm1@gmail.com');
   const [password, setPassword] = useState('123456');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);

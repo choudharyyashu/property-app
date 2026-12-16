@@ -18,8 +18,9 @@ import { StatusBar } from 'expo-status-bar';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
+import { useAppRole } from '@/store/roleStore';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
-import { showAlert } from '@/utils/crossAlert';
+import { showAlert, showConfirm } from '@/utils/crossAlert';
 
 type DocumentCategory = 'All' | 'Leases' | 'Invoices' | 'Compliance' | 'Notices';
 type RoleFilter = 'All' | 'Tenant' | 'Owner' | 'Property Manager';
@@ -41,6 +42,7 @@ const INITIAL_DOCUMENTS: DocumentItem[] = [];
 function DocumentsScreenContent() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+  const [userRole] = useAppRole();
 
   const [documents, setDocuments] = useState<DocumentItem[]>(INITIAL_DOCUMENTS);
 
@@ -50,21 +52,33 @@ function DocumentsScreenContent() {
         const res = await apiFetch('/api/v1/documents');
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
+          if (Array.isArray(data)) {
             setDocuments(
-              data.map((d: any) => ({
-                id: d.id,
-                name: d.name,
-                category: (['Leases', 'Invoices', 'Compliance', 'Notices'].includes(d.category)
+              data.map((d: any) => {
+                const cat = (['Leases', 'Invoices', 'Compliance', 'Notices'].includes(d.category)
                   ? d.category
-                  : 'Leases') as DocumentItem['category'],
-                role: 'Property Manager',
-                relatedEntity: d.propertyName || 'Portfolio Document',
-                uploadDate: String(d.createdAt || '').split('T')[0] || 'Today',
-                fileType: 'PDF',
-                fileSize: d.fileSize || '1.0 MB',
-                status: 'Verified',
-              })),
+                  : 'Leases') as DocumentItem['category'];
+                const isImage =
+                  String(d.mimeType || '').includes('image') ||
+                  /\.(png|jpe?g|webp)$/i.test(String(d.name || ''));
+                const mappedRole: DocumentItem['role'] =
+                  d.tenantId || d.leaseId || cat === 'Leases' || cat === 'Notices'
+                    ? 'Tenant'
+                    : d.propertyId || cat === 'Invoices' || cat === 'Compliance'
+                      ? 'Owner'
+                      : 'Property Manager';
+                return {
+                  id: d.id,
+                  name: d.name,
+                  category: cat,
+                  role: mappedRole,
+                  relatedEntity: d.propertyName || 'Portfolio Document',
+                  uploadDate: String(d.createdAt || '').split('T')[0] || 'Today',
+                  fileType: isImage ? 'IMAGE' : 'PDF',
+                  fileSize: d.fileSize || '1.0 MB',
+                  status: 'Verified',
+                };
+              }),
             );
           }
         }
@@ -180,6 +194,30 @@ function DocumentsScreenContent() {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleDeleteDocument = (doc: DocumentItem) => {
+    showConfirm(
+      'Delete Document',
+      `Delete "${doc.name}" permanently from the Document Vault?`,
+      async () => {
+        try {
+          const res = await apiFetch(`/api/v1/documents/${doc.id}`, { method: 'DELETE' });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+            showAlert('Delete Failed', msg || 'Could not delete document.');
+            return;
+          }
+          setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+          showAlert('Document Deleted', `"${doc.name}" has been removed.`);
+        } catch {
+          showAlert('Network Error', 'Could not reach server to delete document.');
+        }
+      },
+      'Delete',
+      'Cancel',
+    );
   };
 
   const getCategoryBadgeStyle = (category: string) => {
@@ -366,13 +404,13 @@ function DocumentsScreenContent() {
 
                     <Text style={[styles.tdMetaText, { flex: 0.9 }]}>{item.fileSize}</Text>
 
-                    <View style={{ width: 90, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
+                    <View style={{ width: 118, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
                       <TouchableOpacity
                         style={styles.actionBtnSmall}
                         onPress={() => {
                           downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name).catch(
                             (err: unknown) =>
-                              Alert.alert('Download Failed', (err as Error)?.message || 'Unable to download file'),
+                              showAlert('Download Failed', (err as Error)?.message || 'Unable to download file'),
                           );
                         }}
                       >
@@ -383,12 +421,20 @@ function DocumentsScreenContent() {
                         onPress={() => {
                           downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name, true).catch(
                             (err: unknown) =>
-                              Alert.alert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
+                              showAlert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
                           );
                         }}
                       >
                         <Ionicons name="eye-outline" size={15} color="#64748B" />
                       </TouchableOpacity>
+                      {userRole === 'property_manager' ? (
+                        <TouchableOpacity
+                          style={[styles.actionBtnSmall, { backgroundColor: '#FEF2F2' }]}
+                          onPress={() => handleDeleteDocument(item)}
+                        >
+                          <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
                 );
@@ -442,7 +488,7 @@ function DocumentsScreenContent() {
                           onPress={() => {
                             downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name).catch(
                               (err: unknown) =>
-                                Alert.alert('Download Failed', (err as Error)?.message || 'Unable to download file'),
+                                showAlert('Download Failed', (err as Error)?.message || 'Unable to download file'),
                             );
                           }}
                         >
@@ -454,12 +500,20 @@ function DocumentsScreenContent() {
                           onPress={() => {
                             downloadBackendFile(`/api/v1/documents/${item.id}/download`, item.name, true).catch(
                               (err: unknown) =>
-                                Alert.alert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
+                                showAlert('Preview Failed', (err as Error)?.message || 'Unable to preview file'),
                             );
                           }}
                         >
                           <Ionicons name="eye-outline" size={14} color="#475569" />
                         </TouchableOpacity>
+                        {userRole === 'property_manager' ? (
+                          <TouchableOpacity
+                            style={[styles.cardActionBtn, { backgroundColor: '#FEF2F2' }]}
+                            onPress={() => handleDeleteDocument(item)}
+                          >
+                            <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     </View>
                   </View>

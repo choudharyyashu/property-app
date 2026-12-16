@@ -65,6 +65,7 @@ function CommunicationsScreenContent() {
   const [selectedConvId, setSelectedConvId] = useState<string>('');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('All');
   const [messageText, setMessageText] = useState('');
 
   // Broadcast state
@@ -120,10 +121,30 @@ function CommunicationsScreenContent() {
     };
   }, [role]);
 
+  const roleFilterTabs: Array<{ value: string; label: string }> =
+    role === 'owner'
+      ? [
+          { value: 'All', label: 'All' },
+          { value: 'Super Admin', label: 'Super Admin' },
+          { value: 'Property Manager', label: 'PM' },
+          { value: 'Tenant', label: 'Tenant' },
+          { value: 'Maintenance Staff', label: 'Staff' },
+        ]
+      : role === 'property_manager'
+        ? [
+            { value: 'All', label: 'All' },
+            { value: 'Owner', label: 'Owner' },
+            { value: 'Tenant', label: 'Tenant' },
+            { value: 'Maintenance Staff', label: 'Staff' },
+          ]
+        : [];
+
   const roleFilteredConversations =
     role === 'super_admin'
       ? conversations.filter((c) => c.role.toLowerCase() === 'owner')
-      : conversations;
+      : roleFilter === 'All'
+        ? conversations
+        : conversations.filter((c) => c.role.toLowerCase() === roleFilter.toLowerCase());
 
   const selectedConversation =
     roleFilteredConversations.find((c) => c.id === selectedConvId) || roleFilteredConversations[0];
@@ -134,6 +155,33 @@ function CommunicationsScreenContent() {
       c.role.toLowerCase().includes(chatSearch.toLowerCase()) ||
       c.propertyUnit.toLowerCase().includes(chatSearch.toLowerCase())
   );
+
+  const renderRoleFilterTabs = () => {
+    if (roleFilterTabs.length === 0) return null;
+    return (
+      <View style={styles.roleFilterRow}>
+        {roleFilterTabs.map((tab) => {
+          const active = roleFilter === tab.value;
+          const count =
+            tab.value === 'All'
+              ? conversations.length
+              : conversations.filter((c) => c.role.toLowerCase() === tab.value.toLowerCase()).length;
+          return (
+            <TouchableOpacity
+              key={tab.value}
+              style={[styles.roleFilterChip, active && styles.roleFilterChipActive]}
+              onPress={() => setRoleFilter(tab.value)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.roleFilterChipText, active && styles.roleFilterChipTextActive]}>
+                {tab.label} ({count})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    );
+  };
 
   const handleSelectConversation = (id: string) => {
     setSelectedConvId(id);
@@ -307,6 +355,7 @@ function CommunicationsScreenContent() {
                     </TouchableOpacity>
                   ) : null}
                 </View>
+                {renderRoleFilterTabs()}
 
                 <ScrollView style={{ flex: 1 }}>
                   {loadingHub ? (
@@ -681,6 +730,7 @@ function CommunicationsScreenContent() {
                       </TouchableOpacity>
                     ) : null}
                   </View>
+                  {renderRoleFilterTabs()}
 
                   <ScrollView style={{ flex: 1 }}>
                     {filteredConversations.length > 0 ? (
@@ -1422,5 +1472,34 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#64748B',
     fontWeight: '500',
+  },
+  roleFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  roleFilterChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  roleFilterChipActive: {
+    backgroundColor: '#1765F5',
+    borderColor: '#1765F5',
+  },
+  roleFilterChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  roleFilterChipTextActive: {
+    color: '#FFFFFF',
   },
 });
