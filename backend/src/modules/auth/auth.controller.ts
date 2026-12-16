@@ -135,6 +135,7 @@ export class AuthController {
     if (!existsSync(filePath)) {
       throw new NotFoundException('Avatar not found');
     }
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.sendFile(filePath);
   }
 
