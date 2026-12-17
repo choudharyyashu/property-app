@@ -21,6 +21,8 @@ import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
 import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { API_BASE_URL, apiFetch } from '@/config/api';
+import { showAlert } from '@/utils/crossAlert';
+import { readPersistedSession } from '@/hooks/useRequireAuthRole';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import { toIsoDate } from '@/utils/dateInput';
@@ -108,6 +110,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
 
   useEffect(() => {
+    readPersistedSession()
+      .then((session) => setIsPmActor(session.role === 'property_manager'))
+      .catch(() => {});
     fetchPropertiesFromApi();
     apiFetch(`${API_BASE_URL}/api/v1/users`)
       .then((r) => (r.ok ? r.json() : []))
@@ -153,7 +158,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   // ADD PROPERTY FORM STATE
   // ==========================================================================
   const [showAddPropertyForm, setShowAddPropertyForm] = useState(false);
-  const [isAIGuideOpen, setIsAIGuideOpen] = useState(false);
+  const [isHelpGuideOpen, setIsHelpGuideOpen] = useState(false);
   const [uploadedPropPhoto, setUploadedPropPhoto] = useState<{ name: string; size?: number; uri?: string } | null>(null);
   const [showPaymentSecretKey, setShowPaymentSecretKey] = useState(false);
   const [formPropertyName, setFormPropertyName] = useState('');
@@ -174,6 +179,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [formManagerId, setFormManagerId] = useState<string>('');
   const [formManagerName, setFormManagerName] = useState<string>('Auto / Self Assigned');
   const [ownersList, setOwnersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  // Property managers cannot choose an owner (backend rule); the server links the
+  // property to the owner portfolio the PM already manages.
+  const [isPmActor, setIsPmActor] = useState(false);
   const [formOwnerId, setFormOwnerId] = useState<string>('');
   const [formPaymentSetup, setFormPaymentSetup] = useState(
     '🏢 Use Company Default (Company Settings)'
@@ -467,7 +475,11 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   };
 
   const handleCreateProperty = async (asDraft: boolean) => {
-    const name = formPropertyName.trim() || 'Oakridge Heights';
+    const name = formPropertyName.trim();
+    if (!name || !formStreetAddress.trim() || !formCity.trim() || !formState.trim()) {
+      showAlert('Required Fields', 'Please enter the property name, street address, city and state.');
+      return;
+    }
     const cityState = [
       formStreetAddress.trim(),
       formCity.trim(),
@@ -483,14 +495,14 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name,
-            address: formStreetAddress.trim() || '124 Oakridge Blvd',
-            city: formCity.trim() || 'Austin',
-            state: formState.trim() || 'TX',
-            zip: formZipCode.trim() || '78701',
+            address: formStreetAddress.trim(),
+            city: formCity.trim(),
+            state: formState.trim(),
+            zip: formZipCode.trim() || undefined,
             totalUnits: parseInt(formTotalUnits, 10) || 1,
             managerId: formManagerId || undefined,
             manager: formManagerId ? formManagerName : undefined,
-            ownerId: formOwnerId || undefined,
+            ownerId: isPmActor ? undefined : formOwnerId || undefined,
           }),
         });
         const data = await response.json().catch(() => ({}));
@@ -505,7 +517,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           name,
           type: formPropertyType,
           owner: formOwner === 'Select Owner...' ? 'Owner' : formOwner,
-          address: cityState || '124 Oakridge Blvd, Austin, TX',
+          address: cityState,
           nycBin: formNycBin.trim() || 'N/A',
           units: parseInt(formTotalUnits, 10) || 1,
           status: asDraft ? 'Draft' : formStatus,
@@ -525,13 +537,13 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       name,
       type: formPropertyType,
       owner: formOwner === 'Select Owner...' ? 'Owner' : formOwner,
-      address: cityState || '124 Oakridge Blvd, Austin, TX',
+      address: cityState,
       nycBin: formNycBin.trim() || 'N/A',
       units: parseInt(formTotalUnits, 10) || 1,
-      occupancy: 100,
-      revenue: '$4,000',
+      occupancy: 0,
+      revenue: '$0',
       status: asDraft ? 'Draft' : formStatus,
-      createdDate: '2026-10-28',
+      createdDate: new Date().toISOString().slice(0, 10),
     };
 
     try {
@@ -540,15 +552,15 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
-          address: formStreetAddress.trim() || '124 Oakridge Blvd',
-          city: formCity.trim() || 'Austin',
-          state: formState.trim() || 'TX',
-          zip: formZipCode.trim() || '78701',
+          address: formStreetAddress.trim(),
+          city: formCity.trim(),
+          state: formState.trim(),
+          zip: formZipCode.trim() || undefined,
           totalUnits: parseInt(formTotalUnits, 10) || 1,
           status: asDraft ? 'VACANT' : 'OCCUPIED',
           managerId: formManagerId || undefined,
           manager: formManagerId ? formManagerName : undefined,
-          ownerId: formOwnerId || undefined,
+          ownerId: isPmActor ? undefined : formOwnerId || undefined,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -831,12 +843,11 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
               borderRadius: 20,
               gap: 4,
             }}
-            onPress={() => setIsAIGuideOpen(true)}
+            onPress={() => setIsHelpGuideOpen(true)}
             activeOpacity={0.85}
           >
-            <Ionicons name="sparkles" size={13} color="#FFFFFF" />
-            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>AI Guide</Text>
-            <Ionicons name="headset-outline" size={13} color="#FFFFFF" style={{ marginLeft: 2 }} />
+            <Ionicons name="help-circle-outline" size={13} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Help Guide</Text>
           </TouchableOpacity>
         </View>
       ) : showAddUnitForm ? (
@@ -1440,6 +1451,17 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
               {/* Owner with + Add Owner Button */}
               <View style={{ marginTop: 12 }}>
+                {isPmActor ? (
+                  <>
+                    <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>OWNER</Text>
+                    <View style={[styles.formInput, { justifyContent: 'center', backgroundColor: '#F8FAFC' }]}>
+                      <Text style={{ fontSize: 12.5, color: '#475569' }}>
+                        Linked automatically to the owner portfolio you manage
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <Text style={styles.fieldLabel}>OWNER *</Text>
                   <TouchableOpacity
@@ -1484,6 +1506,8 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                       </TouchableOpacity>
                     ))}
                   </View>
+                )}
+                  </>
                 )}
               </View>
 
@@ -2062,10 +2086,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                             setUnitNumber(u.unitNumber);
                             setUnitTargetProperty(u.property);
                             setUnitFloor(`Floor ${u.floor || '1'}`);
-                            setUnitSqft(u.sqft || '850');
-                            setUnitBedrooms(u.beds || '2');
-                            setUnitBathrooms(u.baths || '2');
-                            setUnitMonthlyRent(u.rent?.replace(/[^0-9.]/g, '') || '1500');
+                            setUnitSqft(u.sqft || '');
+                            setUnitBedrooms(u.beds || '');
+                            setUnitBathrooms(u.baths || '');
+                            setUnitMonthlyRent(u.rent?.replace(/[^0-9.]/g, '') || '');
                             setUnitInitialStatus(u.status === 'Occupied' ? 'Occupied' : 'Vacant');
                             if (u.tenant && u.tenant !== 'Vacant') {
                               const parts = u.tenant.split(' ');
@@ -2745,20 +2769,20 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           </View>
         </View>
       </Modal>
-          {/* AI GUIDE MODAL */}
-      <Modal visible={isAIGuideOpen} transparent animationType="fade" onRequestClose={() => setIsAIGuideOpen(false)}>
+          {/* ADD PROPERTY HELP GUIDE MODAL */}
+      <Modal visible={isHelpGuideOpen} transparent animationType="fade" onRequestClose={() => setIsHelpGuideOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, width: '100%', maxHeight: '80%', padding: 20 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ backgroundColor: '#4F46E5', padding: 6, borderRadius: 8 }}>
-                  <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+                  <Ionicons name="help-circle-outline" size={18} color="#FFFFFF" />
                 </View>
                 <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>
-                  AI Guide: Add Property
+                  Help Guide: Add Property
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setIsAIGuideOpen(false)}>
+              <TouchableOpacity onPress={() => setIsHelpGuideOpen(false)}>
                 <Ionicons name="close" size={22} color="#94A3B8" />
               </TouchableOpacity>
             </View>
@@ -2803,7 +2827,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
 
             <TouchableOpacity
               style={{ backgroundColor: '#4F46E5', paddingVertical: 12, borderRadius: 8, alignItems: 'center', marginTop: 8 }}
-              onPress={() => setIsAIGuideOpen(false)}
+              onPress={() => setIsHelpGuideOpen(false)}
             >
               <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Got it, thanks!</Text>
             </TouchableOpacity>

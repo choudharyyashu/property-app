@@ -37,7 +37,6 @@ type ResidentPortalTab =
   | 'Pay Rent'
   | 'My Lease'
   | 'Maintenance'
-  | 'AI Assistant'
   | 'Services';
 
 
@@ -314,18 +313,6 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   >('Medium');
   const [newTicketSlot, setNewTicketSlot] = useState('Morning 9 AM - 12 PM');
 
-  // Resident AI Concierge Chat
-  const [aiQuestion, setAiQuestion] = useState('');
-  const [aiMessages, setAiMessages] = useState<
-    { id: string; sender: 'user' | 'ai'; text: string }[]
-  >([
-    {
-      id: 'ai-1',
-      sender: 'ai',
-      text: 'Hello! I am your 24/7 WhatsLandlord AI Resident Concierge. Ask me anything about your Lease Contract, Pet Policy, Security Deposit refund rules, Trash Pickup schedule, or Visitor Parking.',
-    },
-  ]);
-
   // Visitor Passes & Packages
   const [visitorPasses, setVisitorPasses] = useState<
     { id: string; guestName: string; relation: string; code: string }[]
@@ -453,13 +440,13 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     const fName = firstName.trim();
     const lName = lastName.trim();
     if (!fName || !lName) {
-      Alert.alert('Name Required', 'Please enter both first name and last name for the tenant.');
+      showAlert('Name Required', 'Please enter both first name and last name for the tenant.');
       return;
     }
     const full = `${fName} ${lName}`.trim();
 
     if (!editingTenantId && assignedProperties.length > 0 && (!selectedPropertyId || !selectedUnitId)) {
-      Alert.alert(
+      showAlert(
         'Property & Unit Required',
         'Please select an assigned property and an available unit for this tenant.'
       );
@@ -467,7 +454,16 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     }
 
     if (!emailAddress.trim() || !mobilePhone.trim()) {
-      Alert.alert('Email & Phone Required', 'Please enter a valid email address and phone number for the tenant.');
+      showAlert('Email & Phone Required', 'Please enter a valid email address and phone number for the tenant.');
+      return;
+    }
+
+    if (
+      !editingTenantId &&
+      selectedUnitId &&
+      (!(Number(customMonthlyRent) > 0) || !customLeaseStart.trim() || !customLeaseEnd.trim())
+    ) {
+      showAlert('Lease Details Required', 'Please enter the monthly rent, lease start date and lease end date for the selected unit.');
       return;
     }
 
@@ -499,11 +495,11 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
         ? {
             propertyId: selectedPropertyId || undefined,
             unitId: selectedUnitId || undefined,
-            monthlyRent: Number(customMonthlyRent) || 1500,
-            securityDeposit: Number(customMonthlyRent) || 1500,
+            monthlyRent: Number(customMonthlyRent) || undefined,
+            securityDeposit: Number(customMonthlyRent) || undefined,
             openingBalance: Number(customOpeningBalance) || 0,
-            leaseStart: customLeaseStart.trim() || '2026-11-01',
-            leaseEnd: customLeaseEnd.trim() || '2027-10-31',
+            leaseStart: customLeaseStart.trim() || undefined,
+            leaseEnd: customLeaseEnd.trim() || undefined,
           }
         : {}),
     };
@@ -648,36 +644,6 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
     return matchesSearch && matchesProp && matchesStatus && matchesBalance;
   });
-
-  // Handle AI Concierge Question
-  const handleAskAiConcierge = (presetQuestion?: string) => {
-    const qText = (presetQuestion || aiQuestion).trim();
-    if (!qText) return;
-
-    const lower = qText.toLowerCase();
-    let reply =
-      'Per your lease agreement at Property 1 (Unit Room1), quiet hours are 10:00 PM – 7:00 AM daily. Management office hours are Mon–Fri 9 AM – 6 PM.';
-
-    if (lower.includes('pet')) {
-      reply =
-        'Pet Policy: Up to 2 registered pets (dogs/cats under 40 lbs) are allowed with a $300 refundable pet deposit. Your pet profile is verified on file.';
-    } else if (lower.includes('deposit') || lower.includes('refund')) {
-      reply = `Security Deposit Policy: Your ${formatCurrency(selectedResident.securityDeposit)} security deposit is held in escrow and refunded within 14 days of move-out inspection assuming no unit damage beyond normal wear and tear.`;
-    } else if (lower.includes('trash') || lower.includes('garbage')) {
-      reply =
-        'Trash & Recycling Schedule: Valet trash pickup occurs Tue, Thu, and Sun at 8:00 PM. Blue recycling bins are located on Basement Level B1.';
-    } else if (lower.includes('parking') || lower.includes('visitor')) {
-      reply =
-        'Visitor Parking: Guests may park in Visitor Zone B for up to 24 hours using a digital gate-pass generated in the "Services" tab.';
-    }
-
-    setAiMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, sender: 'user', text: qText },
-      { id: `a-${Date.now() + 1}`, sender: 'ai', text: reply },
-    ]);
-    if (!presetQuestion) setAiQuestion('');
-  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -2332,7 +2298,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
 
             {/* ==============================================================
                 SUB-MENU 3: PART B — TENANT RESIDENT PORTAL EXPERIENCE
-                (1. Dashboard, 2. Pay Rent, 3. My Lease, 4. Maintenance, 5. AI Assistant, 6. Services)
+                (1. Dashboard, 2. Pay Rent, 3. My Lease, 4. Maintenance, 5. Services)
                 ============================================================== */}
             {activeSubMenu === 'Resident Portal' && !selectedResident && (
               <View style={styles.formMainCard}>
@@ -2394,7 +2360,6 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                       'Pay Rent',
                       'My Lease',
                       'Maintenance',
-                      'AI Assistant',
                       'Services',
                     ] as ResidentPortalTab[]
                   ).map((tab) => {
@@ -2977,69 +2942,8 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                   </View>
                 )}
 
-                {/* 5. AI ASSISTANT & CONCIERGE */}
-                {portalTab === 'AI Assistant' && (
-                  <View style={styles.formMainCard}>
-                    <Text style={styles.sectionHeaderWhiteText}>
-                      24/7 AI RESIDENT CONCIERGE & LEASE Q&A
-                    </Text>
 
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ gap: 8, marginVertical: 10 }}
-                    >
-                      {[
-                        'Pet Policy?',
-                        'Security Deposit Refund?',
-                        'Trash Pickup Schedule?',
-                        'Visitor Parking Rules?',
-                      ].map((q) => (
-                        <TouchableOpacity
-                          key={q}
-                          style={styles.addSmallDarkBtn}
-                          onPress={() => handleAskAiConcierge(q)}
-                        >
-                          <Text style={styles.addSmallDarkBtnText}>{q}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-
-                    <View style={{ gap: 8, marginVertical: 8 }}>
-                      {aiMessages.map((m) => (
-                        <View
-                          key={m.id}
-                          style={[
-                            styles.aiBubble,
-                            m.sender === 'user'
-                              ? styles.aiBubbleUser
-                              : styles.aiBubbleBot,
-                          ]}
-                        >
-                          <Text style={styles.tdRegularText}>{m.text}</Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    <View style={[styles.twoColRow, { marginTop: 8 }]}>
-                      <TextInput
-                        value={aiQuestion}
-                        onChangeText={setAiQuestion}
-                        placeholder="Ask about lease rules, gym hours, pet policy..."
-                        placeholderTextColor="#94A3B8"
-                        style={[styles.formInput, { flex: 1 }]}
-                      />
-                      <TouchableOpacity
-                        style={styles.saveTenantBlueBtn}
-                        onPress={() => handleAskAiConcierge()}
-                      >
-                        <Text style={styles.saveTenantBlueBtnText}>Ask AI</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-
-                {/* 6. MORE SERVICES (Visitor Gate-Pass, Packages, Vault) */}
+                {/* 5. MORE SERVICES (Visitor Gate-Pass, Packages, Vault) */}
                 {portalTab === 'Services' && (
                   <View style={styles.formMainCard}>
                     <Text style={styles.sectionHeaderWhiteText}>

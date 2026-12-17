@@ -37,7 +37,14 @@ export class MaintenanceService {
       where: Object.keys(where).length > 0 ? where : undefined,
       include: {
         property: true,
-        tenant: true,
+        tenant: {
+          include: {
+            leases: {
+              where: { status: { not: 'TERMINATED' } },
+              select: { unit: { select: { propertyId: true, unitNumber: true } } },
+            },
+          },
+        },
         workOrders: { include: { assignedUser: true } },
       },
       orderBy: { reportedDate: 'desc' },
@@ -47,6 +54,11 @@ export class MaintenanceService {
       id: req.id,
       propertyId: req.propertyId,
       propertyName: req.property.name,
+      // Requests have no unit column; the unit is the reporting tenant's leased unit
+      // in the same property.
+      unitNumber:
+        req.tenant?.leases?.find((l) => l.unit?.propertyId === req.propertyId)?.unit?.unitNumber ??
+        null,
       tenantId: req.tenantId,
       tenantName: req.tenant?.name || null,
       title: req.title,

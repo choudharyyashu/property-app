@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { pmStore } from '@/store/pmStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
+import { showAlert } from '@/utils/crossAlert';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 
 export const LEASING_TABS = ['Leads', 'Leases'] as const;
@@ -162,6 +163,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [newLeadEmail, setNewLeadEmail] = useState('');
   const [newLeadPhone, setNewLeadPhone] = useState('');
   const [newLeadProp, setNewLeadProp] = useState('');
+  const [newLeadPropId, setNewLeadPropId] = useState('');
   const [newLeadRent, setNewLeadRent] = useState('');
   const [newLeadDate, setNewLeadDate] = useState('');
   const [newLeadPriority, setNewLeadPriority] = useState<'High' | 'Medium' | 'Low'>('High');
@@ -1133,13 +1135,36 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
 
               <View>
                 <Text style={s.inputLabel}>INTERESTED PROPERTY *</Text>
-                <TextInput
-                  value={newLeadProp}
-                  onChangeText={setNewLeadProp}
-                  placeholder="e.g. Sunset Apartments"
-                  placeholderTextColor="#64748B"
-                  style={s.modalTextInput}
-                />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {pmStore.getProperties().length === 0 ? (
+                    <Text style={{ fontSize: 12.5, color: '#64748B' }}>No properties found. Add a property first.</Text>
+                  ) : null}
+                  {pmStore.getProperties().map((p) => {
+                    const selected = newLeadPropId === String(p.id);
+                    return (
+                      <TouchableOpacity
+                        key={String(p.id)}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setNewLeadPropId(String(p.id));
+                          setNewLeadProp(p.name);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: selected ? '#1765F5' : '#CBD5E1',
+                          backgroundColor: selected ? '#EFF6FF' : '#FFFFFF',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: selected ? '#1765F5' : '#334155' }}>
+                          {p.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -1203,15 +1228,24 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   style={s.blueSubmitModalBtn}
                   onPress={async () => {
                     if (!newLeadName.trim()) {
-                      Alert.alert('Required Field', 'Please provide a lead name.');
+                      showAlert('Required Field', 'Please provide a lead name.');
+                      return;
+                    }
+                    if (!newLeadPropId) {
+                      showAlert('Property Required', 'Please choose the property this lead is interested in.');
+                      return;
+                    }
+                    if (!/^\S+@\S+\.\S+$/.test(newLeadEmail.trim())) {
+                      showAlert('Email Required', 'Please provide a valid email address for the lead.');
                       return;
                     }
                     const payload = {
                       name: newLeadName.trim(),
-                      email: newLeadEmail.trim() || 'lead@example.com',
-                      phone: newLeadPhone.trim() || '+1 (555) 000-0000',
-                      budget: Number(newLeadRent) || 1500,
-                      desiredMoveIn: newLeadDate.trim() || '2026-12-01',
+                      email: newLeadEmail.trim(),
+                      propertyId: newLeadPropId,
+                      phone: newLeadPhone.trim() || undefined,
+                      budget: Number(newLeadRent) || undefined,
+                      desiredMoveIn: newLeadDate.trim() || undefined,
                       stage: 'NEW',
                       notes: 'New prospect recorded via mobile.',
                     };
@@ -1229,10 +1263,10 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         id: saved.id,
                         name: payload.name,
                         email: payload.email,
-                        phone: payload.phone,
+                        phone: payload.phone || '—',
                         property: newLeadProp.trim() || 'Unassigned Property',
-                        monthlyRent: payload.budget,
-                        targetDate: payload.desiredMoveIn,
+                        monthlyRent: payload.budget || 0,
+                        targetDate: payload.desiredMoveIn || '—',
                         priority: newLeadPriority,
                         stage: 'NEW',
                         notes: payload.notes,
@@ -1242,9 +1276,11 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                       setNewLeadName('');
                       setNewLeadEmail('');
                       setNewLeadPhone('');
-                      Alert.alert('Lead Created', `${created.name} registered in NEW stage.`);
+                      setNewLeadProp('');
+                      setNewLeadPropId('');
+                      showAlert('Lead Created', `${created.name} registered in NEW stage.`);
                     } catch (err: unknown) {
-                      Alert.alert('Lead Error', (err as Error)?.message || 'Unable to save lead.');
+                      showAlert('Lead Error', (err as Error)?.message || 'Unable to save lead.');
                     }
                   }}
                 >
@@ -1406,7 +1442,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           if (!validUnits.some((u) => u.unitNumber === wizUnit)) {
                             if (validUnits.length > 0) {
                               setWizUnit(validUnits[0].unitNumber);
-                              const rentStr = (validUnits[0].rent || '$1500').replace(/[^0-9.]/g, '');
+                              const rentStr = (validUnits[0].rent || '').replace(/[^0-9.]/g, '');
                               if (rentStr) {
                                 setWizRent(rentStr);
                                 setWizDeposit(rentStr);
@@ -1443,7 +1479,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           ? u.unitNumber
                           : `Unit ${u.unitNumber}`,
                         value: u.unitNumber,
-                        sublabel: `Rent: ${u.rent || '$2,000'} • Status: ${u.status || 'Available'}`,
+                        sublabel: `Rent: ${u.rent || '—'} • Status: ${u.status || 'Available'}`,
                         badge: u.status || 'Available',
                         badgeColor: u.status === 'Occupied' ? '#EA580C' : '#10B981',
                       }));
@@ -1456,7 +1492,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           setWizUnit(selectedUnit);
                           const matched = matchingUnits.find((u) => u.unitNumber === selectedUnit);
                           if (matched) {
-                            const rentStr = (matched.rent || '$1500').replace(/[^0-9.]/g, '');
+                            const rentStr = (matched.rent || '').replace(/[^0-9.]/g, '');
                             if (rentStr) {
                               setWizRent(rentStr);
                               setWizDeposit(rentStr);
@@ -1888,7 +1924,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                             ? u.unitNumber
                             : `Unit ${u.unitNumber}`,
                           value: u.unitNumber,
-                          sublabel: `Rent: ${u.rent || '$2,000'} • Status: ${u.status || 'Available'}`,
+                          sublabel: `Rent: ${u.rent || '—'} • Status: ${u.status || 'Available'}`,
                           badge: u.status || 'Available',
                           badgeColor: u.status === 'Occupied' ? '#EA580C' : '#10B981',
                         }));

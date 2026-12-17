@@ -53,6 +53,7 @@ export interface ServiceTicket {
   title: string;
   description: string;
   propertyLocation: string;
+  propertyId?: string;
   unit: string;
   resident: string;
   priority: 'Emergency' | 'High' | 'Medium' | 'Low';
@@ -102,9 +103,10 @@ export interface PlatformStaffUser {
   trade: SpecialtyTrade;
   tradeIcon: keyof typeof Ionicons.glyphMap;
   assignedProperties: string;
+  assignedPropertyIds?: string[];
   hourlyRate: number;
   emergencyRate: number;
-  rating: number;
+  rating: number | null;
   activeJobs: number;
   completedJobs: number;
   responseTime: string;
@@ -180,7 +182,8 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                 requestNo: r.id.slice(0, 8).toUpperCase(),
                 title: r.title,
                 propertyLocation: r.propertyName || r.property?.name || 'Property',
-                unit: 'Unit',
+                propertyId: r.propertyId ? String(r.propertyId) : undefined,
+                unit: r.unitNumber ? `Unit ${r.unitNumber}` : 'Unit —',
                 resident: r.tenantName || r.tenant?.name || 'Resident',
                 category: (r.category || 'GENERAL') as ServiceTicket['category'],
                 priority: mapPriority(r.priority),
@@ -244,11 +247,17 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                         .filter(Boolean)
                         .join(', ')
                     : 'Unassigned',
+                assignedPropertyIds: Array.isArray(st.staffAssignments)
+                  ? st.staffAssignments
+                      .map((a: any) => String(a?.propertyId || a?.property?.id || ''))
+                      .filter(Boolean)
+                  : [],
                 activeJobs: 0,
                 completedJobs: 0,
                 hourlyRate: 45,
                 status: st.isVerified === false ? 'Suspended' : 'Active',
-                rating: 4.8,
+                // No rating data exists on the backend yet.
+                rating: null,
               })) as unknown as PlatformStaffUser[],
             );
           }
@@ -302,6 +311,13 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
   const [showTicketDetailModal, setShowTicketDetailModal] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<ServiceTicket | null>(null);
+  // Only technicians assigned to the ticket's property can be dispatched (the backend
+  // rejects anyone else), so do not offer the others.
+  const dispatchableStaff = staffUsers.filter(
+    (st) =>
+      st.status === 'Active' &&
+      (!selectedTicket?.propertyId || (st.assignedPropertyIds || []).includes(selectedTicket.propertyId)),
+  );
 
   const [showWorkOrderDetailModal, setShowWorkOrderDetailModal] = useState(false);
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null);
@@ -466,7 +482,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
       assignedProperties: 'All Properties',
       hourlyRate: 45,
       emergencyRate: 70,
-      rating: 5.0,
+      rating: null,
       activeJobs: 0,
       completedJobs: 0,
       responseTime: '30 min',
@@ -499,6 +515,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           name: saved.fullName,
           email: saved.email,
           assignedProperties: assignedPropName,
+          assignedPropertyIds: targetPropertyId ? [targetPropertyId] : [],
         },
         ...prev,
       ]);
@@ -532,7 +549,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { message?: string };
-          Alert.alert('Assignment Failed', err.message || `Could not assign property (${res.status})`);
+          showAlert('Assignment Failed', err.message || `Could not assign property (${res.status})`);
           return;
         }
         const propName =
@@ -542,7 +559,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
             ? `${selectedStaffUser.assignedProperties}, ${propName}`
             : propName;
       } catch {
-        Alert.alert('Network Error', 'Failed to assign staff member to property.');
+        showAlert('Network Error', 'Failed to assign staff member to property.');
         return;
       }
     }
@@ -554,6 +571,10 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
               ...st,
               trade: editStaffTrade,
               assignedProperties: nextAssignedProps,
+              assignedPropertyIds:
+                selectedAssignPropId && !(st.assignedPropertyIds || []).includes(selectedAssignPropId)
+                  ? [...(st.assignedPropertyIds || []), selectedAssignPropId]
+                  : st.assignedPropertyIds,
               hourlyRate: Number(editStaffHourly) || st.hourlyRate,
               emergencyRate: Number(editStaffEmergency) || st.emergencyRate,
             }
@@ -1509,7 +1530,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                     <Text style={s.staffMetricLbl}>RATING</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                       <Ionicons name="star" size={13} color="#F59E0B" />
-                      <Text style={s.staffMetricVal}>{staff.rating}</Text>
+                      <Text style={s.staffMetricVal}>{staff.rating ?? '—'}</Text>
                     </View>
                   </View>
 
@@ -1915,12 +1936,12 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
 
               <Text style={s.inputLabel}>DISPATCH TO ACTIVE TECHNICIAN:</Text>
               <View style={{ gap: 8, marginTop: 4 }}>
-                {staffUsers.filter((s) => s.status === 'Active').length === 0 ? (
+                {dispatchableStaff.length === 0 ? (
                   <Text style={{ fontSize: 12.5, color: '#64748B', paddingVertical: 8 }}>
-                    No active staff technicians found. Add a technician in the Maintenance Staff tab first.
+                    No active technician is assigned to {selectedTicket?.propertyLocation || 'this property'}. Assign a technician to this property in the Maintenance Staff tab first.
                   </Text>
                 ) : null}
-                {staffUsers.filter((s) => s.status === 'Active').map((tech) => (
+                {dispatchableStaff.map((tech) => (
                   <TouchableOpacity
                     key={tech.id}
                     style={s.techDispatchItemCard}
@@ -1933,7 +1954,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                       </View>
                       <View>
                         <Text style={s.techDispatchName}>{tech.name} ({tech.trade})</Text>
-                        <Text style={s.techDispatchSub}>{tech.assignedProperties || 'Unassigned'} • {tech.rating} ⭐</Text>
+                        <Text style={s.techDispatchSub}>{tech.assignedProperties || 'Unassigned'}</Text>
                       </View>
                     </View>
                     <View style={s.dispatchNowPill}>

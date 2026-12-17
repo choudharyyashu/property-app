@@ -148,7 +148,14 @@ export interface TenantDoc {
   hasFile?: boolean;
 }
 
-// Initial Mock Datasets
+function formatLeaseDate(value?: string | null): string {
+  if (!value) return '—';
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// Initial (empty) datasets — populated only from backend responses
 const INITIAL_NOTIFICATIONS: TenantNotification[] = [];
 
 const INITIAL_TICKETS: MaintenanceTicketItem[] = [];
@@ -189,7 +196,6 @@ const TENANT_I18N = {
     waitingPackages: 'WAITING PACKAGES',
     activeLeaseRenewal: 'ACTIVE LEASE RENEWAL OPTION',
     reviewRenewal: 'REVIEW RENEWAL',
-    aiConcierge: '24/7 AI Concierge',
     signOut: 'SIGN OUT',
   },
   ES: {
@@ -215,7 +221,6 @@ const TENANT_I18N = {
     waitingPackages: 'PAQUETES EN ESPERA',
     activeLeaseRenewal: 'OPCIÓN DE RENOVACIÓN DE CONTRATO',
     reviewRenewal: 'REVISAR RENOVACIÓN',
-    aiConcierge: 'Conserje IA 24/7',
     signOut: 'CERRAR SESIÓN',
   },
 };
@@ -350,6 +355,31 @@ export function TenantPortalContent({
             if (resolvedLeasePropId) {
               setTenantPropertyId(String(resolvedLeasePropId));
             }
+            if (firstActive?.id) {
+              apiFetch(`/api/v1/leases/${firstActive.id}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((detail) => {
+                  if (!detail) return;
+                  const u = detail.unit || {};
+                  const p = u.property || {};
+                  setLeaseDetail({
+                    unitNumber: u.unitNumber ? String(u.unitNumber) : null,
+                    bedrooms: u.bedrooms != null ? Number(u.bedrooms) : null,
+                    bathrooms: u.bathrooms != null ? Number(u.bathrooms) : null,
+                    sqft: u.sqft != null ? Number(u.sqft) : null,
+                    floor: u.floor != null ? Number(u.floor) : null,
+                    rentDueDay: u.rentDueDay != null ? Number(u.rentDueDay) : null,
+                    propertyName: p.name ? String(p.name) : null,
+                    address: [p.address, p.city, [p.state, p.zip].filter(Boolean).join(' ')]
+                      .filter((x: any) => x && String(x).trim())
+                      .join(', ') || null,
+                    propertyType: p.type ? String(p.type).replace(/_/g, ' ') : null,
+                    yearBuilt: p.yearBuilt ? String(p.yearBuilt) : null,
+                    amenities: Array.isArray(p.amenities) ? p.amenities.map(String) : [],
+                  });
+                })
+                .catch(() => {});
+            }
             if (firstActive?.monthlyRent !== undefined) {
               setCurrentRentAmount(formatCurrency(monthlyRentNum));
             }
@@ -475,6 +505,16 @@ export function TenantPortalContent({
     roleStore.setTenantMenu(menu);
   };
 
+  // Messaging lives in the backend-backed Communications hub; the old in-portal
+  // department threads only kept messages in local state, so route there instead.
+  useEffect(() => {
+    if (activeMenu === 'messages') {
+      setActiveMenuState('dashboard');
+      roleStore.setTenantMenu('dashboard');
+      router.push('/communications' as any);
+    }
+  }, [activeMenu]);
+
   // Language & Global Header State
   const [language, setLanguageState] = useState<TenantLangCode>(roleStore.getLanguage());
 
@@ -565,7 +605,7 @@ export function TenantPortalContent({
     );
   }, [activeTenant, storeUnits]);
 
-  // AI Rent Notice Alert Banner State
+  // Rent Notice Alert Banner State
   const [rentNoticeDismissed, setRentNoticeDismissed] = useState(false);
 
   // Financial & Rent States (hydrated strictly from backend APIs; honest $0 defaults)
@@ -577,6 +617,19 @@ export function TenantPortalContent({
     startDate: string;
     endDate: string;
     status: string;
+  } | null>(null);
+  const [leaseDetail, setLeaseDetail] = useState<{
+    unitNumber: string | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    sqft: number | null;
+    floor: number | null;
+    rentDueDay: number | null;
+    propertyName: string | null;
+    address: string | null;
+    propertyType: string | null;
+    yearBuilt: string | null;
+    amenities: string[];
   } | null>(null);
   const [outstandingBalanceNum, setOutstandingBalanceNum] = useState<number>(0);
   const [isRentPaid, setIsRentPaid] = useState(true);
@@ -657,17 +710,6 @@ export function TenantPortalContent({
   const [moveOutDate, setMoveOutDate] = useState('');
   const [moveOutReason, setMoveOutReason] = useState('');
 
-  // AI Concierge Chatbot State
-  const [showAiModal, setShowAiModal] = useState(false);
-  const [aiInput, setAiInput] = useState('');
-  const [aiChatLog, setAiChatLog] = useState<Array<{ sender: 'user' | 'ai'; text: string; time: string }>>([
-    {
-      sender: 'ai',
-      text: 'Hello! I am your 24/7 Resident Concierge Assistant. How can I help you today?',
-      time: 'Just now',
-    },
-  ]);
-
   // Maintenance Tickets State
   const [tickets, setTickets] = useState<MaintenanceTicketItem[]>(INITIAL_TICKETS);
   const [showSubmitRepairModal, setShowSubmitRepairModal] = useState(false);
@@ -684,9 +726,6 @@ export function TenantPortalContent({
   const [repairPriority, setRepairPriority] = useState<'Low' | 'Medium' | 'High' | 'Urgent' | 'Emergency'>('Medium');
   const [repairPreferredWindow, setRepairPreferredWindow] = useState('Monday (Morning 8am - 12pm)');
   const [repairDesc, setRepairDesc] = useState('');
-  const [showAiDiyTips, setShowAiDiyTips] = useState(false);
-  const [aiDiyTipsList, setAiDiyTipsList] = useState<string[]>([]);
-  const [isGeneratingAiTips, setIsGeneratingAiTips] = useState(false);
   const [hasPhotoAttached, setHasPhotoAttached] = useState(false);
   const [isSubmittingRepair, setIsSubmittingRepair] = useState(false);
   const [repairSubmitError, setRepairSubmitError] = useState<string | null>(null);
@@ -844,7 +883,9 @@ export function TenantPortalContent({
         bal > 0
           ? `Outstanding Balance: ${formatCurrency(bal)}`
           : activeLeaseInfo
-          ? `Due on Day ${activeTenant.rentDueDay || 1} of month`
+          ? (leaseDetail?.rentDueDay || activeTenant.rentDueDay)
+            ? `Due on Day ${leaseDetail?.rentDueDay || activeTenant.rentDueDay} of month`
+            : 'Due monthly'
           : 'No active lease scheduled'
       );
 
@@ -874,7 +915,7 @@ export function TenantPortalContent({
         );
       }
     }
-  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger]);
+  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger, leaseDetail]);
 
   // Handlers
   const handleOpenPayRent = () => {
@@ -941,57 +982,6 @@ export function TenantPortalContent({
       notice,
     });
     setPayModalStep('unavailable');
-  };
-
-  const handleGetAiDiyTips = () => {
-    if (!repairTitle.trim() && !repairDesc.trim()) {
-      Alert.alert('Describe Issue', 'Please enter a problem summary or description so AI can provide troubleshooting tips.');
-      return;
-    }
-    setIsGeneratingAiTips(true);
-    setTimeout(() => {
-      const q = (repairTitle + ' ' + repairDesc).toLowerCase();
-      let tips: string[] = [];
-      if (q.includes('leak') || q.includes('water') || q.includes('sink') || q.includes('pipe') || q.includes('faucet') || q.includes('drain')) {
-        tips = [
-          'Step 1: Inspect the primary water shutoff valve directly under the fixture and turn clockwise to stop pressurized dripping.',
-          'Step 2: Check the P-trap slip-joint nut and rubber washer; hand-tighten firmly if loose.',
-          'Step 3: Clear any foreign objects or hair caught in the disposal blade or drain trap.',
-        ];
-      } else if (q.includes('ac') || q.includes('cool') || q.includes('heat') || q.includes('hvac') || q.includes('air')) {
-        tips = [
-          'Step 1: Check that the wall thermostat is switched to "COOL" at least 3 degrees below room temp.',
-          'Step 2: Inspect the return air filter and vacuum or replace if clogged with dust lint.',
-          'Step 3: Wait 5 minutes for the safety compressor circuit delay to recycle.',
-        ];
-      } else if (q.includes('light') || q.includes('power') || q.includes('electric') || q.includes('smoke') || q.includes('alarm') || q.includes('chirp')) {
-        tips = [
-          'Step 1: For smoke detectors, open the battery hatch and firmly reseat a fresh 9V lithium battery.',
-          'Step 2: Check the apartment main breaker panel to verify if any circuit breaker has tripped.',
-          'Step 3: Press and hold the circular detector test button for 5 seconds until you hear a reset chirp.',
-        ];
-      } else {
-        tips = [
-          'Step 1: Check if the dedicated power cord or electrical switch is firmly connected.',
-          'Step 2: Clean any visible debris or dust obstructing the mechanism or hinges.',
-          'Step 3: Reset power by turning off the appliance breaker switch for 60 seconds.',
-        ];
-      }
-      setAiDiyTipsList(tips);
-      setShowAiDiyTips(true);
-      setIsGeneratingAiTips(false);
-    }, 600);
-  };
-
-  const handleResolveWithAiTips = () => {
-    setShowSubmitRepairModal(false);
-    setShowAiDiyTips(false);
-    setRepairTitle('');
-    setRepairDesc('');
-    Alert.alert(
-      'Issue Fixed via AI DIY Tips! 🎉',
-      'Congratulations! You fixed the issue yourself. Your ticket has been cancelled, saving time for you and the maintenance team.'
-    );
   };
 
   const handleCreateRepairTicket = async () => {
@@ -1070,7 +1060,6 @@ export function TenantPortalContent({
 
       setTickets((prev) => [newTicket, ...prev]);
       setShowSubmitRepairModal(false);
-      setShowAiDiyTips(false);
       setRepairTitle('');
       setRepairDesc('');
       setHasPhotoAttached(false);
@@ -1552,13 +1541,18 @@ export function TenantPortalContent({
   };
 
   const handleSavePermits = () => {
+    // Tenants cannot edit their own vehicle/pet records on the backend (property-manager only),
+    // so do not pretend the change was saved: revert and point the tenant to their manager.
     setIsEditingPermits(false);
-    setVehicleInfo(registeredVehicle);
-    setPermitsSuccessMsg('Permits and gate registration updated successfully.');
-    Alert.alert('Permits Updated 🚗', 'Vehicle and pet records updated successfully.');
-    setTimeout(() => {
-      setPermitsSuccessMsg(null);
-    }, 4000);
+    const v = activeTenant?.vehicles?.[0];
+    const p = activeTenant?.pets?.[0];
+    setRegisteredVehicle(v ? `${v.make} ${v.model}` : 'None registered');
+    setRegisteredPet(p ? `${p.breed || ''} (${p.type})` : 'None registered');
+    setPermitsSuccessMsg(null);
+    showAlert(
+      'Request Needed',
+      'Vehicle and pet permits are managed by your property manager. Please send them the details from Communications so they can update your record.',
+    );
   };
 
   const handleCreateVisitorPass = async () => {
@@ -1600,34 +1594,6 @@ export function TenantPortalContent({
     } catch {
       Alert.alert('Network Error', 'Could not reach server to issue visitor pass.');
     }
-  };
-
-  const handleAiAsk = (query: string) => {
-    if (!query.trim()) return;
-    const userMsg = { sender: 'user' as const, text: query.trim(), time: 'Just now' };
-    let reply = "I'm checking our building resident handbook for you...";
-
-    const q = query.toLowerCase();
-    if (q.includes('gym') || q.includes('pool') || q.includes('hour')) {
-      reply = 'The resident fitness center is open 24/7 using your smart door key fob. The rooftop swimming pool and sundeck are open daily from 7:00 AM to 10:00 PM.';
-    } else if (q.includes('late') || q.includes('due') || q.includes('policy')) {
-      reply = 'Rent is due on the 1st of every month. You receive a 5-day grace period until the 5th at 11:59 PM. On the 6th, a standard $50 late fee is automatically assessed.';
-    } else if (q.includes('package') || q.includes('parcel') || q.includes('locker')) {
-      reply =
-        waitingPackageCount > 0 && packages[0]
-          ? `You have ${waitingPackageCount} package(s) awaiting pickup (${packages[0].lockerNumber}${packages[0].pinCode ? ` • PIN ${packages[0].pinCode}` : ''}).`
-          : 'You currently have 0 waiting packages.';
-    } else if (q.includes('visitor') || q.includes('parking') || q.includes('guest')) {
-      reply = 'Guest parking and visitor passes can be viewed or managed from the Active Visitor Passes section on your dashboard.';
-    } else if (q.includes('maintenance') || q.includes('emergency') || q.includes('repair')) {
-      reply = 'For urgent repairs, please contact your Property Manager immediately or submit a Maintenance Request from your dashboard.';
-    } else {
-      reply = `Thank you for your question about "${query}". Please send an in-app message to your Property Management Office for unit-specific assistance.`;
-    }
-
-    const aiMsg = { sender: 'ai' as const, text: reply, time: 'Just now' };
-    setAiChatLog((prev) => [...prev, userMsg, aiMsg]);
-    setAiInput('');
   };
 
   return (
@@ -1701,9 +1667,11 @@ export function TenantPortalContent({
                   <Text style={styles.welcomeSub}>Welcome Back,</Text>
                   <Text style={styles.welcomeName}>{tenantName || 'Resident'}</Text>
                   <Text style={styles.welcomeNote} numberOfLines={1}>
-                    {activeTenant
-                      ? `${activeTenant.property} • Unit ${activeTenant.unitNumber}`
-                      : "Here's your latest rental information and updates."}
+                    {activeLeaseInfo
+                      ? `${activeLeaseInfo.propertyName} • Unit ${activeLeaseInfo.unitNumber}`
+                      : activeTenant && activeTenant.property !== 'Unassigned'
+                        ? `${activeTenant.property} • Unit ${activeTenant.unitNumber}`
+                        : "Here's your latest rental information and updates."}
                   </Text>
                 </View>
               </View>
@@ -1713,6 +1681,17 @@ export function TenantPortalContent({
       ) : (
         /* Subpages Top Header */
         <View style={styles.tenantSubHeaderBar}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity
+              onPress={() => drawerStore.open('Tenants')}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{ marginRight: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open Navigation Menu"
+            >
+              <Ionicons name="menu" size={22} color="#1765F5" />
+            </TouchableOpacity>
           <View style={styles.brandContainerRow}>
             <View style={styles.brandBuildingIcon}>
               <Ionicons name="business" size={20} color="#1765F5" />
@@ -1721,6 +1700,7 @@ export function TenantPortalContent({
               <Text style={styles.brandTitleText}>WhatsLandlord</Text>
               <Text style={styles.brandSubtitleText}>{t('brandTitle')}</Text>
             </View>
+          </View>
           </View>
 
           <View style={styles.headerRight}>
@@ -2393,7 +2373,6 @@ export function TenantPortalContent({
         animationType="fade"
         onRequestClose={() => {
           setShowSubmitRepairModal(false);
-          setShowAiDiyTips(false);
         }}
       >
         <View style={styles.maintModalOverlay}>
@@ -2412,7 +2391,6 @@ export function TenantPortalContent({
               <TouchableOpacity
                 onPress={() => {
                   setShowSubmitRepairModal(false);
-                  setShowAiDiyTips(false);
                 }}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
@@ -2490,60 +2468,6 @@ export function TenantPortalContent({
                 </View>
               </View>
 
-              {/* 🤖 Built-in AI DIY Troubleshooting Feature */}
-              <View style={{ marginTop: 12 }}>
-                <TouchableOpacity
-                  style={styles.aiDiyTriggerPill}
-                  activeOpacity={0.8}
-                  onPress={handleGetAiDiyTips}
-                  disabled={isGeneratingAiTips}
-                >
-                  <Ionicons name="sparkles" size={15} color="#7C3AED" />
-                  <Text style={styles.aiDiyTriggerPillText}>
-                    {isGeneratingAiTips ? 'AI Analyzing Diagnosis...' : 'Get AI DIY Tips ✨'}
-                  </Text>
-                </TouchableOpacity>
-
-                {showAiDiyTips && (
-                  <View style={styles.aiDiyGoldenBox}>
-                    <View style={styles.aiDiyGoldenHeader}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                        <Ionicons name="bulb" size={16} color="#D97706" />
-                        <Text style={styles.aiDiyGoldenTitle}>AI DIY RECOMMENDATIONS</Text>
-                      </View>
-                      <TouchableOpacity onPress={() => setShowAiDiyTips(false)}>
-                        <Ionicons name="close" size={16} color="#64748B" />
-                      </TouchableOpacity>
-                    </View>
-
-                    <Text style={styles.aiDiyGoldenSub}>
-                      Try these 3 quick checks before scheduling a technician dispatch:
-                    </Text>
-
-                    <View style={{ gap: 6, marginVertical: 8 }}>
-                      {aiDiyTipsList.map((tip, idx) => (
-                        <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                          <View style={styles.aiTipNumberCircle}>
-                            <Text style={styles.aiTipNumberText}>{idx + 1}</Text>
-                          </View>
-                          <Text style={styles.aiTipText}>{tip}</Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    {/* Quick Resolution Button */}
-                    <TouchableOpacity
-                      style={styles.issueFixedBtn}
-                      activeOpacity={0.8}
-                      onPress={handleResolveWithAiTips}
-                    >
-                      <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
-                      <Text style={styles.issueFixedBtnText}>✓ Issue Fixed! Cancel Ticket</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-
               {repairSubmitError ? (
                 <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, padding: 10, marginTop: 6 }}>
                   <Text style={{ fontSize: 12, color: '#DC2626', fontWeight: '600' }}>{repairSubmitError}</Text>
@@ -2558,7 +2482,6 @@ export function TenantPortalContent({
                   disabled={isSubmittingRepair}
                   onPress={() => {
                     setShowSubmitRepairModal(false);
-                    setShowAiDiyTips(false);
                     setRepairSubmitError(null);
                   }}
                 >
@@ -3586,89 +3509,6 @@ export function TenantPortalContent({
       </Modal>
 
       {/* ====================================================================
-          MODAL 6: 24/7 RESIDENT AI CONCIERGE CHATBOT
-          ==================================================================== */}
-      <Modal
-        visible={showAiModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAiModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.dialogCard, { maxHeight: '85%' }]}>
-            <View style={styles.dialogHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[styles.brandIconCircle, { backgroundColor: '#F3E8FF' }]}>
-                  <Ionicons name="sparkles" size={16} color="#7C3AED" />
-                </View>
-                <View>
-                  <Text style={styles.dialogTitle}>24/7 AI Concierge</Text>
-                  <Text style={styles.dialogSub}>Resident Smart Assistant</Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setShowAiModal(false)}>
-                <Ionicons name="close-circle" size={22} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Quick Prompt Chips */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 6 }}>
-              {[
-                'Gym & pool timing?',
-                'Late fee policy?',
-                'Where is my package?',
-                'Visitor parking rules?',
-                'Emergency maintenance?',
-              ].map((chip) => (
-                <TouchableOpacity
-                  key={chip}
-                  style={styles.aiQuickChip}
-                  onPress={() => handleAiAsk(chip)}
-                >
-                  <Text style={styles.aiQuickChipText}>{chip}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* Chat Stream */}
-            <ScrollView style={styles.aiChatArea} contentContainerStyle={{ gap: 10, paddingVertical: 10 }}>
-              {aiChatLog.map((c, i) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.aiMsgBubble,
-                    c.sender === 'user' ? styles.aiMsgUser : styles.aiMsgBot,
-                  ]}
-                >
-                  <Text style={[styles.aiMsgText, c.sender === 'user' && { color: '#FFFFFF' }]}>
-                    {c.text}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* Chat Input */}
-            <View style={styles.aiInputRow}>
-              <TextInput
-                style={styles.aiTextInput}
-                placeholder="Ask anything about your apartment..."
-                placeholderTextColor="#94A3B8"
-                value={aiInput}
-                onChangeText={setAiInput}
-                onSubmitEditing={() => handleAiAsk(aiInput)}
-              />
-              <TouchableOpacity
-                style={styles.aiSendBtn}
-                onPress={() => handleAiAsk(aiInput)}
-              >
-                <Ionicons name="send" size={15} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ====================================================================
           MODAL 7: LANGUAGE SELECTION MODAL
           ==================================================================== */}
       <Modal
@@ -4047,8 +3887,8 @@ export function TenantPortalContent({
             <View style={styles.kpiFooterRow}>
               <Ionicons name="calendar-outline" size={12} color="#64748B" />
               <Text style={styles.kpiSubV2}>
-                {activeTenant?.rentDueDay
-                  ? `Due on Day ${activeTenant.rentDueDay} of month`
+                {leaseDetail?.rentDueDay || activeTenant?.rentDueDay
+                  ? `Due on Day ${leaseDetail?.rentDueDay || activeTenant?.rentDueDay} of month`
                   : dueDateText}
               </Text>
             </View>
@@ -4151,103 +3991,6 @@ export function TenantPortalContent({
         {/* ==================================================================
             2. LEASE RENEWAL OFFER BANNER (CONDITIONAL WHEN OFFER ACTIVE)
             ================================================================== */}
-        {showRenewalOfferBanner && (
-          <View style={styles.renewalOfferBannerCard}>
-            <View style={styles.renewalOfferTopRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                <View style={styles.renewalOfferIconWrap}>
-                  <Ionicons name="sparkles" size={18} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.renewalOfferTitle}>Lease Renewal Offer Available</Text>
-                  <Text style={styles.renewalOfferSub}>Lock in your rate for the upcoming rental cycle</Text>
-                </View>
-              </View>
-              <View style={styles.specialRatePill}>
-                <Text style={styles.specialRatePillText}>Special Resident Rate</Text>
-              </View>
-            </View>
-
-            {/* Rate Comparison Box */}
-            <View style={styles.renewalRateComparisonBox}>
-              <View style={styles.renewalRateCol}>
-                <Text style={styles.renewalRateLabel}>CURRENT RENT</Text>
-                <Text style={styles.renewalCurrentVal}>$1,500 <Text style={styles.renewalPerMo}>/ mo</Text></Text>
-              </View>
-              <Ionicons name="arrow-forward" size={16} color="#059669" style={{ marginHorizontal: 8 }} />
-              <View style={styles.renewalRateCol}>
-                <Text style={styles.renewalRateLabel}>NEW PROPOSED RENT</Text>
-                <Text style={styles.renewalNewVal}>$1,550 <Text style={styles.renewalPerMo}>/ mo</Text></Text>
-              </View>
-            </View>
-
-            {/* Term Selector Pills */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={styles.renewalTermSelectLabel}>SELECT EXTENSION TERM:</Text>
-              <View style={styles.renewalTermPillsRow}>
-                {(['3mo', '6mo', '9mo', '12mo'] as const).map((term) => {
-                  const isSelected = selectedOfferTerm === term;
-                  const labelMap = { '3mo': '3 Months', '6mo': '6 Months', '9mo': '9 Months', '12mo': '12 Months' };
-                  return (
-                    <TouchableOpacity
-                      key={term}
-                      style={[styles.renewalTermPill, isSelected && styles.renewalTermPillActive]}
-                      onPress={() => setSelectedOfferTerm(term)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.renewalTermPillText, isSelected && styles.renewalTermPillTextActive]}>
-                        {labelMap[term]}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Accept / Decline Action Buttons */}
-            <View style={styles.renewalActionsRow}>
-              <TouchableOpacity
-                style={styles.acceptRenewalBtn}
-                onPress={() => {
-                  Alert.alert(
-                    'Lease Extension Accepted! 🎉',
-                    `Your agreement for Stark 007 (Unit Room2) has been extended for ${selectedOfferTerm.replace('mo', ' Months')} at $1,550/mo.\nA digital signed copy has been dispatched to dd2@gmail.com.`,
-                    [{ text: 'Done', onPress: () => setShowRenewalOfferBanner(false) }]
-                  );
-                }}
-                activeOpacity={0.88}
-              >
-                <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.acceptRenewalBtnText}>Accept & Sign Lease</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.declineRenewalBtn}
-                onPress={() => {
-                  Alert.alert(
-                    'Decline Renewal Offer',
-                    'Are you sure you want to decline this renewal offer and prepare for move-out?',
-                    [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Decline & Vacate',
-                        style: 'destructive',
-                        onPress: () => {
-                          setShowRenewalOfferBanner(false);
-                          setShowMoveOutModal(true);
-                        },
-                      },
-                    ]
-                  );
-                }}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.declineRenewalBtnText}>Decline & Vacate</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
         {/* ==================================================================
             3. CARD: LEASE OVERVIEW (PIXEL-PERFECT REPLICA OF SCREENSHOT)
             ================================================================== */}
@@ -4269,11 +4012,11 @@ export function TenantPortalContent({
           <View style={styles.leaseDatesRow}>
             <View style={styles.leaseDateBlock}>
               <Text style={styles.leaseDateSubLabel}>LEASE START</Text>
-              <Text style={styles.leaseDateValueText}>{activeTenant?.leaseStart || 'Oct 31, 2026'}</Text>
+              <Text style={styles.leaseDateValueText}>{formatLeaseDate(activeLeaseInfo?.startDate)}</Text>
             </View>
             <View style={[styles.leaseDateBlock, { alignItems: 'flex-end' }]}>
               <Text style={styles.leaseDateSubLabel}>LEASE END</Text>
-              <Text style={styles.leaseDateValueText}>{activeTenant?.leaseEnd || 'Oct 31, 2027'}</Text>
+              <Text style={styles.leaseDateValueText}>{formatLeaseDate(activeLeaseInfo?.endDate)}</Text>
             </View>
           </View>
 
@@ -4285,7 +4028,7 @@ export function TenantPortalContent({
           <View style={styles.leaseTenureFooterRow}>
             <Ionicons name="calendar-outline" size={13} color="#64748B" />
             <Text style={styles.leaseTenureFooterText}>
-              {activeTenant ? `${activeTenant.property} • Unit ${activeTenant.unitNumber}` : '12-month lease agreement'}
+              {activeLeaseInfo ? `${activeLeaseInfo.propertyName} • Unit ${activeLeaseInfo.unitNumber}` : 'No active lease on file'}
             </Text>
           </View>
         </View>
@@ -4301,7 +4044,7 @@ export function TenantPortalContent({
             </View>
             <Text style={styles.leaseMetricLabel}>Security Deposit</Text>
             <Text style={styles.leaseMetricValue}>
-              {activeTenant?.securityDeposit ? `${formatCurrency(activeTenant.securityDeposit)}` : currentRentAmount}
+              {activeLeaseInfo ? formatCurrency(activeLeaseInfo.securityDeposit) : '—'}
             </Text>
           </View>
 
@@ -4312,7 +4055,7 @@ export function TenantPortalContent({
             </View>
             <Text style={styles.leaseMetricLabel}>Rent Due Day</Text>
             <Text style={styles.leaseMetricValue}>
-              {activeTenant?.rentDueDay ? `Day ${activeTenant.rentDueDay} of Month` : 'Day 1 of Month'}
+              {leaseDetail?.rentDueDay ? `Day ${leaseDetail.rentDueDay} of Month` : '—'}
             </Text>
           </View>
 
@@ -4322,7 +4065,7 @@ export function TenantPortalContent({
               <Ionicons name="bed-outline" size={17} color="#1765F5" />
             </View>
             <Text style={styles.leaseMetricLabel}>Bedrooms</Text>
-            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.beds} Bedrooms` : '—'}</Text>
+            <Text style={styles.leaseMetricValue}>{leaseDetail?.bedrooms != null ? `${leaseDetail.bedrooms} Bedrooms` : activeUnit ? `${activeUnit.beds} Bedrooms` : '—'}</Text>
           </View>
 
           {/* Metric 4: Bathrooms */}
@@ -4331,7 +4074,7 @@ export function TenantPortalContent({
               <Ionicons name="water-outline" size={17} color="#1765F5" />
             </View>
             <Text style={styles.leaseMetricLabel}>Bathrooms</Text>
-            <Text style={styles.leaseMetricValue}>{activeUnit ? `${activeUnit.baths} Bathrooms` : '—'}</Text>
+            <Text style={styles.leaseMetricValue}>{leaseDetail?.bathrooms != null ? `${leaseDetail.bathrooms} Bathrooms` : activeUnit ? `${activeUnit.baths} Bathrooms` : '—'}</Text>
           </View>
         </View>
 
@@ -4395,26 +4138,28 @@ export function TenantPortalContent({
           </View>
 
           <View style={styles.propertyTitleHighlightBox}>
-            <Text style={styles.propertyBuildingName}>Stark 007 — Unit Room2</Text>
+            <Text style={styles.propertyBuildingName}>
+              {activeLeaseInfo ? `${leaseDetail?.propertyName || activeLeaseInfo.propertyName} — Unit ${leaseDetail?.unitNumber || activeLeaseInfo.unitNumber}` : 'No active lease on file'}
+            </Text>
           </View>
 
           {/* Unit Specs Chips: 2 Beds, 2 Baths, 850 Sq Ft, Floor: 1 */}
           <View style={styles.unitSpecsRow}>
             <View style={styles.unitSpecChip}>
               <Ionicons name="bed-outline" size={14} color="#1765F5" />
-              <Text style={styles.unitSpecChipText}>2 Bedrooms</Text>
+              <Text style={styles.unitSpecChipText}>{leaseDetail?.bedrooms != null ? `${leaseDetail.bedrooms} Bedrooms` : '— Bedrooms'}</Text>
             </View>
             <View style={styles.unitSpecChip}>
               <Ionicons name="water-outline" size={14} color="#1765F5" />
-              <Text style={styles.unitSpecChipText}>2 Bathrooms</Text>
+              <Text style={styles.unitSpecChipText}>{leaseDetail?.bathrooms != null ? `${leaseDetail.bathrooms} Bathrooms` : '— Bathrooms'}</Text>
             </View>
             <View style={styles.unitSpecChip}>
               <Ionicons name="crop-outline" size={14} color="#1765F5" />
-              <Text style={styles.unitSpecChipText}>850 Sq Ft</Text>
+              <Text style={styles.unitSpecChipText}>{leaseDetail?.sqft != null ? `${leaseDetail.sqft} Sq Ft` : '— Sq Ft'}</Text>
             </View>
             <View style={styles.unitSpecChip}>
               <Ionicons name="layers-outline" size={14} color="#1765F5" />
-              <Text style={styles.unitSpecChipText}>Floor: 1</Text>
+              <Text style={styles.unitSpecChipText}>Floor: {leaseDetail?.floor != null ? leaseDetail.floor : '—'}</Text>
             </View>
           </View>
 
@@ -4426,7 +4171,7 @@ export function TenantPortalContent({
               <Ionicons name="location-outline" size={16} color="#64748B" style={{ marginTop: 2 }} />
               <View style={{ flex: 1, marginLeft: 8 }}>
                 <Text style={styles.leaseSpecLabel}>PROPERTY ADDRESS</Text>
-                <Text style={styles.leaseSpecValue}>12ka 4, Nebraska, Nebraska lincoln 62826, USA</Text>
+                <Text style={styles.leaseSpecValue}>{leaseDetail?.address || '—'}</Text>
               </View>
             </View>
 
@@ -4434,7 +4179,7 @@ export function TenantPortalContent({
               <Ionicons name="information-circle-outline" size={16} color="#64748B" style={{ marginTop: 2 }} />
               <View style={{ flex: 1, marginLeft: 8 }}>
                 <Text style={styles.leaseSpecLabel}>PROPERTY TYPE</Text>
-                <Text style={styles.leaseSpecValue}>Apartment (Multi-Family Residential)</Text>
+                <Text style={styles.leaseSpecValue}>{leaseDetail?.propertyType || '—'}</Text>
               </View>
             </View>
 
@@ -4442,7 +4187,7 @@ export function TenantPortalContent({
               <Ionicons name="calendar-outline" size={16} color="#64748B" style={{ marginTop: 2 }} />
               <View style={{ flex: 1, marginLeft: 8 }}>
                 <Text style={styles.leaseSpecLabel}>YEAR BUILT</Text>
-                <Text style={styles.leaseSpecValue}>2020 (Modern Construction)</Text>
+                <Text style={styles.leaseSpecValue}>{leaseDetail?.yearBuilt || '—'}</Text>
               </View>
             </View>
           </View>
@@ -4454,56 +4199,30 @@ export function TenantPortalContent({
         <View style={styles.leaseDetailInfoCard}>
           <View style={styles.leaseDetailCardHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.leaseDetailCardTitle}>Included Utilities</Text>
-              <Text style={styles.leaseDetailCardSub}>Covered under base monthly rent with zero extra fee</Text>
+              <Text style={styles.leaseDetailCardTitle}>Building Amenities</Text>
+              <Text style={styles.leaseDetailCardSub}>As listed by your property management</Text>
             </View>
             <View style={styles.buildingBadgeWrap}>
               <Ionicons name="checkmark-done-circle-outline" size={18} color="#059669" />
             </View>
           </View>
 
-          {/* 4 Utility Chips */}
-          <View style={styles.utilitiesChipsGrid}>
-            <View style={styles.utilityChipCard}>
-              <View style={styles.utilityChipIcon}>
-                <Ionicons name="trash-outline" size={16} color="#059669" />
-              </View>
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.utilityChipTitle}>Trash</Text>
-                <Text style={styles.utilityChipSub}>Waste collection</Text>
-              </View>
+          {leaseDetail?.amenities && leaseDetail.amenities.length > 0 ? (
+            <View style={styles.utilitiesChipsGrid}>
+              {leaseDetail.amenities.map((amenity) => (
+                <View key={amenity} style={styles.utilityChipCard}>
+                  <View style={styles.utilityChipIcon}>
+                    <Ionicons name="checkmark-outline" size={16} color="#059669" />
+                  </View>
+                  <View style={{ marginLeft: 8 }}>
+                    <Text style={styles.utilityChipTitle}>{amenity}</Text>
+                  </View>
+                </View>
+              ))}
             </View>
-
-            <View style={styles.utilityChipCard}>
-              <View style={styles.utilityChipIcon}>
-                <Ionicons name="git-merge-outline" size={16} color="#059669" />
-              </View>
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.utilityChipTitle}>Sewage</Text>
-                <Text style={styles.utilityChipSub}>Drainage charges</Text>
-              </View>
-            </View>
-
-            <View style={styles.utilityChipCard}>
-              <View style={styles.utilityChipIcon}>
-                <Ionicons name="shield-outline" size={16} color="#059669" />
-              </View>
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.utilityChipTitle}>Pest Control</Text>
-                <Text style={styles.utilityChipSub}>Quarterly audit</Text>
-              </View>
-            </View>
-
-            <View style={styles.utilityChipCard}>
-              <View style={styles.utilityChipIcon}>
-                <Ionicons name="water-outline" size={16} color="#059669" />
-              </View>
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.utilityChipTitle}>Water & Gas</Text>
-                <Text style={styles.utilityChipSub}>Heating & potable water</Text>
-              </View>
-            </View>
-          </View>
+          ) : (
+            <Text style={styles.leaseDetailCardSub}>No amenities or included utilities have been listed for this property.</Text>
+          )}
         </View>
 
         {/* ==================================================================
@@ -4522,44 +4241,24 @@ export function TenantPortalContent({
 
           <View style={styles.contactDetailsBox}>
             <View style={styles.contactItemRow}>
-              <Ionicons name="person-circle-outline" size={18} color="#1765F5" />
+              <Ionicons name="business-outline" size={18} color="#1765F5" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={styles.contactRoleLabel}>PROPERTY OWNER</Text>
-                <Text style={styles.contactNameVal}>Owner</Text>
+                <Text style={styles.contactRoleLabel}>PROPERTY</Text>
+                <Text style={styles.contactNameVal}>{leaseDetail?.propertyName || activeLeaseInfo?.propertyName || '—'}</Text>
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.contactItemRow}
-              onPress={() => Linking.openURL('mailto:owner02@gmail.com').catch(() => {})}
+              style={[styles.contactItemRow, { borderBottomWidth: 0 }]}
+              onPress={() => router.push('/communications' as any)}
               activeOpacity={0.7}
             >
-              <Ionicons name="mail-outline" size={18} color="#1765F5" />
+              <Ionicons name="chatbubbles-outline" size={18} color="#1765F5" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={styles.contactRoleLabel}>EMAIL</Text>
-                <Text style={[styles.contactNameVal, { color: '#1765F5' }]}>owner02@gmail.com</Text>
+                <Text style={styles.contactRoleLabel}>CONTACT MANAGEMENT</Text>
+                <Text style={[styles.contactNameVal, { color: '#1765F5' }]}>Open Communications</Text>
               </View>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.contactItemRow}
-              onPress={() => Linking.openURL('tel:1234567891').catch(() => {})}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="call-outline" size={18} color="#1765F5" />
-              <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={styles.contactRoleLabel}>PHONE</Text>
-                <Text style={[styles.contactNameVal, { color: '#1765F5' }]}>1234567891</Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={[styles.contactItemRow, { borderBottomWidth: 0 }]}>
-              <Ionicons name="shield-checkmark-outline" size={18} color="#059669" />
-              <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={styles.contactRoleLabel}>MANAGEMENT PORTAL</Text>
-                <Text style={styles.contactNameVal}>{activeLeaseInfo?.propertyName || 'Property Management Office'}</Text>
-              </View>
-            </View>
           </View>
         </View>
 
@@ -4583,7 +4282,7 @@ export function TenantPortalContent({
               <Ionicons name="person-outline" size={18} color="#1765F5" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={styles.contactRoleLabel}>FULL NAME</Text>
-                <Text style={styles.contactNameVal}>dsd dsfsd</Text>
+                <Text style={styles.contactNameVal}>{tenantName || '—'}</Text>
               </View>
             </View>
 
@@ -4591,7 +4290,7 @@ export function TenantPortalContent({
               <Ionicons name="mail-outline" size={18} color="#1765F5" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={styles.contactRoleLabel}>EMAIL</Text>
-                <Text style={styles.contactNameVal}>dd2@gmail.com</Text>
+                <Text style={styles.contactNameVal}>{tenantEmail || '—'}</Text>
               </View>
             </View>
 
@@ -4599,7 +4298,7 @@ export function TenantPortalContent({
               <Ionicons name="call-outline" size={18} color="#1765F5" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={styles.contactRoleLabel}>PHONE</Text>
-                <Text style={styles.contactNameVal}>1234567890</Text>
+                <Text style={styles.contactNameVal}>{tenantPhone || '—'}</Text>
               </View>
             </View>
           </View>
@@ -7862,30 +7561,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // 🤖 Floating 24/7 AI Concierge Widget
-  floatingAiButton: {
-    position: 'absolute',
-    bottom: 16,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#7C3AED',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 22,
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  floatingAiButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
 
   // General Card Styles
   contentCard: {
@@ -8577,72 +8252,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // AI Concierge Chatbot Styles
-  aiQuickChip: {
-    backgroundColor: '#F3E8FF',
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
-    marginRight: 6,
-  },
-  aiQuickChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#7C3AED',
-  },
-  aiChatArea: {
-    minHeight: 220,
-    maxHeight: 320,
-    backgroundColor: '#FAF5FF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#F3E8FF',
-  },
-  aiMsgBubble: {
-    maxWidth: '85%',
-    padding: 10,
-    borderRadius: 12,
-  },
-  aiMsgBot: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
-    alignSelf: 'flex-start',
-  },
-  aiMsgUser: {
-    backgroundColor: '#1765F5',
-    alignSelf: 'flex-end',
-  },
-  aiMsgText: {
-    fontSize: 12,
-    color: '#142544',
-    lineHeight: 16,
-  },
-  aiInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-  },
-  aiTextInput: {
-    flex: 1,
-    backgroundColor: '#F8FAFF',
-    borderWidth: 1,
-    borderColor: '#DCE6F5',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 12.5,
-    color: '#142544',
-  },
-  aiSendBtn: {
-    backgroundColor: '#1765F5',
-    padding: 10,
-    borderRadius: 10,
-  },
 
   // Language & Drawer Styles
   languageSelectText: {
@@ -9558,98 +9167,6 @@ const styles = StyleSheet.create({
   },
   visitWindowChipTextActive: {
     color: '#1765F5',
-    fontWeight: '800',
-  },
-  aiDiyTriggerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#F5F3FF',
-    borderWidth: 1,
-    borderColor: '#DDD6FE',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-  },
-  aiDiyTriggerBtnText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#7C3AED',
-  },
-  aiDiyCardBox: {
-    backgroundColor: '#FDF4FF',
-    borderWidth: 1,
-    borderColor: '#F0ABFC',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 10,
-  },
-  aiDiyHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  aiDiyTitle: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: '#A21CAF',
-    letterSpacing: 0.5,
-  },
-  aiDiySubtext: {
-    fontSize: 11,
-    color: '#64748B',
-    marginBottom: 6,
-  },
-  aiTipItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#F5D0FE',
-  },
-  aiTipNumberCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#A21CAF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-  },
-  aiTipNumberText: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '900',
-  },
-  aiTipText: {
-    flex: 1,
-    fontSize: 11.5,
-    color: '#142544',
-    lineHeight: 16,
-  },
-  issueFixedBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#059669',
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginTop: 8,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  issueFixedBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
     fontWeight: '800',
   },
   ticketIdBadge: {
@@ -12171,66 +11688,6 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
 
-  // 24/7 AI Lease Assistant Card
-  leaseAiAssistantCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#D5E3FF',
-    padding: 18,
-    shadowColor: '#142B55',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  leaseAiHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  leaseAiSparkleWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  leaseAiTitle: {
-    fontSize: 14.5,
-    fontFamily: FontFamilies.bold,
-    color: '#142B55',
-  },
-  leaseAiLiveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  leaseAiLiveDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#059669',
-    marginRight: 4,
-  },
-  leaseAiLiveText: {
-    fontSize: 10,
-    fontFamily: FontFamilies.semiBold,
-    color: '#059669',
-  },
-  leaseAiDescriptionText: {
-    fontSize: 12,
-    fontFamily: FontFamilies.regular,
-    color: '#64748B',
-    marginBottom: 12,
-  },
   leaseFaqSectionLabel: {
     fontSize: 10,
     fontFamily: FontFamilies.bold,
@@ -12259,40 +11716,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: FontFamilies.medium,
     color: '#1765F5',
-  },
-  leaseAiAnswerCardBox: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#D5E3FF',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  leaseAiAnswerQuestionTitle: {
-    fontSize: 12,
-    fontFamily: FontFamilies.bold,
-    color: '#1765F5',
-  },
-  leaseAiAnswerBodyText: {
-    fontSize: 12.5,
-    fontFamily: FontFamilies.regular,
-    color: '#142B55',
-    lineHeight: 18,
-  },
-  leaseAiInputBoxWrap: {
-    backgroundColor: '#F8FAFF',
-    borderWidth: 1,
-    borderColor: '#D5E3FF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  leaseAiCustomTextInput: {
-    fontSize: 12.5,
-    fontFamily: FontFamilies.regular,
-    color: '#142B55',
   },
   askAiSolidButton: {
     flexDirection: 'row',
@@ -12992,48 +12415,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#64748B',
     width: 12,
     borderRadius: 1,
-  },
-  aiDiyTriggerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: '#F3E8FF',
-    borderWidth: 1,
-    borderColor: '#DDD6FE',
-  },
-  aiDiyTriggerPillText: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 12,
-    color: '#7C3AED',
-  },
-  aiDiyGoldenBox: {
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 8,
-  },
-  aiDiyGoldenHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  aiDiyGoldenTitle: {
-    fontFamily: FontFamilies.bold,
-    fontSize: 11.5,
-    color: '#92400E',
-    letterSpacing: 0.5,
-  },
-  aiDiyGoldenSub: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 11.5,
-    color: '#B45309',
-    marginTop: 4,
   },
   submitRepairFooterRow: {
     flexDirection: 'row',

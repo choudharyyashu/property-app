@@ -298,6 +298,7 @@ export class TenantsService {
 
     // 1. Optionally create or link User
     let userId: string | undefined = undefined;
+    let newUserData: Prisma.UserUncheckedCreateInput | undefined;
     if (dto.email) {
       const existingUser = await this.prisma.user.findUnique({
         where: { email: dto.email.toLowerCase().trim() },
@@ -308,17 +309,16 @@ export class TenantsService {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(defaultPassword, salt);
 
-        const createdUser = await this.prisma.user.create({
-          data: {
-            email: dto.email.toLowerCase().trim(),
-            passwordHash: hashedPassword,
-            fullName,
-            phone: dto.phone,
-            role: UserRole.TENANT,
-            companyId: resolvedCompanyId,
-          },
-        });
-        userId = createdUser.id;
+        // Created inside the tenant transaction below, so a failed tenant/lease
+        // insert does not leave an orphaned login account behind.
+        newUserData = {
+          email: dto.email.toLowerCase().trim(),
+          passwordHash: hashedPassword,
+          fullName,
+          phone: dto.phone,
+          role: UserRole.TENANT,
+          companyId: resolvedCompanyId,
+        };
       } else {
         if (existingUser.role !== UserRole.TENANT) {
           throw new ConflictException(
@@ -347,6 +347,11 @@ export class TenantsService {
       ? new Date(dto.leaseEnd)
       : new Date(new Date().setFullYear(startDate.getFullYear() + 1));
     const tenantId = await this.prisma.$transaction(async (tx) => {
+      if (newUserData) {
+        const createdUser = await tx.user.create({ data: newUserData, select: { id: true } });
+        userId = createdUser.id;
+      }
+
       const tenant = await tx.tenant.create({
         data: {
           userId,

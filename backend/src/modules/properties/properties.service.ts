@@ -203,7 +203,22 @@ export class PropertiesService {
 
     const typeEnum = this.mapPropertyType(dto.type);
     const resolvedManagerId = actingManagerId || dto.managerId || null;
-    const resolvedOwnerId = actingOwnerId || dto.ownerId || null;
+    let resolvedOwnerId: string | null = actingOwnerId || dto.ownerId || null;
+
+    // A property manager may not pick an owner, but a property they register belongs
+    // to the owner portfolio they already manage. Inherit that owner only when it is
+    // unambiguous (every property the PM manages has the same single owner).
+    if (actingManagerId && !resolvedOwnerId && this.prisma.property.findMany) {
+      const managed = await this.prisma.property.findMany({
+        where: { managerId: actingManagerId, companyId: targetCompanyId, ownerId: { not: null } },
+        select: { ownerId: true },
+        distinct: ['ownerId'],
+        take: 2,
+      });
+      if (managed.length === 1) {
+        resolvedOwnerId = managed[0].ownerId;
+      }
+    }
 
     if (resolvedManagerId) {
       const mgr = await this.prisma.user.findFirst({
@@ -236,9 +251,9 @@ export class PropertiesService {
       data: {
         name: dto.name,
         address: dto.address,
-        city: dto.city || 'Austin',
-        state: dto.state || 'TX',
-        zip: dto.zip || '78701',
+        city: dto.city || '',
+        state: dto.state || '',
+        zip: dto.zip || '',
         type: typeEnum,
         totalUnits: dto.totalUnits || 0,
         occupiedUnits: dto.occupiedUnits || 0,

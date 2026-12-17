@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Platform,
   Switch,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -276,20 +275,8 @@ const ALL_CATEGORIES: MoreCategory[] = [
   },
   {
     id: 'ai_and_settings',
-    title: '🤖 AI Intelligence & Company Settings',
+    title: 'Company Settings',
     items: [
-      {
-        id: 'ai_assistant',
-        title: 'AI Portfolio Genius',
-        subtitle: 'Ask questions, query lease clauses & forecast revenue',
-        icon: 'sparkles',
-        iconColor: '#7C3AED',
-        iconBg: '#F5F3FF',
-        badge: 'AI Powered',
-        badgeColor: '#7C3AED',
-        actionType: 'modal',
-        modalKey: 'ai',
-      },
       {
         id: 'company_settings',
         title: 'Company Settings & Team Roles',
@@ -522,7 +509,7 @@ const TENANT_MENU_ITEMS: {
   {
     id: 'lease',
     title: 'My Lease Agreement',
-    subtitle: 'Rental terms, legal contract PDF, renewal request & AI Assistant',
+    subtitle: 'Rental terms, legal contract PDF & renewal request',
     icon: 'book',
     iconColor: '#2563EB',
     iconBg: '#DBEAFE',
@@ -544,7 +531,7 @@ const TENANT_MENU_ITEMS: {
   {
     id: 'maintenance',
     title: 'Maintenance & Repairs',
-    subtitle: 'Submit repair ticket, photo upload, preferred time slot & AI DIY',
+    subtitle: 'Submit repair ticket, photo upload & preferred time slot',
     icon: 'construct',
     iconColor: '#F59E0B',
     iconBg: '#FEF3C7',
@@ -618,9 +605,6 @@ function MoreScreenContent() {
   const [sendViaSms, setSendViaSms] = useState(true);
   const [sendViaEmail, setSendViaEmail] = useState(true);
 
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiAnswers, setAiAnswers] = useState<Array<{ q: string; a: string }>>([]);
 
   const handleAction = (item: MoreMenuItem) => {
     if (item.actionType === 'route' && item.route) {
@@ -628,23 +612,6 @@ function MoreScreenContent() {
     } else if (item.actionType === 'modal' && item.modalKey) {
       setActiveModal(item.modalKey);
     }
-  };
-
-  const handleAskAi = () => {
-    if (!aiPrompt.trim()) return;
-    const q = aiPrompt.trim();
-    setAiLoading(true);
-    setTimeout(() => {
-      setAiAnswers((prev) => [
-        ...prev,
-        {
-          q,
-          a: `AI Analysis for "${q}": Based on current ledger data, collections are trending 4.2% higher this month with a total of $7,000 recorded for Property 1. All tenant screening SLAs are meeting enterprise standards.`,
-        },
-      ]);
-      setAiPrompt('');
-      setAiLoading(false);
-    }, 700);
   };
 
   const handleSignOut = () => {
@@ -780,7 +747,7 @@ function MoreScreenContent() {
       <View style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <TouchableOpacity
-            onPress={() => drawerStore.open('AI Assistant')}
+            onPress={() => drawerStore.open()}
             activeOpacity={0.7}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={{
@@ -1674,81 +1641,13 @@ function MoreScreenContent() {
       </Modal>
 
       {/* ====================================================================
-          MODAL 3: AI PORTFOLIO GENIUS CHAT
-          ==================================================================== */}
-      <Modal
-        visible={activeModal === 'ai'}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setActiveModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { maxHeight: '92%' }]}>
-            <View style={styles.sheetHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[styles.dockIconCircle, { backgroundColor: '#F5F3FF' }]}>
-                  <Ionicons name="sparkles" size={18} color="#7C3AED" />
-                </View>
-                <View>
-                  <Text style={styles.sheetTitle}>AI Portfolio Genius</Text>
-                  <Text style={styles.sheetSub}>Real-time real-estate intelligence</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={styles.sheetCloseBtn}
-                onPress={() => setActiveModal(null)}
-              >
-                <Ionicons name="close" size={20} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
-              {aiAnswers.map((item, idx) => (
-                <View key={idx} style={styles.aiChatBubbleContainer}>
-                  <View style={styles.userChatBubble}>
-                    <Text style={styles.userChatText}>{item.q}</Text>
-                  </View>
-                  <View style={styles.aiReplyBubble}>
-                    <Ionicons name="sparkles" size={14} color="#7C3AED" style={{ marginRight: 6, marginTop: 2 }} />
-                    <Text style={styles.aiReplyText}>{item.a}</Text>
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={styles.aiInputRow}>
-              <TextInput
-                style={styles.aiInput}
-                placeholder="Ask AI anything about your properties..."
-                placeholderTextColor="#94A3B8"
-                value={aiPrompt}
-                onChangeText={setAiPrompt}
-              />
-              <TouchableOpacity
-                style={styles.aiSendBtn}
-                onPress={handleAskAi}
-                disabled={aiLoading}
-              >
-                {aiLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="send" size={16} color="#FFFFFF" />
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ====================================================================
           MODAL 4: GENERIC DETAIL SHEET (INSPECTIONS, LEASES, TAXES, SETTINGS, ETC.)
           ==================================================================== */}
       <Modal
         visible={
           activeModal !== null &&
           activeModal !== 'units' &&
-          activeModal !== 'broadcast' &&
-          activeModal !== 'ai'
+          activeModal !== 'broadcast'
         }
         animationType="slide"
         transparent={true}
@@ -2305,64 +2204,6 @@ const styles = StyleSheet.create({
     color: '#142544',
     fontSize: 13,
     fontWeight: '600',
-  },
-
-  // AI Chat styles
-  aiChatBubbleContainer: {
-    marginBottom: 12,
-  },
-  userChatBubble: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 10,
-    alignSelf: 'flex-end',
-    maxWidth: '85%',
-    marginBottom: 6,
-  },
-  userChatText: {
-    color: '#1765F5',
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  aiReplyBubble: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#DCE6F5',
-  },
-  aiReplyText: {
-    color: '#142544',
-    fontSize: 12.5,
-    lineHeight: 18,
-    flex: 1,
-  },
-  aiInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-  },
-  aiInput: {
-    flex: 1,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#DCE6F5',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
-    fontSize: 13,
-    color: '#142544',
-  },
-  aiSendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#7C3AED',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   // Generic Module Box

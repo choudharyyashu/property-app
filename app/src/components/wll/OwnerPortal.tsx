@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
-import { apiFetch } from '@/config/api';
+import { apiFetch, downloadBackendFile } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert } from '@/utils/crossAlert';
@@ -677,6 +677,16 @@ export function OwnerPortalContent({
     });
   }, []);
 
+  // Messaging lives in the backend-backed Communications hub; the old in-portal
+  // channel view only kept messages in local state, so route there instead.
+  useEffect(() => {
+    if (activeMenu === 'messages') {
+      setActiveMenuState('dashboard');
+      roleStore.setOwnerMenu('dashboard');
+      router.push('/communications' as any);
+    }
+  }, [activeMenu]);
+
   const setActiveMenu = (menu: OwnerPortalMenu) => {
     setActiveMenuState(menu);
     roleStore.setOwnerMenu(menu);
@@ -886,17 +896,17 @@ export function OwnerPortalContent({
         (u) => u.property.trim().toLowerCase() === p.name.trim().toLowerCase()
       );
       const mappedUnits: OwnerUnit[] = pUnits.map((u) => {
-        const rentNum = Number(u.rent.replace(/[^0-9.]/g, '')) || 1500;
+        const rentNum = Number(String(u.rent || '').replace(/[^0-9.]/g, '')) || 0;
         return {
           unit: u.unitNumber,
-          sqft: `${u.sqft || 850} sq ft`,
+          sqft: u.sqft ? `${u.sqft} sq ft` : '—',
           typeBeds: `${u.beds} Bed • ${u.baths} Bath`,
           rent: rentNum,
           deposit: rentNum,
           status: u.status === 'Occupied' ? 'Occupied' : 'Vacant',
           resident: u.tenant || 'Vacant',
-          leaseStart: u.leaseStart || '2026-01-01',
-          leaseEnd: u.leaseEnd || '2026-12-31',
+          leaseStart: u.leaseStart || '—',
+          leaseEnd: u.leaseEnd || '—',
         };
       });
 
@@ -904,12 +914,12 @@ export function OwnerPortalContent({
         id: p.id,
         name: p.name,
         type: (p.type || 'COMMERCIAL').toUpperCase(),
-        address: p.address || 'Address on file',
-        sqft: p.sqft ? `${p.sqft} sq ft` : '10,000 sq ft',
-        yearBuilt: p.yearBuilt ? `Built ${p.yearBuilt}` : 'Built 2021',
-        share: p.ownershipPct ? `${p.ownershipPct}% Share` : '100% Share',
-        valuation: p.currentValue ? `$${Number(p.currentValue.replace(/[^0-9.]/g, '')).toLocaleString()}` : '$1,200,000',
-        managementCompany: p.mgmtCompany || 'Apex Property Management',
+        address: p.address || '—',
+        sqft: p.sqft ? `${p.sqft} sq ft` : '— sq ft',
+        yearBuilt: p.yearBuilt ? `Built ${p.yearBuilt}` : 'Year built —',
+        share: p.ownershipPct ? `${p.ownershipPct}% Share` : '— Share',
+        valuation: p.currentValue ? `$${Number(String(p.currentValue).replace(/[^0-9.]/g, '')).toLocaleString()}` : '—',
+        managementCompany: p.mgmtCompany || (p as any).manager || '—',
         units:
           mappedUnits.length > 0
             ? mappedUnits
@@ -927,11 +937,26 @@ export function OwnerPortalContent({
   const [addPropName, setAddPropName] = useState('');
   const [addPropType, setAddPropType] = useState('COMMERCIAL');
   const [addPropAddress, setAddPropAddress] = useState('');
-  const [addPropSqft, setAddPropSqft] = useState('10,000 sq ft');
-  const [addPropYear, setAddPropYear] = useState('Built 2020');
-  const [addPropShare, setAddPropShare] = useState('100% Share');
-  const [addPropRent, setAddPropRent] = useState('7000');
-  const [addPropValuation, setAddPropValuation] = useState('$1,200,000');
+  const [addPropShare] = useState('100% Share');
+  const [addPropCity, setAddPropCity] = useState('');
+  const [addPropState, setAddPropState] = useState('');
+  const [addPropZip, setAddPropZip] = useState('');
+  const [addPropManagerId, setAddPropManagerId] = useState('');
+  const [ownerManagers, setOwnerManagers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  useEffect(() => {
+    if (!showAddPropModal) return;
+    apiFetch('/api/v1/users?role=PROPERTY_MANAGER')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        if (Array.isArray(rows)) {
+          setOwnerManagers(
+            rows.map((u: any) => ({ id: String(u.id), name: u.fullName || u.name || u.email, email: u.email || '' })),
+          );
+        }
+      })
+      .catch(() => {});
+  }, [showAddPropModal]);
+
   const [selectedStatement, setSelectedStatement] = useState<StatementRecord | null>(null);
   const [selectedMaintenance, setSelectedMaintenance] = useState<MaintenanceRecord | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -1011,6 +1036,7 @@ export function OwnerPortalContent({
     name: string;
     size: string;
     type: string;
+    file: any;
   } | null>(null);
   const [uploadDocTitle, setUploadDocTitle] = useState('');
   const [uploadCategory, setUploadCategory] = useState<string>('Statements');
@@ -1087,19 +1113,19 @@ export function OwnerPortalContent({
 
   // Profile Form States & 3-Mode Flow (View, Edit, Password)
   const [profileMode, setProfileMode] = useState<'view' | 'edit' | 'password'>('view');
-  const [firstName, setFirstName] = useState('Owner');
-  const [lastName, setLastName] = useState('User');
-  const profileName = `${firstName} ${lastName}`;
-  const [profileEmail, setProfileEmail] = useState('ownerd2@gmail.com');
-  const [profilePhone, setProfilePhone] = useState('1234567891');
-  const [profileAddress, setProfileAddress] = useState('742 Evergreen Terrace, New York, NY');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const profileName = `${firstName} ${lastName}`.trim() || 'Owner';
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileAddress, setProfileAddress] = useState('');
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
 
   // Edit Mode Buffer States
-  const [editFirstName, setEditFirstName] = useState('Owner');
-  const [editLastName, setEditLastName] = useState('User');
-  const [editPhone, setEditPhone] = useState('1234567891');
-  const [editAddress, setEditAddress] = useState('742 Evergreen Terrace, New York, NY');
+  const [editFirstName, setEditFirstName] = useState('');
+  const [editLastName, setEditLastName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAddress, setEditAddress] = useState('');
 
   // Mode 3: Password Reset States
   const [currentPassword, setCurrentPassword] = useState('');
@@ -1111,14 +1137,48 @@ export function OwnerPortalContent({
   const [showConfirmPw, setShowConfirmPw] = useState(false);
 
   // ACH Direct Deposit States & Modal
-  const [bankName, setBankName] = useState('Checking Account');
-  const [bankAccount, setBankAccount] = useState('XXXX XXXX 9822');
-  const [routingStatus, setRoutingStatus] = useState<'VERIFIED' | 'PENDING'>('VERIFIED');
+  const [bankName, setBankName] = useState('Not configured');
+  const [bankAccount, setBankAccount] = useState('—');
+  const [routingStatus, setRoutingStatus] = useState<'VERIFIED' | 'PENDING'>('PENDING');
   const [showAchModal, setShowAchModal] = useState(false);
-  const [editBankInstitution, setEditBankInstitution] = useState('Chase Bank NA');
+  const [editBankInstitution, setEditBankInstitution] = useState('');
   const [editBankType, setEditBankType] = useState('Checking Account');
-  const [editRoutingNumber, setEditRoutingNumber] = useState('021000021');
-  const [editAccountNumber, setEditAccountNumber] = useState('9822');
+  const [editRoutingNumber, setEditRoutingNumber] = useState('');
+  const [editAccountNumber, setEditAccountNumber] = useState('');
+  const [isSavingAch, setIsSavingAch] = useState(false);
+
+  // Hydrate owner profile + payout account from the backend (no hardcoded defaults)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/v1/auth/me');
+        if (!res.ok || !active) return;
+        const me = await res.json();
+        const parts = String(me?.fullName || '').trim().split(/\s+/).filter(Boolean);
+        const fn = parts[0] || '';
+        const ln = parts.slice(1).join(' ');
+        setFirstName(fn);
+        setLastName(ln);
+        setEditFirstName(fn);
+        setEditLastName(ln);
+        setProfileEmail(String(me?.email || ''));
+        setProfilePhone(String(me?.phone || ''));
+        setEditPhone(String(me?.phone || ''));
+        const payout = String(me?.payoutBankAccount || '').trim();
+        if (payout) {
+          const [typePart, ...rest] = payout.split(' • ');
+          setBankName(rest.length ? typePart : 'Bank Account');
+          setBankAccount(rest.length ? rest.join(' • ') : payout);
+        }
+      } catch {
+        // Leave empty placeholders when the profile cannot be loaded
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const unreadNotifsCount = notifications.filter((n) => !n.read).length;
 
@@ -1857,7 +1917,7 @@ export function OwnerPortalContent({
                       {language === 'ES' ? 'Empresa de Administración' : 'Management Company'}
                     </Text>
                     <Text style={[styles.specVal, { color: '#1765F5', fontWeight: '700' }]}>
-                      {selectedProperty.managementCompany || 'Apex Property Management'}
+                      {selectedProperty.managementCompany || '—'}
                     </Text>
                   </View>
                 </View>
@@ -2097,67 +2157,70 @@ export function OwnerPortalContent({
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formFieldLabel}>
-                      {language === 'ES' ? 'SUPERFICIE' : 'SQUARE FEET'}
-                    </Text>
+                  <View style={{ flex: 2 }}>
+                    <Text style={styles.formFieldLabel}>CITY *</Text>
                     <TextInput
                       style={styles.formInput}
-                      placeholder="e.g. 5,400 sq ft"
+                      placeholder="e.g. Jaipur"
                       placeholderTextColor="#94A3B8"
-                      value={addPropSqft}
-                      onChangeText={setAddPropSqft}
+                      value={addPropCity}
+                      onChangeText={setAddPropCity}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formFieldLabel}>
-                      {language === 'ES' ? 'AÑO CONSTRUIDO' : 'YEAR BUILT'}
-                    </Text>
+                    <Text style={styles.formFieldLabel}>STATE *</Text>
                     <TextInput
                       style={styles.formInput}
-                      placeholder="e.g. Built 2021"
+                      placeholder="e.g. RJ"
                       placeholderTextColor="#94A3B8"
-                      value={addPropYear}
-                      onChangeText={setAddPropYear}
+                      value={addPropState}
+                      onChangeText={setAddPropState}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.formFieldLabel}>ZIP</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="e.g. 302001"
+                      placeholderTextColor="#94A3B8"
+                      value={addPropZip}
+                      onChangeText={setAddPropZip}
                     />
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formFieldLabel}>
-                      {language === 'ES' ? 'RENTA OBJETIVO ($)' : 'TARGET MONTHLY RENT ($)'}
-                    </Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="4500"
-                      keyboardType="numeric"
-                      placeholderTextColor="#94A3B8"
-                      value={addPropRent}
-                      onChangeText={setAddPropRent}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formFieldLabel}>
-                      {language === 'ES' ? 'VALORACIÓN ($)' : 'MARKET VALUATION ($)'}
-                    </Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="$950,000"
-                      placeholderTextColor="#94A3B8"
-                      value={addPropValuation}
-                      onChangeText={setAddPropValuation}
-                    />
-                  </View>
+                <Text style={styles.formFieldLabel}>PROPERTY MANAGER</Text>
+                <View style={styles.propTypeSelectorRow}>
+                  {[{ id: '', name: 'Assign later', email: '' }, ...ownerManagers].map((m) => (
+                    <TouchableOpacity
+                      key={m.id || 'none'}
+                      style={[
+                        styles.propTypeSelectPill,
+                        addPropManagerId === m.id && styles.propTypeSelectPillActive,
+                      ]}
+                      onPress={() => setAddPropManagerId(m.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.propTypeSelectText,
+                          addPropManagerId === m.id && styles.propTypeSelectTextActive,
+                        ]}
+                      >
+                        {m.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
 
                 <TouchableOpacity
                   style={styles.submitAddPropBtn}
                   onPress={async () => {
-                    if (!addPropName.trim()) {
-                      Alert.alert(
+                    if (!addPropName.trim() || !addPropAddress.trim() || !addPropCity.trim() || !addPropState.trim()) {
+                      showAlert(
                         language === 'ES' ? 'Requerido' : 'Required',
-                        language === 'ES' ? 'Por favor ingrese un nombre de propiedad.' : 'Please enter a Property Name.'
+                        language === 'ES'
+                          ? 'Ingrese nombre, dirección, ciudad y estado.'
+                          : 'Please enter the property name, street address, city and state.'
                       );
                       return;
                     }
@@ -2166,15 +2229,18 @@ export function OwnerPortalContent({
                         method: 'POST',
                         body: JSON.stringify({
                           name: addPropName.trim(),
-                          address: addPropAddress.trim() || 'Address on file',
+                          address: addPropAddress.trim(),
+                          city: addPropCity.trim(),
+                          state: addPropState.trim(),
+                          zip: addPropZip.trim() || undefined,
                           type: addPropType,
-                          monthlyRevenue: Number(addPropRent) || 0,
+                          ...(addPropManagerId ? { managerId: addPropManagerId } : {}),
                         }),
                       });
                       if (!res.ok) {
                         const err = await res.json().catch(() => ({}));
                         const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not create property.';
-                        Alert.alert('Create Property Failed', msg);
+                        showAlert('Create Property Failed', msg);
                         return;
                       }
                       const created = await res.json();
@@ -2183,11 +2249,12 @@ export function OwnerPortalContent({
                         name: created.name || addPropName.trim(),
                         type: String(created.type || addPropType).toUpperCase(),
                         address: created.address || addPropAddress.trim() || 'Address on file',
-                        sqft: addPropSqft.trim() || '6,000 sq ft',
-                        yearBuilt: addPropYear.trim() || 'Built 2022',
+                        sqft: '—',
+                        yearBuilt: '—',
                         share: addPropShare,
-                        valuation: addPropValuation.trim() || '$1,000,000',
-                        managementCompany: created.manager || 'Unassigned',
+                        valuation: '—',
+                        managementCompany:
+                          ownerManagers.find((m) => m.id === created.managerId)?.name || created.manager || 'Unassigned',
                         units: [],
                       };
                       setPropertiesList((prev) => [newProp, ...prev]);
@@ -2198,14 +2265,18 @@ export function OwnerPortalContent({
                       setShowAddPropModal(false);
                       setAddPropName('');
                       setAddPropAddress('');
-                      Alert.alert(
+                      setAddPropCity('');
+                      setAddPropState('');
+                      setAddPropZip('');
+                      setAddPropManagerId('');
+                      showAlert(
                         language === 'ES' ? 'Éxito' : 'Success',
                         language === 'ES'
                           ? `"${newProp.name}" ha sido agregada a su portafolio.`
                           : `"${newProp.name}" added to your portfolio.`
                       );
                     } catch {
-                      Alert.alert('Network Error', 'Could not reach server to create property.');
+                      showAlert('Network Error', 'Could not reach server to create property.');
                     }
                   }}
                   activeOpacity={0.85}
@@ -2513,8 +2584,7 @@ export function OwnerPortalContent({
             <TouchableOpacity
               style={styles.ownerQuickActionItem}
               onPress={() => {
-                setActiveMenu('messages');
-                setShowComposeModal(true);
+                router.push('/communications' as any);
               }}
               activeOpacity={0.7}
             >
@@ -3104,7 +3174,7 @@ export function OwnerPortalContent({
                 <View style={styles.assetMetricCol}>
                   <Text style={styles.assetMetricColLabel}>MANAGEMENT</Text>
                   <Text style={styles.assetMetricColValNavy} numberOfLines={1}>
-                    {prop.managementCompany?.split(' ')[0] || 'Apex'} PM
+                    {prop.managementCompany || '—'}
                   </Text>
                   <Text style={[styles.assetMetricColSub, { color: '#059669', fontWeight: '600' }]}>
                     Active Contract
@@ -4983,7 +5053,7 @@ export function OwnerPortalContent({
                     onPress={() => {
                       Alert.alert(
                         'ACH Payout Voucher 🖨️',
-                        `Official Remittance Slip #${d.distNo}\nAmount: ${formatCurrency(d.amount)}\nMethod: ${d.method}\nDestination: ${d.bank}\nFederal Trace ID: ${d.traceId || 'ACH-TRC-9918230'}\nReady for print and tax filing.`
+                        `Official Remittance Slip #${d.distNo}\nAmount: ${formatCurrency(d.amount)}\nMethod: ${d.method}\nDestination: ${d.bank}\nFederal Trace ID: ${d.traceId || '—'}\nReady for print and tax filing.`
                       );
                     }}
                     activeOpacity={0.8}
@@ -5035,7 +5105,7 @@ export function OwnerPortalContent({
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Federal Trace ID:</Text>
-                      <Text style={styles.receiptDetailValueCode}>{selectedDistReceipt.traceId || 'ACH-TRC-9918230192'}</Text>
+                      <Text style={styles.receiptDetailValueCode}>{selectedDistReceipt.traceId || '—'}</Text>
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Property Source:</Text>
@@ -5043,7 +5113,7 @@ export function OwnerPortalContent({
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Originator:</Text>
-                      <Text style={styles.receiptDetailValue}>Apex Property Management LLC</Text>
+                      <Text style={styles.receiptDetailValue}>{selectedDistReceipt.property || '—'}</Text>
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Beneficiary:</Text>
@@ -5055,7 +5125,7 @@ export function OwnerPortalContent({
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Clearing Date:</Text>
-                      <Text style={styles.receiptDetailValue}>{selectedDistReceipt.date} • 09:14 AM EST</Text>
+                      <Text style={styles.receiptDetailValue}>{selectedDistReceipt.date}</Text>
                     </View>
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptDetailLabel}>Disbursement Memo:</Text>
@@ -5823,48 +5893,65 @@ export function OwnerPortalContent({
   // 7️⃣ DOCUMENTS VIEW
   // ==========================================================================
   function renderDocumentsPage() {
-    const handleDownloadDocument = (doc: DocumentRecord) => {
+    const handleDownloadDocument = async (doc: DocumentRecord) => {
       if (doc.noFile) {
-        Alert.alert(
-          'No Document File',
-          'Please contact your property manager to upload a copy.'
-        );
+        showAlert('No Document File', 'Please contact your property manager to upload a copy.');
         return;
       }
       setDownloadingDocId(doc.id);
-      setTimeout(() => {
+      try {
+        await downloadBackendFile(`/api/v1/documents/${doc.id}/download`, doc.name);
+      } catch (err) {
+        showAlert('Download Failed', (err as Error)?.message || 'Unable to download file.');
+      } finally {
         setDownloadingDocId(null);
-        Alert.alert(
-          'Document Downloaded Successfully ✓',
-          `File: ${doc.name} (${doc.size})\nCategory: ${doc.category}\n\nDownloaded from secure Cloudinary server and saved to your device's Downloads folder.`
-        );
-      }, 700);
+      }
     };
 
-    const handleUploadDocument = () => {
-      if (!uploadFileObj) {
-        Alert.alert('File Required', 'Please click or drag a file into the upload dropzone.');
+    const handleUploadDocument = async () => {
+      if (isUploadingDoc) return;
+      if (!uploadFileObj?.file) {
+        showAlert('File Required', 'Please select a PDF, PNG, JPEG, or WEBP file to upload.');
         return;
       }
       const finalTitle =
         uploadDocTitle.trim() ||
         uploadFileObj.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ');
+      const extMatch = uploadFileObj.name.match(/\.([a-zA-Z0-9]+)$/);
+      const fileName = /\.[a-zA-Z0-9]{2,5}$/.test(finalTitle)
+        ? finalTitle
+        : `${finalTitle}${extMatch ? `.${extMatch[1].toLowerCase()}` : ''}`;
       const finalCategory =
         uploadCategory === 'Other'
           ? uploadCustomCat.trim() || 'Other Documents'
           : uploadCategory;
 
       setIsUploadingDoc(true);
-      setTimeout(() => {
-        setIsUploadingDoc(false);
+      try {
+        const formData = new FormData();
+        formData.append('file', uploadFileObj.file);
+        formData.append('name', fileName);
+        formData.append('category', finalCategory);
+        const res = await apiFetch('/api/v1/documents/upload', {
+          method: 'POST',
+          body: formData as any,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Upload failed.';
+          showAlert('Upload Failed', msg);
+          return;
+        }
+        const saved = await res.json();
         const newDoc: DocumentRecord = {
-          id: `doc-${Date.now()}`,
-          name: uploadFileObj.name,
-          title: finalTitle,
-          category: finalCategory,
-          date: new Date().toISOString().split('T')[0],
-          size: uploadFileObj.size,
-          fileType: uploadFileObj.type.includes('image') ? 'img' : 'pdf',
+          id: String(saved.id),
+          name: String(saved.name || fileName),
+          title: String(saved.name || finalTitle),
+          category: String(saved.category || finalCategory),
+          date: String(saved.createdAt || new Date().toISOString()).slice(0, 10),
+          size: String(saved.fileSize || uploadFileObj.size),
+          fileType: String(saved.mimeType || uploadFileObj.type).includes('image') ? 'img' : 'pdf',
+          fileUrl: saved.fileUrl || undefined,
         };
         setDocumentsList((prev) => [newDoc, ...prev]);
         setShowDocUploadModal(false);
@@ -5872,22 +5959,42 @@ export function OwnerPortalContent({
         setUploadDocTitle('');
         setUploadCategory('Statements');
         setUploadCustomCat('');
-        Alert.alert(
-          'Document Uploaded Successfully 🎉',
-          `File: ${newDoc.name} (${newDoc.size})\nTitle: "${newDoc.title}"\nCategory: ${newDoc.category}\n\nSecurely synced to Cloudinary vault and recorded in database.`
-        );
-      }, 850);
+        showAlert('Document Uploaded', `"${newDoc.name}" was saved to your document vault.`);
+      } catch (err) {
+        showAlert('Upload Failed', (err as Error)?.message || 'Could not reach the server.');
+      } finally {
+        setIsUploadingDoc(false);
+      }
     };
 
-    const handlePickSampleFile = (
-      fileName: string,
-      fileSize: string,
-      fileType: string
-    ) => {
-      setUploadFileObj({ name: fileName, size: fileSize, type: fileType });
-      if (!uploadDocTitle.trim()) {
-        setUploadDocTitle(fileName.replace(/\.[^/.]+$/, '').replace(/_/g, ' '));
+    const handlePickOwnerFile = () => {
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.pdf,.png,.jpg,.jpeg,.webp';
+        input.onchange = (e: any) => {
+          const file = e?.target?.files?.[0];
+          if (!file) return;
+          if (file.size > 15 * 1024 * 1024) {
+            showAlert('File Too Large', 'Maximum allowed document size is 15 MB.');
+            return;
+          }
+          const sizeLabel =
+            file.size < 1024 * 1024
+              ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+              : `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+          setUploadFileObj({ name: file.name, size: sizeLabel, type: file.type || '', file });
+          if (!uploadDocTitle.trim()) {
+            setUploadDocTitle(file.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' '));
+          }
+        };
+        input.click();
+        return;
       }
+      showAlert(
+        'File Upload',
+        'Document picker on mobile requires expo-document-picker. Please upload via the Web portal.',
+      );
     };
 
     const getDocCategoryBadgeStyle = (cat: string) => {
@@ -6525,42 +6632,7 @@ export function OwnerPortalContent({
                   uploadFileObj && styles.dropzoneBoxSelected,
                 ]}
                 activeOpacity={0.85}
-                onPress={() => {
-                  Alert.alert(
-                    'Select Document File',
-                    'Choose a file to attach from your device storage:',
-                    [
-                      {
-                        text: 'Roof_Replacement_Warranty.pdf (2.45 MB)',
-                        onPress: () =>
-                          handlePickSampleFile(
-                            'Roof_Replacement_Warranty.pdf',
-                            '2.45 MB',
-                            'application/pdf'
-                          ),
-                      },
-                      {
-                        text: '2026_Liability_Insurance_Signed.pdf (1.80 MB)',
-                        onPress: () =>
-                          handlePickSampleFile(
-                            '2026_Liability_Insurance_Signed.pdf',
-                            '1.80 MB',
-                            'application/pdf'
-                          ),
-                      },
-                      {
-                        text: 'Kitchen_Remodel_Photos.jpg (3.20 MB)',
-                        onPress: () =>
-                          handlePickSampleFile(
-                            'Kitchen_Remodel_Photos.jpg',
-                            '3.20 MB',
-                            'image/jpeg'
-                          ),
-                      },
-                      { text: 'Cancel', style: 'cancel' },
-                    ]
-                  );
-                }}
+                onPress={handlePickOwnerFile}
               >
                 {uploadFileObj ? (
                   <View style={styles.dropzoneSelectedContent}>
@@ -6573,7 +6645,7 @@ export function OwnerPortalContent({
                       {uploadFileObj.name}
                     </Text>
                     <Text style={styles.dropzoneFileSize}>
-                      {uploadFileObj.size} • Ready for Cloudinary Upload
+                      {uploadFileObj.size} • Ready to upload
                     </Text>
                     <View style={styles.dropzoneChangePill}>
                       <Text style={styles.dropzoneChangeText}>
@@ -6594,7 +6666,7 @@ export function OwnerPortalContent({
                       Drag and drop file here or click to browse
                     </Text>
                     <Text style={styles.dropzoneSubText}>
-                      PDF, PNG, JPG up to 5MB
+                      PDF, PNG, JPG, WEBP up to 15MB
                     </Text>
                   </View>
                 )}
@@ -7907,35 +7979,59 @@ export function OwnerPortalContent({
     };
 
     const handleOpenAchModal = () => {
-      setEditBankType(bankName);
-      setEditBankInstitution('Chase Bank NA');
-      setEditRoutingNumber('021000021');
-      setEditAccountNumber(bankAccount.replace(/\D/g, '') || '9822');
+      setEditBankType(bankName === 'Not configured' ? 'Checking Account' : bankName);
+      setEditBankInstitution('');
+      setEditRoutingNumber('');
+      setEditAccountNumber('');
       setShowAchModal(true);
     };
 
-    const handleSaveAchAccount = () => {
+    const handleSaveAchAccount = async () => {
       if (!editRoutingNumber.trim() || editRoutingNumber.trim().length !== 9) {
-        Alert.alert('Invalid Routing Number', 'US ABA Routing Transit Number must be exactly 9 digits.');
+        showAlert('Invalid Routing Number', 'US ABA Routing Transit Number must be exactly 9 digits.');
         return;
       }
       if (!editAccountNumber.trim() || editAccountNumber.trim().length < 4) {
-        Alert.alert('Invalid Account Number', 'Please enter a valid account number with at least 4 digits.');
+        showAlert('Invalid Account Number', 'Please enter a valid account number with at least 4 digits.');
         return;
       }
+      if (isSavingAch) return;
       const last4 = editAccountNumber.trim().slice(-4);
-      setBankName(editBankType);
-      setBankAccount(`XXXX XXXX ${last4}`);
-      setRoutingStatus('VERIFIED');
-      setShowAchModal(false);
-      setProfileSuccessMsg('ACH Direct Deposit bank account successfully updated.');
-      Alert.alert(
-        'Bank Account Verified',
-        `Your payout method has been updated to ${editBankType} ending in ${last4}.\n\nRouting status: VERIFIED.`
-      );
-      setTimeout(() => {
-        setProfileSuccessMsg(null);
-      }, 4000);
+      const institution = editBankInstitution.trim();
+      const masked = `${institution ? `${institution} ` : ''}XXXX XXXX ${last4}`;
+      // Only the masked account label is stored; full account/routing numbers never leave the device.
+      const payoutLabel = `${editBankType} • ${masked}`;
+      setIsSavingAch(true);
+      try {
+        const res = await apiFetch('/api/v1/auth/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ payoutBankAccount: payoutLabel }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          const msg = Array.isArray(err?.message) ? err.message[0] : err?.message || 'Could not save payout account.';
+          showAlert('Save Failed', msg);
+          return;
+        }
+        setBankName(editBankType);
+        setBankAccount(masked);
+        setRoutingStatus('PENDING');
+        setShowAchModal(false);
+        setEditAccountNumber('');
+        setEditRoutingNumber('');
+        setProfileSuccessMsg('Payout account saved. Verification is pending with your property manager.');
+        showAlert(
+          'Payout Account Saved',
+          `${editBankType} ending in ${last4} was saved to your profile.\n\nVerification status: PENDING.`
+        );
+        setTimeout(() => {
+          setProfileSuccessMsg(null);
+        }, 4000);
+      } catch {
+        showAlert('Network Error', 'Unable to reach the server to save your payout account.');
+      } finally {
+        setIsSavingAch(false);
+      }
     };
 
     return (

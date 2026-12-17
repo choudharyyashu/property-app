@@ -17,6 +17,13 @@ import { PrismaClient } from '@prisma/client';
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
+  constructor() {
+    // Prisma's default interactive-transaction timeout (5s) is too short when the
+    // database is remote (e.g. Railway): each round trip can take 1-2s, so a
+    // 3-4 query transaction expires mid-way with P2028 and is rolled back.
+    super({ transactionOptions: { maxWait: 10_000, timeout: 30_000 } });
+  }
+
   async onModuleInit(): Promise<void> {
     try {
       await this.$connect();

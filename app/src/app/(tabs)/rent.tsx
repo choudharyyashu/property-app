@@ -30,6 +30,11 @@ import {
   selectOldestOpenInvoice,
 } from '@/utils/paymentAllocations';
 
+function todayDmy(): string {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+}
+
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
 
 interface RecordedPaymentItem {
@@ -202,6 +207,19 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     );
   };
 
+  // The resident pickers (Record Payment, Create Invoice) read tenants from pmStore,
+  // which is otherwise only filled by the Tenants/Properties screens. Load them here
+  // too so this screen works when opened directly.
+  useEffect(() => {
+    if (pmStore.getTenants().length > 0) return;
+    apiFetch('/api/v1/tenants')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data)) pmStore.setTenants(data);
+      })
+      .catch(() => {});
+  }, []);
+
   // Hydrate payments, invoices, leases & audit ledger from backend API when authenticated
   useEffect(() => {
     (async () => {
@@ -241,8 +259,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                 unitLocation: 'Unit',
                 amount: Number(p.amount || 0),
                 channel: p.method || 'ACH Direct',
-                paymentDate: p.paidDate || '2026-11-30',
-                dueDateRef: p.paidDate || '2026-11-30',
+                paymentDate: p.paidDate || '—',
+                dueDateRef: p.paidDate || '—',
                 referenceNo: p.referenceNo || p.id,
                 rentAlloc: Number(p.amount || 0),
                 utilitiesAlloc: 0,
@@ -343,8 +361,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
               : c.description?.includes('Card')
                 ? 'Credit / Debit Card'
                 : 'Cash',
-          paymentDate: c.date || '2026-10-25',
-          dueDateRef: c.date || '2026-10-25',
+          paymentDate: c.date || '—',
+          dueDateRef: c.date || '—',
           referenceNo: `REF-${c.id.toUpperCase()}`,
           rentAlloc: c.payment || 0,
           utilitiesAlloc: 0,
@@ -566,75 +584,93 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     );
   };
 
-  const handleRunLateFeeRulesEngine = () => {
+  const handleRunLateFeeRulesEngine = async () => {
+    // Only invoices that exist in the backend can be evaluated; the policy (grace period,
+    // flat/percentage fee) comes from the company settings via the late-fee preview API.
     const overdueCandidates = invoicesList.filter(
       (inv) =>
-        (inv.status === 'Sent' || inv.status === 'Unpaid') && !inv.isLateFee
+        (inv.status === 'Sent' || inv.status === 'Unpaid' || inv.status === 'Overdue') &&
+        !inv.isLateFee &&
+        !String(inv.id).startsWith('inv-') &&
+        !String(inv.id).startsWith('late-')
     );
 
     if (overdueCandidates.length === 0) {
-      Alert.alert(
+      showAlert(
         'Late Fee Engine',
-        'No unpaid "Sent" invoices past the 5-day Grace Period found. Run "Auto-Billing Cron" or "+ Create Invoice" first.'
+        'No unpaid invoices from the server were found to evaluate.'
       );
       return;
     }
 
-    const lateFeeInvoices: CreatedInvoiceItem[] = [];
-    const lateFeeLedgerEntries: LedgerEntryItem[] = [];
+    let created = 0;
+    let notDue = 0;
+    const failures: string[] = [];
+    const todayIso = new Date().toISOString().slice(0, 10);
 
-    const updatedExisting = invoicesList.map((inv) => {
-      if (
-        (inv.status === 'Sent' || inv.status === 'Unpaid') &&
-        !inv.isLateFee
-      ) {
-        const lateInvNo = `LATE-${Math.floor(1000 + Math.random() * 9000)}`;
-        const lateFeeAmt = 50; // Flat $50 rule
-        lateFeeInvoices.push({
-          id: `late-${Date.now()}-${inv.id}`,
-          invoiceNo: lateInvNo,
-          tenant: inv.tenant,
-          unitLocation: inv.unitLocation,
-          dueDate: inv.dueDate,
-          sortOrder: inv.sortOrder + 0.5,
-          lineItemsCount: 1,
-          lineItemsSummary: `Automated Late Fee (Grace Period 5d Exceeded on ${inv.invoiceNo})`,
-          totalAmount: lateFeeAmt,
-          paidAmount: 0,
-          balanceAmount: lateFeeAmt,
-          notes: 'Auto-dispatched past 5-day grace period ($50 Flat Fee)',
-          isLateFee: true,
-          agingBucket: '0-30 Days',
-          status: 'Overdue',
+    for (const inv of overdueCandidates) {
+      try {
+        const previewRes = await apiFetch(`/api/v1/invoices/${inv.id}/late-fee-preview`);
+        if (!previewRes.ok) {
+          failures.push(inv.invoiceNo);
+          continue;
+        }
+        const preview = await previewRes.json();
+        const fee = Number(preview?.feeAmount || 0);
+        if (!preview?.isOverdue || fee <= 0) {
+          notDue += 1;
+          continue;
+        }
+        const lease = leasesMapRef.current[String(inv.tenant || '').toLowerCase()];
+        if (!lease?.leaseId) {
+          failures.push(inv.invoiceNo);
+          continue;
+        }
+        const createRes = await apiFetch('/api/v1/invoices', {
+          method: 'POST',
+          body: JSON.stringify({
+            leaseId: lease.leaseId,
+            invoiceNo: `LATE-${inv.invoiceNo}`,
+            amount: fee,
+            dueDate: todayIso,
+          }),
         });
-
-        lateFeeLedgerEntries.push({
-          id: `led-late-${Date.now()}-${inv.id}`,
-          date: '06-10-2026',
-          resident: inv.tenant,
-          unit: inv.unitLocation,
-          description: `Late Fee Invoice ${lateInvNo} (5d Grace Period Expired)`,
-          entryType: 'DEBIT (Charge)',
-          charge: lateFeeAmt,
-          payment: 0,
-          balance: getTenantPendingBalance(inv.tenant) + lateFeeAmt,
-        });
-
-        return {
-          ...inv,
-          status: 'Overdue' as InvoiceStatusType,
-        };
+        if (!createRes.ok) {
+          failures.push(inv.invoiceNo);
+          continue;
+        }
+        const saved = await createRes.json().catch(() => ({}));
+        created += 1;
+        setInvoicesList((prev) => [
+          {
+            id: String(saved?.id || `late-${inv.id}`),
+            invoiceNo: String(saved?.invoiceNo || `LATE-${inv.invoiceNo}`),
+            tenant: inv.tenant,
+            unitLocation: inv.unitLocation,
+            dueDate: todayIso,
+            sortOrder: inv.sortOrder + 0.5,
+            lineItemsCount: 1,
+            lineItemsSummary: `Late fee on ${inv.invoiceNo} (${preview?.daysPastDue ?? '?'} days past due)`,
+            totalAmount: fee,
+            paidAmount: 0,
+            balanceAmount: fee,
+            notes: 'Late fee calculated from company late-fee policy',
+            isLateFee: true,
+            agingBucket: '0-30 Days',
+            status: 'Sent',
+          },
+          ...prev,
+        ]);
+      } catch {
+        failures.push(inv.invoiceNo);
       }
-      return inv;
-    });
+    }
 
-    setInvoicesList([...lateFeeInvoices, ...updatedExisting]);
-    setLedgerList((prev) => [...lateFeeLedgerEntries, ...prev]);
-    setLateFeeInvoicesCount((prev) => prev + lateFeeInvoices.length);
-
-    Alert.alert(
+    if (created > 0) setLateFeeInvoicesCount((prev) => prev + created);
+    showAlert(
       'Late Fee Rules Applied',
-      `• ${overdueCandidates.length} invoice(s) past 5-day Grace Period marked as "Overdue"\n• ${lateFeeInvoices.length} Automated Late Fee Invoice(s) ($50 Flat Fee) dispatched.`
+      `• ${created} late fee invoice(s) created on the server\n• ${notDue} invoice(s) still within the grace period` +
+        (failures.length ? `\n• Could not process: ${failures.join(', ')}` : '')
     );
   };
 
@@ -873,7 +909,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     const chosenTenant =
       payTenant === 'Select Resident...' ? '' : payTenant;
     if (!chosenTenant) {
-      Alert.alert('Select Resident', 'Please choose a resident before recording a payment.');
+      showAlert('Select Resident', 'Please choose a resident before recording a payment.');
       return;
     }
     const numericAmt = Number(payAmount);
@@ -883,8 +919,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       unitLocation: payUnitLocation || 'Assigned Unit',
       paymentAmount: numericAmt,
       channel: payChannel,
-      paymentDate: payDate || '28-10-2026',
-      dueDateRef: payDueDateRef || '28-10-2026',
+      paymentDate: payDate || todayDmy(),
+      dueDateRef: payDueDateRef || todayDmy(),
       referenceNo: payReferenceNo,
       rentAlloc: Number(allocRent) || 0,
       utilitiesAlloc: Number(allocUtilities) || 0,
@@ -924,7 +960,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       unitLocation: resObj.unitLocation,
       paymentAmount: payAmt,
       channel: channelLabel,
-      paymentDate: '28-10-2026',
+      paymentDate: todayDmy(),
       dueDateRef: '01-10-2026',
       referenceNo: refId,
       rentAlloc: payAmt,
@@ -1005,7 +1041,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
     }
 
     const generatedNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
-    const dueStr = invDueDate || '28-10-2026';
+    const dueStr = invDueDate || todayDmy();
     let isoDate = new Date().toISOString().split('T')[0];
     if (/^\d{4}-\d{2}-\d{2}$/.test(dueStr)) {
       isoDate = dueStr;

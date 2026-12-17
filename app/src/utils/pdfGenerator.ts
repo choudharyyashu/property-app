@@ -135,7 +135,7 @@ export async function downloadLeaseAgreementPdf(info: TenantPdfInfo = DEFAULT_TE
       <div class="doc-title">Residential Tenancy Agreement</div>
       <p style="color:#64748B; margin-bottom: 20px;">
         This document certifies the legally binding residential lease contract entered between 
-        <strong>WhatsLandlord Apex Property Management</strong> (Landlord/Agent) and the verified Resident (Tenant).
+        <strong>${info.propertyName} Management</strong> (Landlord/Agent) and the verified Resident (Tenant).
       </p>
 
       <div class="section-title">Parties & Property Identification</div>
@@ -202,12 +202,12 @@ export async function downloadLeaseAgreementPdf(info: TenantPdfInfo = DEFAULT_TE
         <div class="info-card">
           <div class="info-label">Tenant Digital Signature</div>
           <div style="font-family: cursive; font-size: 18px; color: #1765F5; margin-top: 8px;">${info.tenantName}</div>
-          <div style="font-size: 10px; color: #64748B; margin-top: 4px;">Digitally Signed &bull; IP: 198.51.100.42 &bull; Verified ID</div>
+          <div style="font-size: 10px; color: #64748B; margin-top: 4px;">Leaseholder on record</div>
         </div>
         <div class="info-card">
           <div class="info-label">Authorized Management Agent</div>
-          <div style="font-family: cursive; font-size: 18px; color: #059669; margin-top: 8px;">Apex Property Management</div>
-          <div style="font-size: 10px; color: #64748B; margin-top: 4px;">Lic. Broker #PM-892019-FL &bull; Countersigned</div>
+          <div style="font-family: cursive; font-size: 18px; color: #059669; margin-top: 8px;">${info.propertyName} Management</div>
+          <div style="font-size: 10px; color: #64748B; margin-top: 4px;">Property management on record</div>
         </div>
       </div>
 
@@ -222,7 +222,7 @@ export async function downloadLeaseAgreementPdf(info: TenantPdfInfo = DEFAULT_TE
     </html>
   `;
 
-  return processPdfDownload(html, 'Lease_Agreement_Unit_Room2.pdf');
+  return processPdfDownload(html, `Lease_Agreement_${String(info.unit || 'Unit').replace(/[^A-Za-z0-9]+/g, '_')}.pdf`);
 }
 
 /**
@@ -589,7 +589,7 @@ export async function downloadMaintenanceWorkOrderPdf(
         <tbody>
           <tr>
             <td>Inspection & Triage</td>
-            <td>Apex Facilities Engineering Team</td>
+            <td>Assigned maintenance team</td>
             <td>Within 24 Hours</td>
             <td class="text-right"><span style="color:#059669; font-weight:700;">CONFIRMED</span></td>
           </tr>

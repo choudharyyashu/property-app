@@ -1682,7 +1682,7 @@ export function StaffPortalContent({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.credentialFieldLabel}>{language === 'ES' ? 'FECHA DE INGRESO' : 'JOINED DATE'}</Text>
-                    <Text style={styles.credentialFieldValue}>{techProfile.joinedDate || 'January 15th, 2023'}</Text>
+                    <Text style={styles.credentialFieldValue}>{techProfile.joinedDate || '—'}</Text>
                   </View>
                 </View>
 
@@ -2076,14 +2076,14 @@ export function StaffPortalContent({
               <View style={styles.auditTimeDotAmber} />
               <View>
                 <Text style={styles.auditTimeLabel}>WORK COMMENCED</Text>
-                <Text style={styles.auditTimeVal}>{task.startedAt || '15 Oct 2026, 11:15 AM'}</Text>
+                <Text style={styles.auditTimeVal}>{task.startedAt || '—'}</Text>
               </View>
             </View>
             <View style={styles.auditTimeItem}>
               <View style={styles.auditTimeDotGreen} />
               <View>
                 <Text style={styles.auditTimeLabel}>RESOLVED & CLOSED</Text>
-                <Text style={styles.auditTimeVal}>{task.completedAt || '15 Oct 2026, 01:45 PM'}</Text>
+                <Text style={styles.auditTimeVal}>{task.completedAt || '—'}</Text>
               </View>
             </View>
           </View>
@@ -2676,7 +2676,7 @@ export function StaffPortalContent({
                   🧾 {language === 'ES' ? 'Recibo de Orden' : 'Work Order Receipt'}
                 </Text>
                 <Text style={styles.modalSub} numberOfLines={1}>
-                  #{receiptTask?.woNumber || 'WO-1042'} • {receiptTask?.title || 'Maintenance Repair'}
+                  #{receiptTask?.woNumber || '—'} • {receiptTask?.title || 'Maintenance Repair'}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setShowReceiptModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -2695,7 +2695,7 @@ export function StaffPortalContent({
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>{language === 'ES' ? 'Residente:' : 'Resident:'}</Text>
-                  <Text style={styles.receiptValue}>{receiptTask?.tenantName || 'Robert Johnson'}</Text>
+                  <Text style={styles.receiptValue}>{receiptTask?.tenantName || '—'}</Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>{language === 'ES' ? 'Categoría / Prioridad:' : 'Category / Priority:'}</Text>
@@ -2705,7 +2705,7 @@ export function StaffPortalContent({
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>{language === 'ES' ? 'Fecha de Ejecución:' : 'Execution Date:'}</Text>
-                  <Text style={styles.receiptValue}>{receiptTask?.scheduledDate || '15 Oct 2026'}</Text>
+                  <Text style={styles.receiptValue}>{receiptTask?.scheduledDate || '—'}</Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>{language === 'ES' ? 'Estado del Registro:' : 'Record Status:'}</Text>

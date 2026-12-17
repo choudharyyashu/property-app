@@ -100,6 +100,8 @@ export function GlobalNavigationDrawer() {
       action: () => {
         if (role === 'staff') roleStore.setStaffMenu('dashboard');
         if (role === 'tenant') roleStore.setTenantMenu('dashboard');
+        // Reset the owner portal too, otherwise "My Payouts" (financials) stays on screen.
+        if (role === 'owner') roleStore.setOwnerMenu('dashboard');
         router.replace('/(tabs)/dashboard' as any);
       },
     },
@@ -107,11 +109,12 @@ export function GlobalNavigationDrawer() {
       id: 'Properties',
       label: 'Properties',
       icon: 'business-outline',
-      hasChevron: true,
+      // The owner properties screen has no Units/Drafts views, so owners get a direct link.
+      hasChevron: role !== 'owner',
       action: () => {
         router.replace('/(tabs)/properties' as any);
       },
-      subItems: [
+      subItems: role === 'owner' ? undefined : [
         {
           id: 'Properties - All',
           label: 'All Properties',
