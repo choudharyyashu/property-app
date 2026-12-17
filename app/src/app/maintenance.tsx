@@ -414,20 +414,30 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
     ]);
   };
 
-  const handleToggleStaffStatus = (staffId: string) => {
-    setStaffUsers((prev) =>
-      prev.map((s) => {
-        if (s.id === staffId) {
-          const nextStatus = s.status === 'Active' ? 'Suspended' : 'Active';
-          Alert.alert(
-            nextStatus === 'Suspended' ? 'Access Suspended 🚫' : 'Access Activated ✅',
-            `${s.name}'s platform login access has been ${nextStatus.toLowerCase()}.\nCompany: ${s.assignedCompany}`
-          );
-          return { ...s, status: nextStatus };
-        }
-        return s;
-      })
-    );
+  const handleToggleStaffStatus = async (staffId: string) => {
+    const target = staffUsers.find((s) => s.id === staffId);
+    if (!target) return;
+    const nextStatus = target.status === 'Active' ? 'Suspended' : 'Active';
+    try {
+      const res = await apiFetch(`/api/v1/users/${staffId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        Alert.alert('Update Failed', err?.error?.message || err?.message || 'Could not update staff status.');
+        return;
+      }
+      setStaffUsers((prev) =>
+        prev.map((s) => (s.id === staffId ? { ...s, status: nextStatus } : s))
+      );
+      Alert.alert(
+        nextStatus === 'Suspended' ? 'Access Suspended 🚫' : 'Access Activated ✅',
+        `${target.name}'s platform login access has been ${nextStatus.toLowerCase()}.\nCompany: ${target.assignedCompany}`
+      );
+    } catch {
+      Alert.alert('Network Error', 'Unable to update staff status.');
+    }
   };
 
   const handleCreatePlatformStaffUser = async () => {

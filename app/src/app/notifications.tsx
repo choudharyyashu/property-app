@@ -114,9 +114,6 @@ export function NotificationsModuleContent() {
 
   const handleRefresh = async () => {
     await loadNotificationsFromApi();
-    if (alertsList.length === 0) {
-      setAlertsList(INITIAL_NOTIFICATIONS_FEED);
-    }
     Alert.alert(
       'Notifications Refreshed',
       'System alerts and role-based activity feeds are up to date.'
@@ -138,10 +135,19 @@ export function NotificationsModuleContent() {
     Alert.alert('Cleared All', 'All notifications have been cleared.');
   };
 
-  const handleToggleItemRead = (id: string) => {
+  const handleToggleItemRead = async (id: string) => {
+    const target = alertsList.find((a) => a.id === id);
+    const nextRead = target ? !target.read : true;
     setAlertsList((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, read: !a.read } : a))
+      prev.map((a) => (a.id === id ? { ...a, read: nextRead } : a))
     );
+    if (nextRead) {
+      try {
+        await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+      } catch {
+        // Keep optimistic UI state if backend is temporarily unreachable
+      }
+    }
   };
 
   const handleDeleteItem = (id: string) => {

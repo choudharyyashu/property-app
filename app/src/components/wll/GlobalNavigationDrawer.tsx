@@ -98,6 +98,8 @@ export function GlobalNavigationDrawer() {
       label: 'Overview',
       icon: 'home-outline',
       action: () => {
+        if (role === 'staff') roleStore.setStaffMenu('dashboard');
+        if (role === 'tenant') roleStore.setTenantMenu('dashboard');
         router.replace('/(tabs)/dashboard' as any);
       },
     },
@@ -239,99 +241,109 @@ export function GlobalNavigationDrawer() {
       id: 'Maintenance',
       label: 'Maintenance',
       icon: 'hammer-outline',
-      hasChevron: true,
+      hasChevron: role !== 'tenant' && role !== 'staff',
       action: () => {
+        if (role === 'tenant') roleStore.setTenantMenu('maintenance');
+        if (role === 'staff') roleStore.setStaffMenu('tasks');
         router.push('/maintenance' as any);
       },
-      subItems: [
-        {
-          id: 'Maintenance - Dashboard',
-          label: 'Maintenance Overview',
-          action: () => {
-            drawerStore.setActiveMenu('Maintenance - Dashboard');
-            try { router.setParams({ subMenu: 'Dashboard' }); } catch (e) {}
-            router.push({
-              pathname: '/maintenance',
-              params: { subMenu: 'Dashboard' },
-            } as any);
-          },
-        },
-        {
-          id: 'Maintenance - Requests',
-          label: 'Service Requests',
-          action: () => {
-            drawerStore.setActiveMenu('Maintenance - Requests');
-            try { router.setParams({ subMenu: 'Service Requests' }); } catch (e) {}
-            router.push({
-              pathname: '/maintenance',
-              params: { subMenu: 'Service Requests' },
-            } as any);
-          },
-        },
-        {
-          id: 'Maintenance - Staff',
-          label: 'Staff & Techs',
-          action: () => {
-            drawerStore.setActiveMenu('Maintenance - Staff');
-            try { router.setParams({ subMenu: 'Maintenance Staff' }); } catch (e) {}
-            router.push({
-              pathname: '/maintenance',
-              params: { subMenu: 'Maintenance Staff' },
-            } as any);
-          },
-        },
-      ],
+      subItems:
+        role === 'tenant' || role === 'staff'
+          ? undefined
+          : [
+              {
+                id: 'Maintenance - Dashboard',
+                label: 'Maintenance Overview',
+                action: () => {
+                  drawerStore.setActiveMenu('Maintenance - Dashboard');
+                  try { router.setParams({ subMenu: 'Dashboard' }); } catch (e) {}
+                  router.push({
+                    pathname: '/maintenance',
+                    params: { subMenu: 'Dashboard' },
+                  } as any);
+                },
+              },
+              {
+                id: 'Maintenance - Requests',
+                label: 'Service Requests',
+                action: () => {
+                  drawerStore.setActiveMenu('Maintenance - Requests');
+                  try { router.setParams({ subMenu: 'Service Requests' }); } catch (e) {}
+                  router.push({
+                    pathname: '/maintenance',
+                    params: { subMenu: 'Service Requests' },
+                  } as any);
+                },
+              },
+              {
+                id: 'Maintenance - Staff',
+                label: 'Staff & Techs',
+                action: () => {
+                  drawerStore.setActiveMenu('Maintenance - Staff');
+                  try { router.setParams({ subMenu: 'Maintenance Staff' }); } catch (e) {}
+                  router.push({
+                    pathname: '/maintenance',
+                    params: { subMenu: 'Maintenance Staff' },
+                  } as any);
+                },
+              },
+            ],
     },
     {
       id: 'Rent & Payments',
       label: 'Rent & Payments',
       icon: 'card-outline',
-      hasChevron: true,
+      hasChevron: role !== 'tenant' && role !== 'owner',
       action: () => {
+        if (role === 'tenant') roleStore.setTenantMenu('payments');
+        if (role === 'owner') roleStore.setOwnerMenu('financials');
         router.replace('/(tabs)/rent' as any);
       },
-      subItems: [
-        {
-          id: 'Rent - Dashboard',
-          label: 'Rent Dashboard',
-          action: () => {
-            router.replace({
-              pathname: '/(tabs)/rent',
-              params: { subMenu: 'Dashboard' },
-            } as any);
-          },
-        },
-        {
-          id: 'Rent - Payments',
-          label: 'Payment History',
-          action: () => {
-            router.replace({
-              pathname: '/(tabs)/rent',
-              params: { subMenu: 'Payments' },
-            } as any);
-          },
-        },
-        {
-          id: 'Rent - Invoices',
-          label: 'Invoices & Billing',
-          action: () => {
-            router.replace({
-              pathname: '/(tabs)/rent',
-              params: { subMenu: 'Invoices' },
-            } as any);
-          },
-        },
-        {
-          id: 'Rent - Ledger',
-          label: 'Rent Ledger',
-          action: () => {
-            router.replace({
-              pathname: '/(tabs)/rent',
-              params: { subMenu: 'Rent Ledger' },
-            } as any);
-          },
-        },
-      ],
+      subItems:
+        role === 'tenant' || role === 'owner'
+          ? undefined
+          : [
+              {
+                id: 'Rent - Dashboard',
+                label: 'Rent Dashboard',
+                action: () => {
+                  router.replace({
+                    pathname: '/(tabs)/rent',
+                    params: { subMenu: 'Dashboard' },
+                  } as any);
+                },
+              },
+              {
+                id: 'Rent - Payments',
+                label: 'Payment History',
+                action: () => {
+                  router.replace({
+                    pathname: '/(tabs)/rent',
+                    params: { subMenu: 'Payments' },
+                  } as any);
+                },
+              },
+              {
+                id: 'Rent - Invoices',
+                label: 'Invoices & Billing',
+                action: () => {
+                  router.replace({
+                    pathname: '/(tabs)/rent',
+                    params: { subMenu: 'Invoices' },
+                  } as any);
+                },
+              },
+              {
+                id: 'Rent - Ledger',
+                label: 'Rent Ledger',
+                action: () => {
+                  router.replace({
+                    pathname: '/(tabs)/rent',
+                    params: { subMenu: 'Rent Ledger' },
+                  } as any);
+                },
+              },
+            ],
     },
     {
       id: 'Accounting',

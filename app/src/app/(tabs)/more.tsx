@@ -20,6 +20,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { useAppRole, useAppLanguage, roleStore, OwnerPortalMenu, StaffPortalMenu, TenantPortalMenu } from '@/store/roleStore';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
+import { apiFetch } from '@/config/api';
 
 // ============================================================================
 // MENU CATEGORIES & ITEMS DEFINITIONS (ALL MODULES)
@@ -1091,7 +1092,7 @@ function MoreScreenContent() {
             <TouchableOpacity
               style={styles.dockItem}
               activeOpacity={0.85}
-              onPress={() => setActiveModal('leases')}
+              onPress={() => router.push('/leasing' as any)}
             >
               <View style={[styles.dockIconCircle, { backgroundColor: '#F5F3FF' }]}>
                 <Ionicons name="document-text" size={20} color="#7C3AED" />
@@ -1631,20 +1632,37 @@ function MoreScreenContent() {
               <TouchableOpacity
                 style={styles.sheetPrimaryBtn}
                 activeOpacity={0.85}
-                onPress={() => {
+                onPress={async () => {
                   if (!broadcastTitle.trim() || !broadcastMsg.trim()) {
                     Alert.alert('Required', 'Please fill in both subject and message.');
                     return;
                   }
-                  Alert.alert(
-                    'Broadcast Dispatched',
-                    `Alert successfully sent to 148 tenants across 4 properties via ${
-                      sendViaSms ? 'SMS' : ''
-                    } ${sendViaEmail ? 'and Email' : ''}.`
-                  );
-                  setBroadcastTitle('');
-                  setBroadcastMsg('');
-                  setActiveModal(null);
+                  const channels: string[] = [];
+                  if (sendViaSms) channels.push('SMS');
+                  if (sendViaEmail) channels.push('Email');
+                  const channelLabel = channels.length > 0 ? channels.join(' & ') : 'In-App';
+                  try {
+                    const res = await apiFetch('/api/v1/communications/broadcasts', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        title: broadcastTitle.trim(),
+                        message: broadcastMsg.trim(),
+                        channel: channelLabel,
+                        recipients: 'All Tenants',
+                      }),
+                    });
+                    if (!res.ok) {
+                      const errData = await res.json().catch(() => ({}));
+                      Alert.alert('Broadcast Failed', errData?.error?.message || 'Could not dispatch broadcast.');
+                      return;
+                    }
+                    Alert.alert('Broadcast Dispatched', `Broadcast sent via ${channelLabel}.`);
+                    setBroadcastTitle('');
+                    setBroadcastMsg('');
+                    setActiveModal(null);
+                  } catch {
+                    Alert.alert('Network Error', 'Unable to reach backend to send broadcast.');
+                  }
                 }}
               >
                 <Ionicons name="paper-plane" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -1794,11 +1812,28 @@ function MoreScreenContent() {
                 style={styles.sheetPrimaryBtn}
                 activeOpacity={0.85}
                 onPress={() => {
-                  Alert.alert(
-                    'Action Confirmed',
-                    'Your operation was recorded in the enterprise audit log.'
-                  );
+                  const routeMap: Record<string, string> = {
+                    leases: '/leasing',
+                    leads: '/leasing',
+                    screening: '/leasing',
+                    inspections: '/maintenance',
+                    compliance: '/maintenance',
+                    vendors: '/maintenance',
+                    preventative: '/maintenance',
+                    accounting: '/expenses',
+                    taxes: '/expenses',
+                    gateways: '/(tabs)/rent',
+                    billing: '/(tabs)/rent',
+                    whatsapp: '/communications',
+                    settings: '/settings',
+                    units: '/(tabs)/properties',
+                    tenant_portal: '/(tabs)/tenants',
+                  };
+                  const targetRoute = activeModal ? routeMap[activeModal] : undefined;
                   setActiveModal(null);
+                  if (targetRoute) {
+                    router.push(targetRoute as any);
+                  }
                 }}
               >
                 <Text style={styles.sheetPrimaryBtnText}>Launch Detailed Workspace</Text>

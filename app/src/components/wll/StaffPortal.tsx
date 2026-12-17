@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,11 +14,13 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { roleStore, StaffPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch } from '@/config/api';
 import { showAlert, showConfirm } from '@/utils/crossAlert';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { exportTablePdfFile } from '@/utils/exportFile';
 
 // ============================================================================
 // STAFF / MAINTENANCE TECHNICIAN DATA TYPES & MODELS
@@ -215,10 +217,30 @@ export function StaffPortalContent({
     }
   }, [initialMenu]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (initialMenu) {
+        setActiveMenuState(initialMenu);
+        roleStore.setStaffMenu(initialMenu);
+      }
+    }, [initialMenu])
+  );
+
   useEffect(() => {
     return roleStore.subscribeStaffMenu((newMenu) => {
       setActiveMenuState(newMenu);
     });
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem('@whatslandlord_staff_duty')
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.onDuty === 'boolean') setOnDuty(parsed.onDuty);
+        if (typeof parsed?.clockInTime === 'string') setClockInTime(parsed.clockInTime);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -380,6 +402,17 @@ export function StaffPortalContent({
   >([]);
 
   useEffect(() => {
+    AsyncStorage.getItem('@whatslandlord_staff_duty')
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.onDuty === 'boolean') setOnDuty(parsed.onDuty);
+        if (typeof parsed?.clockInTime === 'string') setClockInTime(parsed.clockInTime);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     (async () => {
       try {
         const res = await apiFetch('/api/v1/notifications');
@@ -466,21 +499,29 @@ export function StaffPortalContent({
   // OPERATIONAL WORKFLOW BUTTON ACTIONS
   // ==========================================================================
 
-  // 1. Clock In / Out Toggle
+  // 1. Clock In / Out Toggle (persisted locally on device)
   const handleToggleDuty = () => {
     if (onDuty) {
       setOnDuty(false);
+      AsyncStorage.setItem(
+        '@whatslandlord_staff_duty',
+        JSON.stringify({ onDuty: false, clockInTime }),
+      ).catch(() => {});
       Alert.alert(
         'Shift Ended (Off Duty)',
-        'You are now OFF DUTY. Dispatch manager has been notified. Active timers paused.'
+        'You are now OFF DUTY. Local shift timer paused.'
       );
     } else {
-      setOnDuty(true);
       const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setOnDuty(true);
       setClockInTime(currentTime);
+      AsyncStorage.setItem(
+        '@whatslandlord_staff_duty',
+        JSON.stringify({ onDuty: true, clockInTime: currentTime }),
+      ).catch(() => {});
       Alert.alert(
         'Shift Started (On Duty)',
-        `Clocked In at ${currentTime}. You are now ON DUTY and available for emergency work orders.`
+        `Clocked In at ${currentTime}. You are now ON DUTY.`
       );
     }
   };
@@ -2753,12 +2794,27 @@ export function StaffPortalContent({
                   paddingVertical: 12,
                   borderRadius: 12,
                 }}
-                onPress={() => {
-                  Alert.alert(
-                    language === 'ES' ? 'PDF Descargado' : 'PDF Downloaded',
-                    `${receiptTask?.woNumber || 'WO-1042'} official work receipt PDF has been saved to your downloads.`
+                onPress={async () => {
+                  const woNo = receiptTask?.woNumber || 'WO-RECEIPT';
+                  const ok = await exportTablePdfFile(
+                    `${woNo.toLowerCase()}_work_receipt`,
+                    `Work Order Receipt — ${woNo}`,
+                    `Technician: ${techProfile.name || 'Maintenance Staff'} | Generated: ${new Date().toLocaleDateString()}`,
+                    ['Field', 'Details'],
+                    [
+                      ['Work Order', woNo],
+                      ['Title', receiptTask?.title || 'Maintenance Work'],
+                      ['Property / Unit', `${receiptTask?.property || '—'} • ${receiptTask?.unit || '—'}`],
+                      ['Status', receiptTask?.status || 'Completed'],
+                      ['Completed Date', receiptTask?.completedAt || new Date().toISOString().slice(0, 10)],
+                      ['Resolution Notes', receiptTask?.resolutionNotes || 'Completed'],
+                      ['Estimated Budget', receiptTask?.estimatedBudget != null ? `$${receiptTask.estimatedBudget}` : '—'],
+                      ['Actual Cost', receiptTask?.actualCost != null ? `$${receiptTask.actualCost}` : '—'],
+                    ],
                   );
-                  setShowReceiptModal(false);
+                  if (ok) {
+                    setShowReceiptModal(false);
+                  }
                 }}
                 activeOpacity={0.8}
               >

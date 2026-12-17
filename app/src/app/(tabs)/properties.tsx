@@ -1920,7 +1920,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                     <View style={styles.modernCardActions}>
                       <TouchableOpacity
                         style={styles.modernBtnSmall}
-                        onPress={() => Alert.alert(p.name, `Address: ${p.address}\nUnits: ${p.units}\nMonthly Revenue: ${p.revenue}`)}
+                        onPress={() => router.push(`/property/${p.id}` as any)}
                       >
                         <Ionicons name="eye-outline" size={15} color="#1765F5" />
                         <Text style={[styles.modernBtnSmallText, { color: '#1765F5' }]}>View</Text>
@@ -2471,17 +2471,40 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
               <TouchableOpacity
                 style={styles.createPropertySubmitBtn}
                 activeOpacity={0.85}
-                onPress={() => {
+                onPress={async () => {
                   const name = newOwnerFullName.trim();
-                  if (!name) {
-                    Alert.alert('Owner Name Required', 'Please enter the owner full name.');
+                  const email = newOwnerEmail.trim();
+                  if (!name || !email) {
+                    Alert.alert('Required Fields', 'Please enter the owner full name and email.');
                     return;
                   }
-                  if (!ownerOptionsList.includes(name)) {
-                    setOwnerOptionsList((prev) => [...prev, name]);
+                  try {
+                    const res = await apiFetch('/api/v1/users', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        fullName: name,
+                        email,
+                        phone: newOwnerPhone.trim() || undefined,
+                        role: 'OWNER',
+                        password: newOwnerPassword.trim() || undefined,
+                      }),
+                    });
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}));
+                      Alert.alert('Create Failed', err?.error?.message || err?.message || 'Could not create owner account.');
+                      return;
+                    }
+                    const created = await res.json();
+                    const createdName = String(created?.name || created?.fullName || name);
+                    if (!ownerOptionsList.includes(createdName)) {
+                      setOwnerOptionsList((prev) => [...prev, createdName]);
+                    }
+                    setFormOwner(createdName);
+                    setShowAddOwnerModal(false);
+                    Alert.alert('Owner Created', `${createdName} has been saved to the database.`);
+                  } catch {
+                    Alert.alert('Network Error', 'Unable to reach backend to create owner.');
                   }
-                  setFormOwner(name);
-                  setShowAddOwnerModal(false);
                 }}
               >
                 <Text style={styles.createPropertySubmitText}>

@@ -7822,7 +7822,7 @@ export function OwnerPortalContent({
       setProfileMode('edit');
     };
 
-    const handleSaveProfile = () => {
+    const handleSaveProfile = async () => {
       if (!editFirstName.trim() || !editLastName.trim()) {
         Alert.alert('Name Required', 'First name and Last name are required.');
         return;
@@ -7831,22 +7831,38 @@ export function OwnerPortalContent({
         Alert.alert('Phone Required', 'Contact phone number is required.');
         return;
       }
-      setFirstName(editFirstName.trim());
-      setLastName(editLastName.trim());
-      setProfilePhone(editPhone.trim());
-      setProfileAddress(editAddress.trim());
-      setProfileSuccessMsg('Profile saved successfully to database.');
-      setProfileMode('view');
-      Alert.alert(
-        'Profile Saved',
-        'Profile saved successfully to database.\n\nYour contact information has been synchronized.'
-      );
-      setTimeout(() => {
-        setProfileSuccessMsg(null);
-      }, 4000);
+      try {
+        const res = await apiFetch('/api/v1/auth/me', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fullName: `${editFirstName.trim()} ${editLastName.trim()}`,
+            phone: editPhone.trim(),
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          Alert.alert('Save Failed', err?.error?.message || err?.message || 'Could not update profile.');
+          return;
+        }
+        setFirstName(editFirstName.trim());
+        setLastName(editLastName.trim());
+        setProfilePhone(editPhone.trim());
+        setProfileAddress(editAddress.trim());
+        setProfileSuccessMsg('Profile saved successfully to database.');
+        setProfileMode('view');
+        Alert.alert(
+          'Profile Saved',
+          'Profile saved successfully to database.\n\nYour contact information has been synchronized.'
+        );
+        setTimeout(() => {
+          setProfileSuccessMsg(null);
+        }, 4000);
+      } catch {
+        Alert.alert('Network Error', 'Unable to reach backend to save profile.');
+      }
     };
 
-    const handleUpdatePassword = () => {
+    const handleUpdatePassword = async () => {
       if (!currentPassword.trim()) {
         setPasswordError('Please enter your current active password.');
         return;
@@ -7859,19 +7875,35 @@ export function OwnerPortalContent({
         setPasswordError('New passwords do not match. Please verify and retry.');
         return;
       }
-      setPasswordError(null);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setProfileSuccessMsg('Password reset successfully!');
-      setProfileMode('view');
-      Alert.alert(
-        'Password Reset',
-        'Password reset successfully! Your portal authentication credentials have been securely updated.'
-      );
-      setTimeout(() => {
-        setProfileSuccessMsg(null);
-      }, 4000);
+      try {
+        const res = await apiFetch('/api/v1/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            currentPassword,
+            newPassword,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setPasswordError(err?.error?.message || err?.message || 'Current password is incorrect or update failed.');
+          return;
+        }
+        setPasswordError(null);
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setProfileSuccessMsg('Password reset successfully!');
+        setProfileMode('view');
+        Alert.alert(
+          'Password Reset',
+          'Password reset successfully! Your portal authentication credentials have been securely updated.'
+        );
+        setTimeout(() => {
+          setProfileSuccessMsg(null);
+        }, 4000);
+      } catch {
+        setPasswordError('Network error while updating password.');
+      }
     };
 
     const handleOpenAchModal = () => {

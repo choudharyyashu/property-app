@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { roleStore, TenantPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { FontFamilies } from '@/constants/theme';
@@ -245,6 +245,15 @@ export function TenantPortalContent({
     }
   }, [initialMenu]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (initialMenu) {
+        setActiveMenuState(initialMenu);
+        roleStore.setTenantMenu(initialMenu);
+      }
+    }, [initialMenu])
+  );
+
   useEffect(() => {
     return roleStore.subscribeTenantMenu((newMenu) => {
       setActiveMenuState(newMenu);
@@ -271,8 +280,6 @@ export function TenantPortalContent({
           notifRes,
           meRes,
           tenantMeRes,
-          gatePassRes,
-          packageRes,
           docsRes,
         ] = await Promise.all([
           apiFetch('/api/v1/leases'),
@@ -282,8 +289,6 @@ export function TenantPortalContent({
           apiFetch('/api/v1/notifications'),
           apiFetch('/api/v1/auth/me'),
           apiFetch('/api/v1/tenants/me'),
-          apiFetch('/api/v1/tenants/services/gate-passes'),
-          apiFetch('/api/v1/tenants/services/packages'),
           apiFetch('/api/v1/documents'),
         ]);
 
@@ -351,44 +356,6 @@ export function TenantPortalContent({
           } else {
             setActiveLeaseInfo(null);
             setCurrentRentAmount(formatCurrency(0));
-          }
-        }
-
-        if (gatePassRes.ok) {
-          const gpRows = await gatePassRes.json();
-          if (Array.isArray(gpRows)) {
-            setVisitorPasses(
-              gpRows.map((gp: any) => ({
-                id: gp.id,
-                guestName: gp.visitorName || gp.guestName || 'Guest',
-                vehiclePlate: gp.purpose || gp.vehiclePlate || '—',
-                validDate: gp.visitDate ? String(gp.visitDate).slice(0, 10) : '',
-                pin: gp.passCode || gp.pin || '',
-                status: gp.status === 'EXPIRED' ? 'Expired' : 'Active',
-              }))
-            );
-          }
-        }
-
-        if (packageRes.ok) {
-          const pkgRows = await packageRes.json();
-          if (Array.isArray(pkgRows)) {
-            setPackages(
-              pkgRows.map((pk: any) => ({
-                id: pk.id,
-                carrier: pk.carrier || 'Carrier',
-                tracking: pk.trackingNo || pk.trackingNumber || pk.tracking || '',
-                lockerNumber: pk.lockerCode || pk.lockerNumber || 'Office',
-                pinCode: pk.lockerCode || pk.pinCode || '',
-                receivedDate: (pk.receivedAt || pk.deliveredAt)
-                  ? String(pk.receivedAt || pk.deliveredAt).slice(0, 10)
-                  : '',
-                status:
-                  pk.status === 'COLLECTED' || pk.status === 'PICKED_UP'
-                    ? 'Picked Up'
-                    : 'Awaiting Pickup',
-              }))
-            );
           }
         }
 
@@ -689,8 +656,6 @@ export function TenantPortalContent({
   const [showMoveOutModal, setShowMoveOutModal] = useState(false);
   const [moveOutDate, setMoveOutDate] = useState('');
   const [moveOutReason, setMoveOutReason] = useState('');
-  const [leaseAiQuestion, setLeaseAiQuestion] = useState('');
-  const [leaseAiAnswer, setLeaseAiAnswer] = useState<string | null>(null);
 
   // AI Concierge Chatbot State
   const [showAiModal, setShowAiModal] = useState(false);
@@ -4116,51 +4081,6 @@ export function TenantPortalContent({
           </View>
         </View>
 
-        {/* 3. 2 METRIC KPI CARDS ROW: ACTIVE VISITOR PASSES & WAITING PACKAGES */}
-        <View style={styles.kpiRow2}>
-          {/* Card 3: ACTIVE VISITOR PASSES */}
-          <TouchableOpacity
-            style={styles.kpiCardV2}
-            activeOpacity={0.8}
-            onPress={() => setShowVisitorModal(true)}
-          >
-            <View style={styles.kpiHeaderRow}>
-              <Ionicons name="people-outline" size={15} color="#1765F5" />
-              <Text style={styles.kpiLabelV2}>{t('activeVisitorPasses')}</Text>
-            </View>
-            <Text style={styles.kpiValueV2}>{activeVisitorCount} Active</Text>
-            <View style={styles.kpiFooterRow}>
-              <Ionicons name="key-outline" size={12} color="#1765F5" />
-              <Text style={styles.kpiSubV2}>
-                {visitorPasses[0]
-                  ? `${visitorPasses[0].guestName} • PIN: ${visitorPasses[0].pin}`
-                  : t('visitorPassDetails')}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Card 4: WAITING PACKAGES */}
-          <TouchableOpacity
-            style={styles.kpiCardV2}
-            activeOpacity={0.8}
-            onPress={() => setShowPackageModal(true)}
-          >
-            <View style={styles.kpiHeaderRow}>
-              <Ionicons name="cube-outline" size={15} color="#F59E0B" />
-              <Text style={styles.kpiLabelV2}>{t('waitingPackages')}</Text>
-            </View>
-            <Text style={styles.kpiValueV2}>{waitingPackageCount} Parcel{waitingPackageCount === 1 ? '' : 's'}</Text>
-            <View style={styles.kpiFooterRow}>
-              <Ionicons name="location-outline" size={12} color="#D97706" />
-              <Text style={styles.kpiSubV2}>
-                {packages[0]
-                  ? `${packages[0].lockerNumber} • PIN: ${packages[0].pinCode}`
-                  : t('packageLockerDetails')}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-
         {/* 4. 📑 ACTIVE LEASE RENEWAL & TIMELINE PROGRESS CARD */}
         <View style={styles.leaseRenewalCard}>
           <View style={styles.leaseRenewalTopRow}>
@@ -4457,113 +4377,6 @@ export function TenantPortalContent({
           >
             <Ionicons name="exit-outline" size={16} color="#EF4444" />
             <Text style={styles.moveOutNoticeSurfaceBtnText}>{isES ? 'Aviso de Desocupación (30 Días)' : 'Move-Out Notice (30 Days)'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ==================================================================
-            6. CARD: 24/7 AI LEASE ASSISTANT (INTERACTIVE CHATBOT)
-            ================================================================== */}
-        <View style={styles.leaseAiAssistantCard}>
-          <View style={styles.leaseAiHeaderRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-              <View style={styles.leaseAiSparkleWrap}>
-                <Ionicons name="sparkles" size={17} color="#1765F5" />
-              </View>
-              <Text style={styles.leaseAiTitle}>24/7 AI Lease Assistant</Text>
-            </View>
-            <View style={styles.leaseAiLiveBadge}>
-              <View style={styles.leaseAiLiveDot} />
-              <Text style={styles.leaseAiLiveText}>Live</Text>
-            </View>
-          </View>
-
-          <Text style={styles.leaseAiDescriptionText}>
-            Get answers about rent, deposits, utilities and lease rules.
-          </Text>
-
-          {/* Quick FAQ Clickable Prompt Chips */}
-          <Text style={styles.leaseFaqSectionLabel}>FREQUENTLY ASKED QUESTIONS:</Text>
-          <View style={styles.leaseFaqChipsWrap}>
-            {[
-              {
-                q: 'Pets Allowed?',
-                icon: 'paw-outline' as const,
-                a: 'Under your lease for Stark 007 (Unit Room2), up to 2 domestic pets (cats or dogs under 40 lbs) are permitted under the registered Pet Addendum with a $35/mo pet fee.',
-              },
-              {
-                q: 'Late Fee Policy?',
-                icon: 'time-outline' as const,
-                a: 'Monthly rent of $1,500.00 is due on the 1st of each month. A 5-day grace period is provided until the 5th before a standard 5% late surcharge applies.',
-              },
-              {
-                q: 'Utilities Included?',
-                icon: 'flash-outline' as const,
-                a: 'Trash collection, Sewage, Pest Control, and Water & Gas are 100% included in your base $1,500 monthly rent. Personal electricity and Wi-Fi are billed separately.',
-              },
-              {
-                q: 'Move-out Notice?',
-                icon: 'key-outline' as const,
-                a: 'Per Section 14 of your agreement, a 30-day formal written move-out notice must be submitted prior to lease expiration or unit vacancy.',
-              },
-            ].map((item) => (
-              <TouchableOpacity
-                key={item.q}
-                style={styles.leaseFaqChipItem}
-                onPress={() => {
-                  setLeaseAiQuestion(item.q);
-                  setLeaseAiAnswer(item.a);
-                }}
-                activeOpacity={0.75}
-              >
-                <Ionicons name={item.icon} size={13} color="#1765F5" />
-                <Text style={styles.leaseFaqChipText}>{item.q}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Live AI Response Display */}
-          {!!leaseAiAnswer && (
-            <View style={styles.leaseAiAnswerCardBox}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 }}>
-                <Ionicons name="sparkles" size={14} color="#1765F5" />
-                <Text style={styles.leaseAiAnswerQuestionTitle}>{leaseAiQuestion}</Text>
-              </View>
-              <Text style={styles.leaseAiAnswerBodyText}>{leaseAiAnswer}</Text>
-            </View>
-          )}
-
-          {/* Custom Question Text Input & Ask AI Button */}
-          <View style={styles.leaseAiInputBoxWrap}>
-            <TextInput
-              style={styles.leaseAiCustomTextInput}
-              placeholder="Ask anything about your lease..."
-              placeholderTextColor="#94A3B8"
-              value={leaseAiQuestion}
-              onChangeText={setLeaseAiQuestion}
-            />
-          </View>
-
-          <TouchableOpacity
-            style={styles.askAiSolidButton}
-            onPress={() => {
-              if (!leaseAiQuestion.trim()) return;
-              const qLower = leaseAiQuestion.toLowerCase();
-              let answer = `Lease Summary (${currentTenantPdfInfo.propertyName} • ${currentTenantPdfInfo.unit}): Monthly rent is ${currentRentAmount}, security deposit is ${currentTenantPdfInfo.securityDeposit}, and lease end date is ${currentTenantPdfInfo.leaseEnd}. For specific clauses, review your signed lease agreement or contact Property Management.`;
-              if (qLower.includes('pet') || qLower.includes('dog') || qLower.includes('cat')) {
-                answer = 'Pet eligibility and monthly pet addendums depend on your executed lease terms. Please review your signed agreement in Documents or ask your Property Manager.';
-              } else if (qLower.includes('late') || qLower.includes('due') || qLower.includes('grace')) {
-                answer = `Your current scheduled monthly rent is ${currentRentAmount}. Late fee grace periods follow your lease agreement and company settings.`;
-              } else if (qLower.includes('deposit') || qLower.includes('refund')) {
-                answer = `Your recorded security deposit is ${currentTenantPdfInfo.securityDeposit}, subject to standard move-out inspection and lease terms.`;
-              } else if (qLower.includes('utility') || qLower.includes('water') || qLower.includes('trash') || qLower.includes('gas')) {
-                answer = 'Included utilities depend on your lease addendum. Check the Lease Overview or contact your Property Manager for itemized utility responsibilities.';
-              }
-              setLeaseAiAnswer(answer);
-            }}
-            activeOpacity={0.88}
-          >
-            <Ionicons name="sparkles" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.askAiSolidButtonText}>Ask AI</Text>
           </TouchableOpacity>
         </View>
 
