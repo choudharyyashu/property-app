@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TextInput,
   Alert,
   Modal,
+  KeyboardAvoidingView,
   StyleSheet,
   Platform,
 } from 'react-native';
@@ -15,7 +16,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppRole } from '@/store/roleStore';
-import { drawerStore } from '@/store/drawerStore';
 import { pmStore, useProperties, useUnits, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
@@ -41,68 +41,17 @@ function normalizePropertyTypePayload(rawType: string): string {
   return clean;
 }
 
-// ============================================================================
-// DROPDOWN OPTIONS
-// ============================================================================
-const PROPERTY_TYPE_OPTIONS = [
-  'Apartment',
-  'Commercial',
-  'Single Family',
-  'Multi Family',
-  'Mixed-Use Property (MUP)',
-  'HOA',
-];
-
-const PROPERTY_STATUS_OPTIONS = [
-  'Active',
-  'Inactive',
-  'Under Review',
-  'Archived',
-  'Draft',
-];
-
 const OWNER_OPTIONS = ['Select Owner...', 'Owner', 'divine User'];
-
-const PAYMENT_SETUP_OPTIONS = [
-  '🏢 Use Company Default (Company Settings)',
-  '💳 Custom Property Merchant Account',
-  '🏦 Direct Owner Bank Ledger',
-];
-
-const UNIT_FLOOR_OPTIONS = [
-  'Floor 1',
-  'Floor 2',
-  'Floor 3',
-  'Ground Floor',
-  'Penthouse',
-];
-
-const UNIT_INITIAL_STATUS_OPTIONS = ['Vacant', 'Occupied'];
-
-const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
 
 // ============================================================================
 // INITIAL DATA (PROPERTIES LIST & UNITS LIST)
 // ============================================================================
 
-const INITIAL_PROPERTIES_LIST: PropertyRecord[] = [];
-
-const INITIAL_UNITS_LIST: UnitRecord[] = [];
-
 function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string } }) {
   const [activeSubMenu, setActiveSubMenu] =
     useState<PropertySubMenu>('Properties');
-  const [subMenuDropdownOpen, setSubMenuDropdownOpen] = useState(true);
 
   const [propertiesList] = useProperties();
-  const setPropertiesList = (updater: PropertyRecord[] | ((prev: PropertyRecord[]) => PropertyRecord[])) => {
-    if (typeof updater === 'function') {
-      const updated = updater(pmStore.getProperties());
-      pmStore.setProperties(updated);
-    } else {
-      pmStore.setProperties(updater);
-    }
-  };
   const [unitsList] = useUnits();
   const setUnitsList = (updater: UnitRecord[] | ((prev: UnitRecord[]) => UnitRecord[])) => {
     if (typeof updater === 'function') {
@@ -120,28 +69,11 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   // Editing state for existing records
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [managersList, setManagersList] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [ownersList, setOwnersList] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [isPmActor, setIsPmActor] = useState(false);
 
-  useEffect(() => {
-    readPersistedSession()
-      .then((session) => setIsPmActor(session.role === 'property_manager'))
-      .catch(() => {});
-    fetchPropertiesFromApi();
-    apiFetch(`${API_BASE_URL}/api/v1/users`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list) => {
-        if (Array.isArray(list)) {
-          setManagersList(
-            list.filter((u) => (u.role || '').toLowerCase().includes('manager'))
-          );
-          setOwnersList(
-            list.filter((u) => (u.role || '').toLowerCase().includes('owner'))
-          );
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const fetchPropertiesFromApi = async () => {
+  const fetchPropertiesFromApi = useCallback(async () => {
     try {
       const response = await apiFetch(`${API_BASE_URL}/api/v1/properties`);
       if (response.ok) {
@@ -164,7 +96,27 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     } catch (err) {
       console.warn('Failed to fetch properties from backend:', err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    readPersistedSession()
+      .then((session) => setIsPmActor(session.role === 'property_manager'))
+      .catch(() => {});
+    void Promise.resolve().then(() => fetchPropertiesFromApi());
+    apiFetch(`${API_BASE_URL}/api/v1/users`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setManagersList(
+            list.filter((u) => (u.role || '').toLowerCase().includes('manager'))
+          );
+          setOwnersList(
+            list.filter((u) => (u.role || '').toLowerCase().includes('owner'))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [fetchPropertiesFromApi]);
 
   // ==========================================================================
   // ADD PROPERTY FORM STATE
@@ -172,7 +124,6 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [showAddPropertyForm, setShowAddPropertyForm] = useState(false);
   const [isHelpGuideOpen, setIsHelpGuideOpen] = useState(false);
   const [uploadedPropPhoto, setUploadedPropPhoto] = useState<{ name: string; size?: number; uri?: string } | null>(null);
-  const [showPaymentSecretKey, setShowPaymentSecretKey] = useState(false);
   const [formPropertyName, setFormPropertyName] = useState('');
   const [formPropertyType, setFormPropertyType] = useState('Apartment');
   const [formStatus, setFormStatus] = useState('Active');
@@ -187,13 +138,8 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [formOwner, setFormOwner] = useState('Select Owner...');
   const [formOwnershipPct, setFormOwnershipPct] = useState('100');
   const [formMgmtCompany, setFormMgmtCompany] = useState('');
-  const [managersList, setManagersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [formManagerId, setFormManagerId] = useState<string>('');
   const [formManagerName, setFormManagerName] = useState<string>('Auto / Self Assigned');
-  const [ownersList, setOwnersList] = useState<Array<{ id: string; name: string; email: string }>>([]);
-  // Property managers cannot choose an owner (backend rule); the server links the
-  // property to the owner portfolio the PM already manages.
-  const [isPmActor, setIsPmActor] = useState(false);
   const [formOwnerId, setFormOwnerId] = useState<string>('');
   const [formPaymentSetup, setFormPaymentSetup] = useState(
     '🏢 Use Company Default (Company Settings)'
@@ -202,10 +148,10 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [formPurchasePrice, setFormPurchasePrice] = useState('');
   const [formCurrentValue, setFormCurrentValue] = useState('');
   const [formMonthlyExpenses, setFormMonthlyExpenses] = useState('');
-  const [uploadedPhotoName, setUploadedPhotoName] = useState<string | null>(
+  const [, setUploadedPhotoName] = useState<string | null>(
     null
   );
-  const [uploadedDocName, setUploadedDocName] = useState<string | null>(null);
+  const [, setUploadedDocName] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<'type' | 'status' | 'owner' | 'manager' | 'payment' | null>(null);
 
   // ==========================================================================
@@ -216,7 +162,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     useState<string>('Select Property...');
   const [targetPropertyDropdownOpen, setTargetPropertyDropdownOpen] =
     useState(false);
-  const [unitCardCollapsed, setUnitCardCollapsed] = useState(false);
+  const [, setUnitCardCollapsed] = useState(false);
 
   const [unitNumber, setUnitNumber] = useState('');
   const [unitFloor, setUnitFloor] = useState('Floor 1');
@@ -231,50 +177,50 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [unitInitialStatus, setUnitInitialStatus] = useState<
     'Vacant' | 'Occupied'
   >('Vacant');
-  const [lateFeeEnabled, setLateFeeEnabled] = useState(false);
-  const [lateFeeType, setLateFeeType] = useState<'Flat Fee ($)' | 'Percentage (%)'>('Flat Fee ($)');
-  const [lateFeeAmount, setLateFeeAmount] = useState('50');
-  const [gracePeriodDays, setGracePeriodDays] = useState('5');
-  const [unitSequenceNum, setUnitSequenceNum] = useState(1);
-  const [advertiseVacantUnit, setAdvertiseVacantUnit] = useState<'Yes' | 'No'>(
+  const [, setLateFeeEnabled] = useState(false);
+  const [, setLateFeeType] = useState<'Flat Fee ($)' | 'Percentage (%)'>('Flat Fee ($)');
+  const [, setLateFeeAmount] = useState('50');
+  const [, setGracePeriodDays] = useState('5');
+  const [, setUnitSequenceNum] = useState(1);
+  const [, setAdvertiseVacantUnit] = useState<'Yes' | 'No'>(
     'Yes'
   );
 
   // Occupied Tenant Info State (Images 4 & 5)
-  const [tenantEntryMode, setTenantEntryMode] = useState<'now' | 'later'>(
+  const [, setTenantEntryMode] = useState<'now' | 'later'>(
     'now'
   );
   const [tenantFirstName, setTenantFirstName] = useState('');
   const [tenantLastName, setTenantLastName] = useState('');
-  const [tenantPreferredName, setTenantPreferredName] = useState('');
-  const [tenantDob, setTenantDob] = useState('');
-  const [tenantGender, setTenantGender] = useState('Male');
+  const [, setTenantPreferredName] = useState('');
+  const [, setTenantDob] = useState('');
+  const [, setTenantGender] = useState('Male');
   const [tenantEmail, setTenantEmail] = useState('');
   const [tenantMobile, setTenantMobile] = useState('');
-  const [tenantAltPhone, setTenantAltPhone] = useState('');
+  const [, setTenantAltPhone] = useState('');
   const [tenantPassword, setTenantPassword] = useState('');
   const [showTenantPassword, setShowTenantPassword] = useState(false);
   const [tenantLeaseStartDate, setTenantLeaseStartDate] = useState('');
   const [tenantLeaseEndDate, setTenantLeaseEndDate] = useState('');
-  const [tenantInvoicesFromDate, setTenantInvoicesFromDate] =
+  const [, setTenantInvoicesFromDate] =
     useState('28-10-2026');
   const [tenantOutstandingBalance, setTenantOutstandingBalance] = useState('0');
-  const [showTenantExtraDetails, setShowTenantExtraDetails] = useState(false);
-  const [tenantEmergencyContact, setTenantEmergencyContact] = useState('');
-  const [tenantVehicleInfo, setTenantVehicleInfo] = useState('');
-  const [tenantNotes, setTenantNotes] = useState('');
-  const [tenantSsn, setTenantSsn] = useState('');
-  const [tenantIdType, setTenantIdType] = useState('Driver\'s License');
-  const [tenantIdNumber, setTenantIdNumber] = useState('');
-  const [tenantEmployerInfo, setTenantEmployerInfo] = useState('');
+  const [, setShowTenantExtraDetails] = useState(false);
+  const [, setTenantEmergencyContact] = useState('');
+  const [, setTenantVehicleInfo] = useState('');
+  const [, setTenantNotes] = useState('');
+  const [, setTenantSsn] = useState('');
+  const [, setTenantIdType] = useState('Driver\'s License');
+  const [, setTenantIdNumber] = useState('');
+  const [, setTenantEmployerInfo] = useState('');
 
   // Additional Property Specs State
-  const [formYearBuilt, setFormYearBuilt] = useState('2021');
-  const [formPropSqft, setFormPropSqft] = useState('12500');
-  const [formPropNotes, setFormPropNotes] = useState('');
+  const [, setFormYearBuilt] = useState('2021');
+  const [, setFormPropSqft] = useState('12500');
+  const [, setFormPropNotes] = useState('');
 
   // Past Billing & Historical Ledger State (Auto-calculates Opening / Outstanding Balance)
-  const [pastBillingMonths, setPastBillingMonths] = useState<
+  const [, setPastBillingMonths] = useState<
     { month: string; status: 'Paid' | 'Partial' | 'Unpaid' }[]
   >([
     { month: 'Aug 2026', status: 'Paid' },
@@ -290,55 +236,20 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     null
   );
 
-  const handleUpdatePastMonthStatus = (
-    monthName: string,
-    newStatus: 'Paid' | 'Partial' | 'Unpaid'
-  ) => {
-    const updated = pastBillingMonths.map((item) =>
-      item.month === monthName ? { ...item, status: newStatus } : item
-    );
-    setPastBillingMonths(updated);
-
-    const rentNum = Number(unitMonthlyRent || 1500);
-    const feeNum = lateFeeEnabled
-      ? lateFeeType === 'Flat Fee ($)'
-        ? Number(lateFeeAmount || 50)
-        : Math.round((rentNum * Number(lateFeeAmount || 5)) / 100)
-      : 0;
-
-    const calculatedBalance = updated.reduce((acc, m) => {
-      if (m.status === 'Paid') return acc;
-      if (m.status === 'Partial') return acc + Math.round(rentNum * 0.5);
-      return acc + rentNum + feeNum;
-    }, 0);
-
-    setTenantOutstandingBalance(String(calculatedBalance));
-  };
-
   // List Filter States (Exact match to Units & Properties Filter Dropdowns)
-  const [propTypeFilter, setPropTypeFilter] = useState<string>('Property Type');
-  const [propStatusFilter, setPropStatusFilter] =
+  const [propTypeFilter] = useState<string>('Property Type');
+  const [propStatusFilter] =
     useState<string>('Property Status');
-  const [propOwnerFilter, setPropOwnerFilter] =
+  const [propOwnerFilter] =
     useState<string>('Select Owner');
 
-  const [unitPropertyFilter, setUnitPropertyFilter] =
+  const [unitPropertyFilter] =
     useState<string>('All Properties');
   const [unitStatusFilter, setUnitStatusFilter] =
     useState<string>('All Statuses');
-  const [unitBedsFilter, setUnitBedsFilter] = useState<string>('Bedrooms');
+  const [unitBedsFilter] = useState<string>('Bedrooms');
 
-  const [openListFilterDropdown, setOpenListFilterDropdown] = useState<
-    | 'propType'
-    | 'propStatus'
-    | 'propOwner'
-    | 'unitProperty'
-    | 'unitStatus'
-    | 'unitBeds'
-    | null
-  >(null);
-
-  const [openUnitDropdown, setOpenUnitDropdown] = useState<
+  const [, setOpenUnitDropdown] = useState<
     'floor' | 'initialStatus' | 'gender' | 'lateFeeType' | null
   >(null);
 
@@ -356,7 +267,9 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
   const [newOwnerPayoutOpen, setNewOwnerPayoutOpen] = useState(false);
   const [newOwnerAssignProp1, setNewOwnerAssignProp1] = useState(true);
 
-  useEffect(() => {
+  const [prevSubMenuParam, setPrevSubMenuParam] = useState(params.subMenu);
+  if (params.subMenu !== prevSubMenuParam) {
+    setPrevSubMenuParam(params.subMenu);
     if (
       params.subMenu === 'Properties' ||
       params.subMenu === 'Units' ||
@@ -366,7 +279,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       setShowAddPropertyForm(false);
       setShowAddUnitForm(false);
     }
-  }, [params.subMenu]);
+  }
 
   const resetAddPropertyForm = () => {
     setEditingPropertyId(null);
@@ -449,43 +362,6 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
     setOpenUnitDropdown(null);
   };
 
-  const handleAddAnotherUnit = () => {
-    const uNum = unitNumber.trim() || `Unit #${unitSequenceNum}`;
-    const tenantFullName =
-      unitInitialStatus === 'Occupied' && tenantEntryMode === 'now'
-        ? [tenantFirstName.trim(), tenantLastName.trim()]
-            .filter(Boolean)
-            .join(' ') || ''
-        : 'Vacant';
-
-    const newUnit: UnitRecord = {
-      id: `unit-${Date.now()}`,
-      unitNumber: uNum,
-      property: unitTargetProperty,
-      floor: unitFloor.replace('Floor ', '') || '1',
-      beds: unitBedrooms || '0',
-      baths: unitBathrooms || '0',
-      sqft: unitSqft || '0',
-      rent: `$${Number(unitMonthlyRent || 0).toLocaleString()}`,
-      tenant: tenantFullName,
-      status: unitInitialStatus,
-    };
-
-    setUnitsList((prev) => [newUnit, ...prev]);
-    const nextNum = unitSequenceNum + 1;
-    setUnitSequenceNum(nextNum);
-    setUnitNumber('');
-    setTenantFirstName('');
-    setTenantLastName('');
-    setTenantPreferredName('');
-    setTenantEmail('');
-    setTenantMobile('');
-    Alert.alert(
-      'Unit Added to Batch',
-      `"${uNum}" queued. Now configuring Unit #${nextNum} for ${unitTargetProperty}.`
-    );
-  };
-
   const handleCreateProperty = async (asDraft: boolean) => {
     const name = formPropertyName.trim();
     if (!name || !formStreetAddress.trim() || !formCity.trim() || !formState.trim()) {
@@ -544,20 +420,6 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       }
       return;
     }
-
-    const newRecord: PropertyRecord = {
-      id: `prop-${Date.now()}`,
-      name,
-      type: formPropertyType,
-      owner: formOwner === 'Select Owner...' ? 'Owner' : formOwner,
-      address: cityState,
-      nycBin: formNycBin.trim() || 'N/A',
-      units: parseInt(formTotalUnits, 10) || 1,
-      occupancy: 0,
-      revenue: '$0',
-      status: asDraft ? 'Draft' : formStatus,
-      createdDate: new Date().toISOString().slice(0, 10),
-    };
 
     try {
       const response = await apiFetch(`${API_BASE_URL}/api/v1/properties`, {
@@ -815,8 +677,6 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
       unitBedsFilter === 'Bedrooms' || u.beds === expectedBedNum;
     return matchesSearch && matchesProp && matchesStatus && matchesBeds;
   });
-
-  const isTargetPropertySelected = unitTargetProperty !== 'Select Property...';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -2378,6 +2238,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         animationType="fade"
         onRequestClose={() => setShowAddOwnerModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.ownerModalOverlay}>
           <View style={styles.ownerModalCard}>
             <View style={styles.ownerModalHeaderRow}>
@@ -2589,6 +2450,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ================================================================
@@ -2844,7 +2706,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   🏢 Property Naming & Types
                 </Text>
                 <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
-                  Choose a clear identifier (e.g. "Oakridge Heights"). Select the appropriate zoning type (Apartment, Commercial, Multi Family) for accurate reporting.
+                  Choose a clear identifier (e.g. &quot;Oakridge Heights&quot;). Select the appropriate zoning type (Apartment, Commercial, Multi Family) for accurate reporting.
                 </Text>
               </View>
 
@@ -2853,7 +2715,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   👤 Owner & Financial Split
                 </Text>
                 <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
-                  Assign an owner ledger. If the owner doesn't exist yet, click "+ Add Owner" above the field to create them instantly without leaving this screen.
+                  Assign an owner ledger. If the owner doesn&apos;t exist yet, click &quot;+ Add Owner&quot; above the field to create them instantly without leaving this screen.
                 </Text>
               </View>
 
@@ -2862,7 +2724,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   💳 Payment Merchant Account
                 </Text>
                 <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
-                  Select "Company Default" to route rent into your company's global bank account, or "Custom Gateway" to deposit tenant rent directly into owner accounts.
+                  Select &quot;Company Default&quot; to route rent into your company&apos;s global bank account, or &quot;Custom Gateway&quot; to deposit tenant rent directly into owner accounts.
                 </Text>
               </View>
 
@@ -2871,7 +2733,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   💾 Draft vs Live Creation
                 </Text>
                 <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
-                  Use "Save Draft" if you want to store incomplete property details without failing validation. Use "Create Property" to launch it live.
+                  Use &quot;Save Draft&quot; if you want to store incomplete property details without failing validation. Use &quot;Create Property&quot; to launch it live.
                 </Text>
               </View>
             </ScrollView>

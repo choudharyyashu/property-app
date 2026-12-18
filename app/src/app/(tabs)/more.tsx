@@ -598,7 +598,7 @@ function MoreScreenContent() {
   // Dynamic interactive states for modals
   const [newUnitNum, setNewUnitNum] = useState('');
   const [newUnitRent, setNewUnitRent] = useState('');
-  const [selectedPropForUnit, setSelectedPropForUnit] = useState('');
+  const [selectedPropForUnit] = useState('');
 
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastMsg, setBroadcastMsg] = useState('');

@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { drawerStore, useGlobalDrawer, useActiveDrawerMenu } from '@/store/drawerStore';
 import { roleStore, useAppRole } from '@/store/roleStore';
@@ -36,6 +37,7 @@ interface MenuItemConfig {
 
 export function GlobalNavigationDrawer() {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const drawerWidth = Math.min(320, Math.max(280, width * 0.82));
   const [isOpen] = useGlobalDrawer();
   const [activeMenu, setActiveMenu] = useActiveDrawerMenu();
@@ -421,7 +423,16 @@ export function GlobalNavigationDrawer() {
         />
 
         {/* Drawer Left Panel (Exact match to uploaded screenshot media_1793772701477_27ffd029.jpg) */}
-        <View style={[styles.drawerCard, { width: drawerWidth }]}>
+        <View
+          style={[
+            styles.drawerCard,
+            {
+              width: drawerWidth,
+              paddingTop: Math.max(insets.top + 8, Platform.OS === 'ios' ? 52 : 24),
+              paddingBottom: Math.max(insets.bottom + 8, 16),
+            },
+          ]}
+        >
           {/* Top User Profile Header */}
           <View style={styles.userHeaderRow}>
             <View style={styles.avatarCircle}>

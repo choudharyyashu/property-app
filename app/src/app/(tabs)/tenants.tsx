@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Modal,
   StyleSheet,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +17,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppRole } from '@/store/roleStore';
 import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
-import { drawerStore } from '@/store/drawerStore';
 import { pmStore, useTenants, TenantDirectoryRecord, PetItem, VehicleItem } from '@/store/pmStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
@@ -90,6 +90,8 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 ];
 
 function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }) {
+  const { width: viewportWidth } = useWindowDimensions();
+  const isMobile = viewportWidth < 768;
   const { displayName, roleLabel } = useActiveUserBadge();
   // Sub-Menu State ('Tenant Directory' | 'Tenant Documents' | 'Resident Portal')
   const [activeSubMenu, setActiveSubMenu] =
@@ -111,7 +113,10 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [savingTenant, setSavingTenant] = useState(false);
 
-  const fetchAssignedProperties = async () => {
+  const [selectedResident, setSelectedResident] =
+    useState<TenantDirectoryRecord>(INITIAL_TENANTS[0]);
+
+  const fetchAssignedProperties = useCallback(async () => {
     try {
       const res = await apiFetch(`${API_BASE_URL}/api/v1/properties`);
       if (res.ok) {
@@ -141,29 +146,31 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     } catch {
       // Ignore offline fetch failure
     }
-  };
-
-  useEffect(() => {
-    fetchTenantsFromApi();
-    fetchAssignedProperties();
   }, []);
 
-  const fetchTenantsFromApi = async () => {
+  const fetchTenantsFromApi = useCallback(async () => {
     try {
       const response = await apiFetch(`${API_BASE_URL}/api/v1/tenants`);
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
           pmStore.setTenants(data);
-          if (data.length > 0 && (!selectedResident || !selectedResident.id)) {
-            setSelectedResident(data[0]);
+          if (data.length > 0) {
+            setSelectedResident((prev) => (prev && prev.id ? prev : data[0]));
           }
         }
       }
     } catch (err) {
       console.warn('Failed to fetch tenants from backend:', err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      void fetchTenantsFromApi();
+      void fetchAssignedProperties();
+    });
+  }, [fetchTenantsFromApi, fetchAssignedProperties]);
 
   // Directory Search & Filter States (Exact Match to Image 1)
   const [searchQuery, setSearchQuery] = useState('');
@@ -173,7 +180,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   const [openFilterMenu, setOpenFilterMenu] = useState<
     'property' | 'status' | 'balance' | 'entries' | null
   >(null);
-  const [entriesPerPage, setEntriesPerPage] = useState('10');
+  const [entriesPerPage] = useState('10');
 
   // ==========================================================================
   // ADD TENANT FORM STATE (EXACT MATCH TO IMAGES 2, 3, 4, 5)
@@ -245,8 +252,6 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   // ==========================================================================
   // PART B: TENANT RESIDENT PORTAL STATE (6 Modules)
   // ==========================================================================
-  const [selectedResident, setSelectedResident] =
-    useState<TenantDirectoryRecord>(INITIAL_TENANTS[0]);
   const [portalTab, setPortalTab] = useState<ResidentPortalTab>('Dashboard');
   const [portalPayMode, setPortalPayMode] = useState<'full' | 'partial'>(
     'full'
@@ -262,8 +267,10 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       return;
     }
     let active = true;
-    setLoadingTenantFinancials(true);
     (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoadingTenantFinancials(true);
       try {
         const [tenantRes, invRes] = await Promise.all([
           apiFetch(`${API_BASE_URL}/api/v1/tenants/${selectedResident.id}`),
@@ -308,7 +315,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
   >([]);
   const [newTicketTitle, setNewTicketTitle] = useState('');
   const [newTicketCategory, setNewTicketCategory] = useState('Plumbing');
-  const [newTicketUrgency, setNewTicketUrgency] = useState<
+  const [newTicketUrgency] = useState<
     'Low' | 'Medium' | 'High' | 'Emergency'
   >('Medium');
   const [newTicketSlot, setNewTicketSlot] = useState('Morning 9 AM - 12 PM');
@@ -325,12 +332,12 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       try {
         const res = await apiFetch('/api/v1/tenants/services/gate-passes');
         if (!active || !res.ok) return;
-        const rows = (await res.json()) as Array<{
+        const rows = (await res.json()) as {
           id: string;
           visitorName: string;
           purpose?: string | null;
           passCode: string;
-        }>;
+        }[];
         if (Array.isArray(rows)) {
           setVisitorPasses(
             rows.map((r) => ({
@@ -350,7 +357,9 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
     };
   }, []);
 
-  useEffect(() => {
+  const [prevSubMenuParam, setPrevSubMenuParam] = useState(params.subMenu);
+  if (params.subMenu !== prevSubMenuParam) {
+    setPrevSubMenuParam(params.subMenu);
     if (
       params.subMenu === 'Tenant Directory' ||
       params.subMenu === 'Tenant Documents' ||
@@ -359,7 +368,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
       setActiveSubMenu(params.subMenu);
       setViewMode('directory');
     }
-  }, [params.subMenu]);
+  }
 
   // Reset Add Tenant Form
   const resetAddTenantForm = () => {
@@ -2027,6 +2036,77 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                 </View>
 
                 {/* Data Table (Exact Match to Image 1) */}
+                {isMobile ? (
+                  <View style={styles.mobileCardsList}>
+                    {filteredTenants.map((t) => (
+                      <View key={t.id} style={styles.mobileCard}>
+                        <View style={styles.mobileCardHeader}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+                            <View style={[styles.avatarCircle, { backgroundColor: t.avatarBg }]}>
+                              <Text style={styles.avatarInitialsText}>{t.initials}</Text>
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.tdBoldWhite} numberOfLines={1}>{t.fullName}</Text>
+                              <Text style={styles.tdRegularText} numberOfLines={1}>{t.email}</Text>
+                            </View>
+                          </View>
+                          <View
+                            style={
+                              t.status === 'Active'
+                                ? styles.activeGreenBadge
+                                : t.status === 'Pending'
+                                ? styles.pendingAmberBadge
+                                : styles.evictedRedBadge
+                            }
+                          >
+                            <Text
+                              style={
+                                t.status === 'Active'
+                                  ? styles.activeGreenBadgeText
+                                  : t.status === 'Pending'
+                                  ? styles.pendingAmberBadgeText
+                                  : styles.evictedRedBadgeText
+                              }
+                            >
+                              {t.status}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.mobileCardMetaRow}>
+                          <Text style={styles.tdRegularText}>{t.property} · Unit {t.unitNumber}</Text>
+                          <Text style={[styles.tdRedBalanceText, t.balanceDue === 0 && { color: '#10B981' }]}>
+                            {formatCurrency(t.balanceDue)}
+                          </Text>
+                        </View>
+                        <Text style={styles.tdRegularText}>Phone: {t.phone}</Text>
+                        <View style={styles.mobileCardActions}>
+                          <TouchableOpacity
+                            style={styles.mobileCardIconBtn}
+                            onPress={() => {
+                              setSelectedResident(t);
+                              setPortalPayAmount(String(t.balanceDue || t.monthlyRent));
+                              setActiveSubMenu('Resident Portal');
+                            }}
+                          >
+                            <Ionicons name="eye-outline" size={16} color="#94A3B8" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.mobileCardIconBtn}
+                            onPress={() => handleEditTenant(t)}
+                          >
+                            <Ionicons name="create-outline" size={16} color="#94A3B8" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.mobileCardIconBtn}
+                            onPress={() => handleDeleteTenant(t)}
+                          >
+                            <Ionicons name="trash-outline" size={16} color="#94A3B8" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
                 <View style={styles.tableWrapperCard}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                     <View>
@@ -2195,6 +2275,7 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                     </View>
                   </ScrollView>
                 </View>
+                )}
 
                 {/* Pagination Footer Row (Exact Match to Image 1: Show [10 ▾] entries | Page 1 of 1 [Previous] [Next]) */}
                 <View style={styles.paginationFooterRow}>
@@ -2785,11 +2866,11 @@ function PropertyManagerTenantsView({ params }: { params: { subMenu?: string } }
                           if (!res.ok) {
                             throw new Error(`Unable to fetch leases (${res.status})`);
                           }
-                          const leases = (await res.json()) as Array<{
+                          const leases = (await res.json()) as {
                             id: string;
                             tenantId?: string;
                             tenantName?: string;
-                          }>;
+                          }[];
                           const matched =
                             leases.find((l) => l.tenantId === selectedResident.id) ||
                             leases.find(
@@ -4227,5 +4308,48 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1765F5',
     alignSelf: 'flex-end',
+  },
+  mobileCardsList: {
+    gap: 10,
+  },
+  mobileCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 8,
+  },
+  mobileCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileCardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  mobileCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  mobileCardIconBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

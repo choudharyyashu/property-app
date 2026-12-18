@@ -912,8 +912,8 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 10, fontWeight: '700' },
   actionGroup: { flexDirection: 'row', gap: 6 },
   actionBtn: {
-    width: 32,
-    height: 32,
+    minWidth: 44,
+    minHeight: 44,
     borderRadius: 8,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,

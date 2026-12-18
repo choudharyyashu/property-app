@@ -8,7 +8,6 @@ import {
   Modal,
   Alert,
   StyleSheet,
-  Platform,
   Linking,
   Image,
   useWindowDimensions,
@@ -210,12 +209,44 @@ export function StaffPortalContent({
   );
   const [selectedTask, setSelectedTask] = useState<StaffTask | null>(null);
 
-  useEffect(() => {
-    if (initialMenu) {
-      setActiveMenuState(initialMenu);
-      roleStore.setStaffMenu(initialMenu);
-    }
-  }, [initialMenu]);
+  // Technician Duty & Shift State
+  const [onDuty, setOnDuty] = useState(true);
+  const [clockInTime, setClockInTime] = useState('08:00 AM');
+
+  // Technician Profile Info (hydrated strictly from /api/v1/auth/me)
+  const [techProfile, setTechProfile] = useState<TechProfile>({
+    name: '',
+    specialty: 'Maintenance Staff',
+    phone: '',
+    email: '',
+    licenseNumber: '',
+    rating: 0,
+    totalJobs: 0,
+    avgResponseMins: 0,
+    emergencyContact: '',
+    securityRole: 'Maintenance Staff',
+    assignedProperties: 'None assigned',
+    joinedDate: '',
+  });
+
+  // Dynamic Profile Alerts & Loading States
+  const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
+  const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  // Profile Edit State
+  const [profileTab, setProfileTab] = useState<'view' | 'edit' | 'password'>('view');
+  const [editName, setEditName] = useState(techProfile.name);
+  const [editPhone, setEditPhone] = useState(techProfile.phone);
+  const [editEmail, setEditEmail] = useState(techProfile.email);
+  const [editSpecialty, setEditSpecialty] = useState(techProfile.specialty);
+  const [oldPass, setOldPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+
+  // Tasks Datasets & Search
+  const [tasks, setTasks] = useState<StaffTask[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -336,45 +367,6 @@ export function StaffPortalContent({
     }
   };
 
-  // Technician Duty & Shift State
-  const [onDuty, setOnDuty] = useState(true);
-  const [clockInTime, setClockInTime] = useState('08:00 AM');
-
-  // Technician Profile Info (hydrated strictly from /api/v1/auth/me)
-  const [techProfile, setTechProfile] = useState<TechProfile>({
-    name: '',
-    specialty: 'Maintenance Staff',
-    phone: '',
-    email: '',
-    licenseNumber: '',
-    rating: 0,
-    totalJobs: 0,
-    avgResponseMins: 0,
-    emergencyContact: '',
-    securityRole: 'Maintenance Staff',
-    assignedProperties: 'None assigned',
-    joinedDate: '',
-  });
-
-  // Dynamic Profile Alerts & Loading States
-  const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
-  const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null);
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
-
-  // Profile Edit State
-  const [profileTab, setProfileTab] = useState<'view' | 'edit' | 'password'>('view');
-  const [editName, setEditName] = useState(techProfile.name);
-  const [editPhone, setEditPhone] = useState(techProfile.phone);
-  const [editEmail, setEditEmail] = useState(techProfile.email);
-  const [editSpecialty, setEditSpecialty] = useState(techProfile.specialty);
-  const [editLicense, setEditLicense] = useState(techProfile.licenseNumber);
-  const [oldPass, setOldPass] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [confirmPass, setConfirmPass] = useState('');
-
-  // Tasks Datasets & Search
-  const [tasks, setTasks] = useState<StaffTask[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [taskFilter, setTaskFilter] = useState<
     'All Active' | 'New' | 'Assigned' | 'In Progress' | 'Urgent'
@@ -839,24 +831,6 @@ export function StaffPortalContent({
         return '#2163EB';
       case 'Low':
         return '#16A36A';
-      default:
-        return '#64748B';
-    }
-  };
-
-  // Status color helper
-  const getStatusColor = (s: TaskStatus) => {
-    switch (s) {
-      case 'In Progress':
-        return '#F59E0B';
-      case 'Completed':
-        return '#16A36A';
-      case 'Assigned':
-        return '#2163EB';
-      case 'New':
-        return '#8B5CF6';
-      case 'Rejected':
-        return '#EF4444';
       default:
         return '#64748B';
     }
@@ -1367,7 +1341,7 @@ export function StaffPortalContent({
                       </Text>
                     </View>
                     <Text style={styles.resolutionBoxContent}>
-                      "{item.resolutionNotes}"
+                      &quot;{item.resolutionNotes}&quot;
                     </Text>
                   </View>
                 )}
@@ -1382,7 +1356,7 @@ export function StaffPortalContent({
                       </Text>
                     </View>
                     <Text style={styles.rejectionBoxContent}>
-                      "{item.rejectionReason}"
+                      &quot;{item.rejectionReason}&quot;
                     </Text>
                   </View>
                 )}
@@ -2267,7 +2241,7 @@ export function StaffPortalContent({
 
             {item.description ? (
               <Text style={styles.activeTaskNoteText} numberOfLines={2}>
-                Tenant Note: "{item.description}"
+                Tenant Note: &quot;{item.description}&quot;
               </Text>
             ) : null}
           </View>
@@ -2737,10 +2711,10 @@ export function StaffPortalContent({
                   {language === 'ES' ? 'Notas de Resolución del Técnico:' : 'Technician Resolution Notes:'}
                 </Text>
                 <Text style={styles.receiptNotesText}>
-                  "{receiptTask?.resolutionNotes ||
+                  &quot;{receiptTask?.resolutionNotes ||
                     (receiptTask?.status === 'Rejected'
                       ? receiptTask?.rejectionReason || 'Declined due to specialized vendor required.'
-                      : 'Replaced coolant drain pipe and cleaned air filter. Cooling verified at 21°C.')}"
+                      : 'Replaced coolant drain pipe and cleaned air filter. Cooling verified at 21°C.')}&quot;
                 </Text>
               </View>
 

@@ -121,37 +121,32 @@ export function NotificationsModuleContent() {
   };
 
   const handleMarkAllRead = async () => {
-    setAlertsList((prev) => prev.map((a) => ({ ...a, read: true })));
     try {
-      await apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' });
+      const res = await apiFetch('/api/v1/notifications/read-all', { method: 'PATCH' });
+      if (!res.ok) {
+        Alert.alert('Update Failed', 'Could not mark all notifications as read.');
+        return;
+      }
+      await loadNotificationsFromApi();
+      Alert.alert('Marked All Read', 'All notifications have been marked as read.');
     } catch {
-      // Ignore if offline
+      Alert.alert('Network Error', 'Unable to reach server to mark notifications read.');
     }
-    Alert.alert('Marked All Read', 'All notifications have been marked as read.');
-  };
-
-  const handleClearAll = () => {
-    setAlertsList([]);
-    Alert.alert('Cleared All', 'All notifications have been cleared.');
   };
 
   const handleToggleItemRead = async (id: string) => {
     const target = alertsList.find((a) => a.id === id);
-    const nextRead = target ? !target.read : true;
-    setAlertsList((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, read: nextRead } : a))
-    );
-    if (nextRead) {
-      try {
-        await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
-      } catch {
-        // Keep optimistic UI state if backend is temporarily unreachable
+    if (!target || target.read) return;
+    try {
+      const res = await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+      if (!res.ok) {
+        Alert.alert('Update Failed', 'Could not mark notification as read.');
+        return;
       }
+      await loadNotificationsFromApi();
+    } catch {
+      Alert.alert('Network Error', 'Unable to reach server to update notification.');
     }
-  };
-
-  const handleDeleteItem = (id: string) => {
-    setAlertsList((prev) => prev.filter((a) => a.id !== id));
   };
 
   return (
@@ -186,15 +181,6 @@ export function NotificationsModuleContent() {
           >
             <Ionicons name="checkmark-outline" size={14} color="#3B82F6" />
             <Text style={styles.markAllReadBtnText}>Mark All Read</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.clearAllBtn}
-            activeOpacity={0.85}
-            onPress={handleClearAll}
-          >
-            <Ionicons name="trash-outline" size={14} color="#EF4444" />
-            <Text style={styles.clearAllBtnText}>Clear All</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -444,13 +430,6 @@ export function NotificationsModuleContent() {
                     size={16}
                     color={item.read ? '#64748B' : '#10B981'}
                   />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => handleDeleteItem(item.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="trash-outline" size={15} color="#64748B" />
                 </TouchableOpacity>
               </View>
             </View>

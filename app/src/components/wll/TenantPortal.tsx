@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,9 @@ import {
   Alert,
   StyleSheet,
   Platform,
-  Animated,
+  KeyboardAvoidingView,
   ActivityIndicator,
   useWindowDimensions,
-  Linking,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,9 +19,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { roleStore, TenantPortalMenu } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { FontFamilies } from '@/constants/theme';
-import { i18nStore, t as i18nT, TranslationKey, TenantLangCode } from '@/utils/i18n';
+import { i18nStore, TranslationKey, TenantLangCode } from '@/utils/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTenants, useRentInvoices, useRentLedger, useUnits, pmStore } from '@/store/pmStore';
+import { useTenants, useRentInvoices, useRentLedger, useUnits } from '@/store/pmStore';
 import {
   formatTenantAmount,
   getTenantCurrencySymbol,
@@ -36,8 +35,6 @@ import {
   downloadPaymentReceiptPdf,
   downloadTenantLedgerPdf,
   downloadTenantDocumentPdf,
-  downloadMaintenanceWorkOrderPdf,
-  DEFAULT_TENANT_INFO,
   TenantPdfInfo,
 } from '@/utils/pdfGenerator';
 
@@ -161,17 +158,7 @@ function formatLeaseDate(value?: string | null): string {
 }
 
 // Initial (empty) datasets — populated only from backend responses
-const INITIAL_NOTIFICATIONS: TenantNotification[] = [];
-
 const INITIAL_TICKETS: MaintenanceTicketItem[] = [];
-
-const INITIAL_RECEIPTS: PaymentReceipt[] = [];
-
-const INITIAL_LEDGER_ENTRIES: TenantLedgerEntry[] = [];
-
-const INITIAL_VISITOR_PASSES: VisitorPass[] = [];
-
-const INITIAL_PACKAGES: PackageItem[] = [];
 
 const INITIAL_DOCS: TenantDoc[] = [];
 
@@ -247,12 +234,118 @@ export function TenantPortalContent({
     initialMenu || roleStore.getTenantMenu()
   );
 
-  useEffect(() => {
-    if (initialMenu) {
-      setActiveMenuState(initialMenu);
-      roleStore.setTenantMenu(initialMenu);
-    }
-  }, [initialMenu]);
+  // Language & Global Header State
+  const [language, setLanguageState] = useState<TenantLangCode>(roleStore.getLanguage());
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const [showNotifModal, setShowNotifModal] = useState(false);
+  const [notifications, setNotifications] = useState<TenantNotification[]>([]);
+  const [loggedInUser, setLoggedInUser] = useState<{
+    id?: string;
+    email?: string;
+    fullName?: string;
+    phone?: string;
+    tenantProfile?: { id?: string } | null;
+  } | null>(null);
+  const [tenantMeProfile, setTenantMeProfile] = useState<any>(null);
+  const [tenantPropertyId, setTenantPropertyId] = useState<string>('');
+
+  // pmStore synchronization with strict tenant data isolation
+  const [storeTenants] = useTenants();
+  useRentInvoices();
+  const [storeLedger] = useRentLedger();
+  const [storeUnits] = useUnits();
+
+  // Rent Notice Alert Banner State
+  const [rentNoticeDismissed, setRentNoticeDismissed] = useState(false);
+
+  // Financial & Rent States (hydrated strictly from backend APIs; honest $0 defaults)
+  const [activeLeaseInfo, setActiveLeaseInfo] = useState<{
+    propertyName: string;
+    unitNumber: string;
+    monthlyRent: number;
+    securityDeposit: number;
+    startDate: string;
+    endDate: string;
+    status: string;
+  } | null>(null);
+  const [leaseDetail, setLeaseDetail] = useState<{
+    unitNumber: string | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    sqft: number | null;
+    floor: number | null;
+    rentDueDay: number | null;
+    propertyName: string | null;
+    address: string | null;
+    propertyType: string | null;
+    yearBuilt: string | null;
+    amenities: string[];
+  } | null>(null);
+  const [outstandingBalanceNum, setOutstandingBalanceNum] = useState<number>(0);
+  const [tenantCurrency, setTenantCurrency] = useState<TenantCurrencyCode>('INR');
+  const [isRentPaid, setIsRentPaid] = useState(true);
+  const [currentRentAmount, setCurrentRentAmount] = useState('₹0 (INR)');
+  const [outstandingBalance, setOutstandingBalance] = useState('₹0 (INR)');
+  const [dueDateText, setDueDateText] = useState('No payment currently scheduled');
+  const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>([]);
+  const [openInvoices, setOpenInvoices] = useState<
+    {
+      id: string;
+      invoiceNo: string;
+      dueDate: string;
+      amount: number;
+      paidAmount: number;
+      balanceDue: number;
+      status: string;
+    }[]
+  >([]);
+  const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>([]);
+
+  // Sub-tabs for Payments screen:
+  const [paymentsTab, setPaymentsTab] = useState<'overview' | 'ledger'>('overview');
+  const [isAutopayEnabled, setIsAutopayEnabled] = useState(false);
+  const [searchLedger, setSearchLedger] = useState('');
+  const [searchPayments, setSearchPayments] = useState('');
+  const [ledgerViewMode, setLedgerViewMode] = useState<'cards' | 'table'>('cards');
+  const [showPrintStatementModal, setShowPrintStatementModal] = useState(false);
+
+  // Rent Payment Modal States (Razorpay Online Checkout + Cash Request + Quote Preview):
+  const [showPayRentModal, setShowPayRentModal] = useState(false);
+  const [payModalStep, setPayModalStep] = useState<
+    'form' | 'processing' | 'unavailable' | 'success' | 'cash_pending' | 'cancelled' | 'failed'
+  >('form');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [selectedInvoiceNo, setSelectedInvoiceNo] = useState<string | null>(null);
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+  const [payErrorMsg, setPayErrorMsg] = useState('');
+  const [payOption, setPayOption] = useState<'full' | 'partial'>('full');
+  const [payAmountInput, setPayAmountInput] = useState('1850.00');
+  const [payMethod, setPayMethod] = useState<'razorpay' | 'cash' | 'ach' | 'credit' | 'debit'>('razorpay');
+  const [gatewayAvailability, setGatewayAvailability] = useState<{
+    onlineEnabled: boolean;
+    keyId?: string | null;
+    currency?: string;
+    propertyName?: string | null;
+  } | null>(null);
+
+  // Visitor Passes & Packages State
+  const [visitorPasses, setVisitorPasses] = useState<VisitorPass[]>([]);
+  const [showVisitorModal, setShowVisitorModal] = useState(false);
+  const [newGuestName, setNewGuestName] = useState('');
+  const [newGuestPlate, setNewGuestPlate] = useState('');
+  const [packages, setPackages] = useState<PackageItem[]>([]);
+  const [showPackageModal, setShowPackageModal] = useState(false);
+
+  // Maintenance Tickets & Documents Locker State
+  const [tickets, setTickets] = useState<MaintenanceTicketItem[]>(INITIAL_TICKETS);
+  const [documentsList, setDocumentsList] = useState<TenantDoc[]>(INITIAL_DOCS);
+
+  // Tenant Profile Form States
+  const [tenantFirstName, setTenantFirstName] = useState('');
+  const [tenantLastName, setTenantLastName] = useState('');
+  const [tenantName, setTenantName] = useState('');
+  const [tenantEmail, setTenantEmail] = useState('');
+  const [tenantPhone, setTenantPhone] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -303,7 +396,7 @@ export function TenantPortalContent({
           apiFetch('/api/v1/payments/checkout-availability'),
         ]);
 
-        let resolvedCurrency: TenantCurrencyCode = tenantCurrency;
+        let resolvedCurrency: TenantCurrencyCode = normalizeTenantCurrency(undefined);
         if (availRes.ok) {
           const availData = await availRes.json().catch(() => null);
           if (availData) {
@@ -538,14 +631,10 @@ export function TenantPortalContent({
   // department threads only kept messages in local state, so route there instead.
   useEffect(() => {
     if (activeMenu === 'messages') {
-      setActiveMenuState('dashboard');
       roleStore.setTenantMenu('dashboard');
       router.push('/communications' as any);
     }
   }, [activeMenu]);
-
-  // Language & Global Header State
-  const [language, setLanguageState] = useState<TenantLangCode>(roleStore.getLanguage());
 
   useEffect(() => {
     return roleStore.subscribeLanguage((newLang) => {
@@ -563,25 +652,6 @@ export function TenantPortalContent({
   const t = (key: TranslationKey | keyof typeof TENANT_I18N.EN): string => {
     return i18nStore.t(key as any, language) || (TENANT_I18N as any)[language]?.[key] || (TENANT_I18N as any).EN?.[key] || String(key);
   };
-
-  const [showLanguageModal, setShowLanguageModal] = useState(false);
-  const [showNotifModal, setShowNotifModal] = useState(false);
-  const [notifications, setNotifications] = useState<TenantNotification[]>([]);
-  const [loggedInUser, setLoggedInUser] = useState<{
-    id?: string;
-    email?: string;
-    fullName?: string;
-    phone?: string;
-    tenantProfile?: { id?: string } | null;
-  } | null>(null);
-  const [tenantMeProfile, setTenantMeProfile] = useState<any>(null);
-  const [tenantPropertyId, setTenantPropertyId] = useState<string>('');
-
-  // pmStore synchronization with strict tenant data isolation
-  const [storeTenants] = useTenants();
-  const [storeInvoices] = useRentInvoices();
-  const [storeLedger] = useRentLedger();
-  const [storeUnits] = useUnits();
 
   const activeTenant = React.useMemo(() => {
     const userEmail = (loggedInUser?.email || '').trim().toLowerCase();
@@ -634,78 +704,6 @@ export function TenantPortalContent({
     );
   }, [activeTenant, storeUnits]);
 
-  // Rent Notice Alert Banner State
-  const [rentNoticeDismissed, setRentNoticeDismissed] = useState(false);
-
-  // Financial & Rent States (hydrated strictly from backend APIs; honest $0 defaults)
-  const [activeLeaseInfo, setActiveLeaseInfo] = useState<{
-    propertyName: string;
-    unitNumber: string;
-    monthlyRent: number;
-    securityDeposit: number;
-    startDate: string;
-    endDate: string;
-    status: string;
-  } | null>(null);
-  const [leaseDetail, setLeaseDetail] = useState<{
-    unitNumber: string | null;
-    bedrooms: number | null;
-    bathrooms: number | null;
-    sqft: number | null;
-    floor: number | null;
-    rentDueDay: number | null;
-    propertyName: string | null;
-    address: string | null;
-    propertyType: string | null;
-    yearBuilt: string | null;
-    amenities: string[];
-  } | null>(null);
-  const [outstandingBalanceNum, setOutstandingBalanceNum] = useState<number>(0);
-  const [tenantCurrency, setTenantCurrency] = useState<TenantCurrencyCode>('INR');
-  const [isRentPaid, setIsRentPaid] = useState(true);
-  const [currentRentAmount, setCurrentRentAmount] = useState('₹0 (INR)');
-  const [outstandingBalance, setOutstandingBalance] = useState('₹0 (INR)');
-  const [dueDateText, setDueDateText] = useState('No payment currently scheduled');
-  const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>([]);
-  const [openInvoices, setOpenInvoices] = useState<
-    Array<{
-      id: string;
-      invoiceNo: string;
-      dueDate: string;
-      amount: number;
-      paidAmount: number;
-      balanceDue: number;
-      status: string;
-    }>
-  >([]);
-  const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>([]);
-
-  // Sub-tabs for Payments screen:
-  const [paymentsTab, setPaymentsTab] = useState<'overview' | 'ledger'>('overview');
-  const [isAutopayEnabled, setIsAutopayEnabled] = useState(false);
-  const [searchLedger, setSearchLedger] = useState('');
-  const [searchPayments, setSearchPayments] = useState('');
-  const [ledgerViewMode, setLedgerViewMode] = useState<'cards' | 'table'>('cards');
-  const [showPrintStatementModal, setShowPrintStatementModal] = useState(false);
-
-  // Rent Payment Modal States (Razorpay Online Checkout + Cash Request + Quote Preview):
-  const [showPayRentModal, setShowPayRentModal] = useState(false);
-  const [payModalStep, setPayModalStep] = useState<
-    'form' | 'processing' | 'unavailable' | 'success' | 'cash_pending' | 'cancelled' | 'failed'
-  >('form');
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
-  const [selectedInvoiceNo, setSelectedInvoiceNo] = useState<string | null>(null);
-  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
-  const [payErrorMsg, setPayErrorMsg] = useState('');
-  const [payOption, setPayOption] = useState<'full' | 'partial'>('full');
-  const [payAmountInput, setPayAmountInput] = useState('1850.00');
-  const [payMethod, setPayMethod] = useState<'razorpay' | 'cash' | 'ach' | 'credit' | 'debit'>('razorpay');
-  const [gatewayAvailability, setGatewayAvailability] = useState<{
-    onlineEnabled: boolean;
-    keyId?: string | null;
-    currency?: string;
-    propertyName?: string | null;
-  } | null>(null);
   const [payResultInfo, setPayResultInfo] = useState<{
     referenceNo: string;
     amount: number;
@@ -746,34 +744,16 @@ export function TenantPortalContent({
   const totalCharged = numericPayAmount + convenienceFee;
   const remainingAfterPayment = Math.max(0, outstandingBalanceNum - numericPayAmount);
 
-  // Screening Status State
-  const [screeningStatus, setScreeningStatus] = useState<'Approved' | 'Action Required' | 'Processing'>('Processing');
-  const [showScreeningModal, setShowScreeningModal] = useState(false);
-
-  // Visitor Passes State
-  const [visitorPasses, setVisitorPasses] = useState<VisitorPass[]>([]);
-  const [showVisitorModal, setShowVisitorModal] = useState(false);
-  const [newGuestName, setNewGuestName] = useState('');
-  const [newGuestPlate, setNewGuestPlate] = useState('');
-
-  // Packages State
-  const [packages, setPackages] = useState<PackageItem[]>([]);
-  const [showPackageModal, setShowPackageModal] = useState(false);
-
   // Lease Renewal & Move-Out States
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const [selectedRenewalTerm, setSelectedRenewalTerm] = useState<'12mo' | '24mo' | 'mtm'>('12mo');
-  const [showRenewalOfferBanner, setShowRenewalOfferBanner] = useState(false);
-  const [selectedOfferTerm, setSelectedOfferTerm] = useState<'3mo' | '6mo' | '9mo' | '12mo'>('12mo');
   const [showMoveOutModal, setShowMoveOutModal] = useState(false);
   const [moveOutDate, setMoveOutDate] = useState('');
   const [moveOutReason, setMoveOutReason] = useState('');
 
   // Maintenance Tickets State
-  const [tickets, setTickets] = useState<MaintenanceTicketItem[]>(INITIAL_TICKETS);
   const [showSubmitRepairModal, setShowSubmitRepairModal] = useState(false);
   const [searchMaintenance, setSearchMaintenance] = useState('');
-  const [maintenanceViewMode, setMaintenanceViewMode] = useState<'cards' | 'table'>('cards');
   const [selectedPriorityFilter, setSelectedPriorityFilter] = useState<'All' | 'Emergency' | 'High' | 'Medium' | 'Low'>('All');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<'All' | 'In Progress' | 'Completed' | 'Assigned' | 'New'>('All');
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -788,7 +768,6 @@ export function TenantPortalContent({
   const [repairPriority, setRepairPriority] = useState<'Low' | 'Medium' | 'High' | 'Urgent' | 'Emergency'>('Medium');
   const [repairPreferredWindow, setRepairPreferredWindow] = useState('Monday (Morning 8am - 12pm)');
   const [repairDesc, setRepairDesc] = useState('');
-  const [hasPhotoAttached, setHasPhotoAttached] = useState(false);
   const [isSubmittingRepair, setIsSubmittingRepair] = useState(false);
   const [repairSubmitError, setRepairSubmitError] = useState<string | null>(null);
 
@@ -798,10 +777,8 @@ export function TenantPortalContent({
   const [ticketNewCommentText, setTicketNewCommentText] = useState('');
 
   // Documents Locker State
-  const [documentsList, setDocumentsList] = useState<TenantDoc[]>(INITIAL_DOCS);
   const [searchDocs, setSearchDocs] = useState('');
   const [selectedDocCategory, setSelectedDocCategory] = useState<string>('All');
-  const [docsViewMode, setDocsViewMode] = useState<'cards' | 'table'>('cards');
   const [showUploadDocModal, setShowUploadDocModal] = useState(false);
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [showUploadCategoryPicker, setShowUploadCategoryPicker] = useState(false);
@@ -834,17 +811,10 @@ export function TenantPortalContent({
   const [composeSubject, setComposeSubject] = useState('');
   const [composeContent, setComposeContent] = useState('');
   const [showRecipientDropdown, setShowRecipientDropdown] = useState(false);
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [isSendingMessage] = useState(false);
 
   // Profile & Permits Form States
-  const [tenantFirstName, setTenantFirstName] = useState('');
-  const [tenantLastName, setTenantLastName] = useState('');
-  const [tenantName, setTenantName] = useState('');
-  const [tenantEmail, setTenantEmail] = useState('');
-  const [tenantPhone, setTenantPhone] = useState('');
   const [tenantLanguage, setTenantLanguage] = useState('English (US)');
-  const [emergencyContact, setEmergencyContact] = useState('Not provided');
-  const [vehicleInfo, setVehicleInfo] = useState('Not registered');
 
   // 3-Mode State Flow: 'view' | 'edit' | 'password'
   const [profileMode, setProfileMode] = useState<'view' | 'edit' | 'password'>('view');
@@ -874,8 +844,6 @@ export function TenantPortalContent({
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
 
   const unreadNotifsCount = notifications.filter((n) => !n.read).length;
-  const activeVisitorCount = visitorPasses.filter((v) => v.status === 'Active').length;
-  const waitingPackageCount = packages.filter((p) => p.status === 'Awaiting Pickup').length;
 
   const currentTenantPdfInfo: TenantPdfInfo = React.useMemo(
     () => ({
@@ -905,79 +873,96 @@ export function TenantPortalContent({
     [tenantName, tenantEmail, tenantPhone, activeLeaseInfo, activeTenant, currentRentAmount, tenantCurrency]
   );
 
-  useEffect(() => {
-    if (activeTenant) {
-      setTenantFirstName(activeTenant.firstName || '');
-      setTenantLastName(activeTenant.lastName || '');
-      setTenantName(
-        activeTenant.fullName || `${activeTenant.firstName} ${activeTenant.lastName}`.trim()
-      );
-      setTenantEmail(activeTenant.email || '');
-      setTenantPhone(activeTenant.phone || '');
-      setEditFirstName(activeTenant.firstName || '');
-      setEditLastName(activeTenant.lastName || '');
-      setEditPhone(activeTenant.phone || '');
+  const [prevSyncSnapshot, setPrevSyncSnapshot] = useState<{
+    activeTenant: typeof activeTenant;
+    activeLeaseInfo: typeof activeLeaseInfo;
+    tenantMeProfile: typeof tenantMeProfile;
+    storeLedger: typeof storeLedger;
+    leaseDetail: typeof leaseDetail;
+    tenantCurrency: TenantCurrencyCode;
+  } | null>(null);
 
-      if (activeTenant.emergencyName) {
-        setEmergencyContact(
-          `${activeTenant.emergencyName} • ${activeTenant.emergencyPhone || ''}`
-        );
-      }
-      if (activeTenant.vehicles && activeTenant.vehicles.length > 0) {
-        const v = activeTenant.vehicles[0];
-        setVehicleInfo(`${v.make} ${v.model} (${v.plate || ''})`);
-        setRegisteredVehicle(`${v.make} ${v.model}`);
-      }
-      if (activeTenant.pets && activeTenant.pets.length > 0) {
-        setRegisteredPet(
-          `${activeTenant.pets[0].breed || ''} (${activeTenant.pets[0].type})`
-        );
-      }
+  if (
+    activeTenant &&
+    (!prevSyncSnapshot ||
+      prevSyncSnapshot.activeTenant !== activeTenant ||
+      prevSyncSnapshot.activeLeaseInfo !== activeLeaseInfo ||
+      prevSyncSnapshot.tenantMeProfile !== tenantMeProfile ||
+      prevSyncSnapshot.storeLedger !== storeLedger ||
+      prevSyncSnapshot.leaseDetail !== leaseDetail ||
+      prevSyncSnapshot.tenantCurrency !== tenantCurrency)
+  ) {
+    setPrevSyncSnapshot({
+      activeTenant,
+      activeLeaseInfo,
+      tenantMeProfile,
+      storeLedger,
+      leaseDetail,
+      tenantCurrency,
+    });
+    setTenantFirstName(activeTenant.firstName || '');
+    setTenantLastName(activeTenant.lastName || '');
+    setTenantName(
+      activeTenant.fullName || `${activeTenant.firstName} ${activeTenant.lastName}`.trim()
+    );
+    setTenantEmail(activeTenant.email || '');
+    setTenantPhone(activeTenant.phone || '');
+    setEditFirstName(activeTenant.firstName || '');
+    setEditLastName(activeTenant.lastName || '');
+    setEditPhone(activeTenant.phone || '');
 
-      const bal = Number(tenantMeProfile?.balance ?? activeTenant.balanceDue ?? 0);
-      const rent = Number(activeLeaseInfo?.monthlyRent ?? activeTenant.monthlyRent ?? 0);
-      setOutstandingBalanceNum(bal);
-      setCurrentRentAmount(formatTenantAmount(rent, tenantCurrency, { includeCode: true }));
-      setOutstandingBalance(formatTenantAmount(bal, tenantCurrency, { includeCode: true }));
-      setIsRentPaid(bal <= 0);
-      setPayAmountInput(String(bal > 0 ? bal : rent));
-      setDueDateText(
-        bal > 0
-          ? `Outstanding Balance: ${formatTenantAmount(bal, tenantCurrency, { includeCode: true })}`
-          : activeLeaseInfo
-          ? (leaseDetail?.rentDueDay || activeTenant.rentDueDay)
-            ? `Due on Day ${leaseDetail?.rentDueDay || activeTenant.rentDueDay} of month`
-            : 'Due monthly'
-          : 'No active lease scheduled'
-      );
-
-      // Scoped Ledger strictly for this tenant
-      const myLedger = storeLedger.filter(
-        (l) => l.resident.trim().toLowerCase() === activeTenant.fullName.trim().toLowerCase()
-      );
-      if (myLedger.length > 0) {
-        setLedgerEntries(
-          myLedger.map((l) => ({
-            id: l.id,
-            date: l.date,
-            type: (l.entryType.includes('PAYMENT') || l.payment > 0
-              ? 'Payment'
-              : 'Invoice') as 'Invoice' | 'Payment',
-            description: l.description,
-            referenceNumber: l.refInvoiceNo || `REF-${l.id.slice(-6)}`,
-            invoiceAmount: formatTenantAmount(l.charge > 0 ? l.charge : 0, tenantCurrency, { includeCode: true }),
-            paymentAmount: formatTenantAmount(l.payment > 0 ? l.payment : 0, tenantCurrency, { includeCode: true }),
-            additionalCharge: formatTenantAmount(0, tenantCurrency),
-            runningBalance: formatTenantAmount(l.balance, tenantCurrency, { includeCode: true }),
-            status: (l.payment > 0 ? 'Cleared' : 'Pending') as
-              | 'Paid'
-              | 'Cleared'
-              | 'Pending',
-          }))
-        );
-      }
+    if (activeTenant.vehicles && activeTenant.vehicles.length > 0) {
+      const v = activeTenant.vehicles[0];
+      setRegisteredVehicle(`${v.make} ${v.model}`);
     }
-  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger, leaseDetail, tenantCurrency]);
+    if (activeTenant.pets && activeTenant.pets.length > 0) {
+      setRegisteredPet(
+        `${activeTenant.pets[0].breed || ''} (${activeTenant.pets[0].type})`
+      );
+    }
+
+    const bal = Number(tenantMeProfile?.balance ?? activeTenant.balanceDue ?? 0);
+    const rent = Number(activeLeaseInfo?.monthlyRent ?? activeTenant.monthlyRent ?? 0);
+    setOutstandingBalanceNum(bal);
+    setCurrentRentAmount(formatTenantAmount(rent, tenantCurrency, { includeCode: true }));
+    setOutstandingBalance(formatTenantAmount(bal, tenantCurrency, { includeCode: true }));
+    setIsRentPaid(bal <= 0);
+    setPayAmountInput(String(bal > 0 ? bal : rent));
+    setDueDateText(
+      bal > 0
+        ? `Outstanding Balance: ${formatTenantAmount(bal, tenantCurrency, { includeCode: true })}`
+        : activeLeaseInfo
+        ? (leaseDetail?.rentDueDay || activeTenant.rentDueDay)
+          ? `Due on Day ${leaseDetail?.rentDueDay || activeTenant.rentDueDay} of month`
+          : 'Due monthly'
+        : 'No active lease scheduled'
+    );
+
+    const myLedger = storeLedger.filter(
+      (l) => l.resident.trim().toLowerCase() === activeTenant.fullName.trim().toLowerCase()
+    );
+    if (myLedger.length > 0) {
+      setLedgerEntries(
+        myLedger.map((l) => ({
+          id: l.id,
+          date: l.date,
+          type: (l.entryType.includes('PAYMENT') || l.payment > 0
+            ? 'Payment'
+            : 'Invoice') as 'Invoice' | 'Payment',
+          description: l.description,
+          referenceNumber: l.refInvoiceNo || `REF-${l.id.slice(-6)}`,
+          invoiceAmount: formatTenantAmount(l.charge > 0 ? l.charge : 0, tenantCurrency, { includeCode: true }),
+          paymentAmount: formatTenantAmount(l.payment > 0 ? l.payment : 0, tenantCurrency, { includeCode: true }),
+          additionalCharge: formatTenantAmount(0, tenantCurrency),
+          runningBalance: formatTenantAmount(l.balance, tenantCurrency, { includeCode: true }),
+          status: (l.payment > 0 ? 'Cleared' : 'Pending') as
+            | 'Paid'
+            | 'Cleared'
+            | 'Pending',
+        }))
+      );
+    }
+  }
 
   const refreshTenantFinancials = async (currencyOverride?: TenantCurrencyCode) => {
     const activeCurr = currencyOverride || tenantCurrency;
@@ -1406,7 +1391,6 @@ export function TenantPortalContent({
       setShowSubmitRepairModal(false);
       setRepairTitle('');
       setRepairDesc('');
-      setHasPhotoAttached(false);
       setRepairSubmitError(null);
 
       showAlert(
@@ -1598,18 +1582,6 @@ export function TenantPortalContent({
     setComposeSubject('');
     setComposeContent('');
     setShowRecipientDropdown(false);
-    router.push('/communications' as any);
-  };
-
-  const handleOpenDirectSMS = () => {
-    router.push('/communications' as any);
-  };
-
-  const handleOpenDirectEmail = () => {
-    router.push('/communications' as any);
-  };
-
-  const handleOpenDirectWhatsApp = () => {
     router.push('/communications' as any);
   };
 
@@ -2029,6 +2001,7 @@ export function TenantPortalContent({
         animationType="fade"
         onRequestClose={handleClosePayModal}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={[styles.dialogCard, { maxHeight: '92%' }]}>
             {/* Modal Header */}
@@ -2636,6 +2609,7 @@ export function TenantPortalContent({
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ====================================================================
@@ -2787,6 +2761,7 @@ export function TenantPortalContent({
           setShowSubmitRepairModal(false);
         }}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.maintModalOverlay}>
           <View style={styles.submitRepairModalCard}>
             {/* Header Matching Screenshot 2 */}
@@ -2797,7 +2772,7 @@ export function TenantPortalContent({
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={styles.submitRepairTitle}>Submit Repair Request</Text>
                 <Text style={styles.submitRepairSub}>
-                  Let us know about the issue and we'll take care of it.
+                  Let us know about the issue and we&apos;ll take care of it.
                 </Text>
               </View>
               <TouchableOpacity
@@ -2955,6 +2930,7 @@ export function TenantPortalContent({
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Priority Picker Dropdown Modal */}
@@ -5422,7 +5398,7 @@ export function TenantPortalContent({
               No service requests found
             </Text>
             <Text style={{ fontSize: 12.5, color: '#94A3B8', textAlign: 'center' }}>
-              Tap "+ Create Request" or the '+' icon in the header to file a new repair request.
+              Tap &quot;+ Create Request&quot; or the &apos;+&apos; icon in the header to file a new repair request.
             </Text>
             <TouchableOpacity
               style={styles.repairSubmitBtn}
@@ -6120,7 +6096,7 @@ export function TenantPortalContent({
             <View style={styles.notifEmptyBellIconWrapper}>
               <Ionicons name="notifications-off-outline" size={44} color="#94A3B8" />
             </View>
-            <Text style={styles.notifEmptyTitle}>No Alerts – You're all caught up!</Text>
+            <Text style={styles.notifEmptyTitle}>No Alerts – You&apos;re all caught up!</Text>
             <Text style={styles.notifEmptySubtitle}>
               You have no pending residency alerts, bills, or broadcasts.
             </Text>

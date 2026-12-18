@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Alert,
   StyleSheet,
   Platform,
+  KeyboardAvoidingView,
   Animated,
   ActivityIndicator,
   useWindowDimensions,
@@ -18,7 +19,7 @@ import { router } from 'expo-router';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
-import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
+import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert, showConfirm } from '@/utils/crossAlert';
 import { RazorpayGatewaySetupModal } from '@/components/wll/RazorpayGatewaySetupModal';
@@ -26,7 +27,6 @@ import {
   downloadOwnerFinancialLedgerPdf,
   downloadOwnerStatementPdf,
   printOwnerStatementPdf,
-  OwnerStatementRecord,
 } from '@/utils/pdfGenerator';
 
 // ============================================================================
@@ -136,13 +136,6 @@ interface DocumentRecord {
   noFile?: boolean;
 }
 
-interface ChatMessage {
-  id: string;
-  sender: 'owner' | 'manager';
-  text: string;
-  time: string;
-}
-
 // Initial Mock Datasets matching screenshot
 const INITIAL_PROPERTIES: OwnerProperty[] = [];
 
@@ -189,8 +182,6 @@ export const CHART_DATA_1Y: ChartMonthData[] = [
 ];
 
 export const CHART_DATA_YTD: ChartMonthData[] = CHART_DATA_6M;
-
-const MONTHLY_CHART = CHART_DATA_6M;
 
 export type LangCode = 'EN' | 'ES';
 
@@ -466,7 +457,11 @@ export function OwnerPortalContent({
   const [activeMenu, setActiveMenuState] = useState<OwnerPortalMenu>(
     initialMenu || roleStore.getOwnerMenu()
   );
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [prevInitialMenu, setPrevInitialMenu] = useState(initialMenu);
+  if (initialMenu && initialMenu !== prevInitialMenu) {
+    setPrevInitialMenu(initialMenu);
+    setActiveMenuState(initialMenu);
+  }
   const [ownerSummary, setOwnerSummary] = useState<{
     grossCollected: number;
     actualExpenses: number;
@@ -474,7 +469,7 @@ export function OwnerPortalContent({
     netPayout: number;
   } | null>(null);
   const [ownerPayments, setOwnerPayments] = useState<
-    Array<{
+    {
       id: string;
       tenantName: string;
       propertyName: string | null;
@@ -484,11 +479,36 @@ export function OwnerPortalContent({
       status: string;
       method: string;
       referenceNo: string | null;
-    }>
+    }[]
   >([]);
   const [confirmingCashId, setConfirmingCashId] = useState<string | null>(null);
   const [statementsLoading, setStatementsLoading] = useState<boolean>(true);
   const [statementsError, setStatementsError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<
+    { id: string; title: string; body: string; time: string; read: boolean }[]
+  >([]);
+  const [liveChart6M, setLiveChart6M] = useState<ChartMonthData[]>(CHART_DATA_6M);
+  const [liveChart1Y, setLiveChart1Y] = useState<ChartMonthData[]>(CHART_DATA_1Y);
+  const [chartTimeframe, setChartTimeframe] = useState<'6M' | '1Y' | 'YTD'>('6M');
+  const [showIncomeSeries, setShowIncomeSeries] = useState(true);
+  const [showExpenseSeries, setShowExpenseSeries] = useState(true);
+  const chartAnim = useRef(new Animated.Value(1)).current;
+  const currentChartData =
+    chartTimeframe === '6M'
+      ? liveChart6M
+      : chartTimeframe === '1Y'
+        ? liveChart1Y
+        : liveChart6M;
+  const [selectedChartBar, setSelectedChartBar] = useState<ChartMonthData>(
+    liveChart6M[liveChart6M.length - 1]
+  );
+  if (currentChartData.length > 0 && !currentChartData.some((d) => d.m === selectedChartBar?.m)) {
+    setSelectedChartBar(currentChartData[currentChartData.length - 1]);
+  }
+  const [financialsList, setFinancialsList] = useState<FinancialTransaction[]>(INITIAL_FINANCIALS);
+  const [statementsList, setStatementsList] = useState<StatementRecord[]>(INITIAL_STATEMENTS);
+  const [maintenanceList, setMaintenanceList] = useState<MaintenanceRecord[]>(INITIAL_MAINTENANCE);
+  const [documentsList, setDocumentsList] = useState<DocumentRecord[]>(INITIAL_DOCUMENTS);
 
   const refreshOwnerFinancialData = async () => {
     setStatementsLoading(true);
@@ -727,7 +747,6 @@ export function OwnerPortalContent({
 
   useEffect(() => {
     if (initialMenu) {
-      setActiveMenuState(initialMenu);
       roleStore.setOwnerMenu(initialMenu);
     }
   }, [initialMenu]);
@@ -742,7 +761,6 @@ export function OwnerPortalContent({
   // channel view only kept messages in local state, so route there instead.
   useEffect(() => {
     if (activeMenu === 'messages') {
-      setActiveMenuState('dashboard');
       roleStore.setOwnerMenu('dashboard');
       router.push('/communications' as any);
     }
@@ -771,9 +789,6 @@ export function OwnerPortalContent({
   const [language, setLanguage] = useAppLanguage();
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
-  const [notifications, setNotifications] = useState<
-    { id: string; title: string; body: string; time: string; read: boolean }[]
-  >([]);
 
   // Translation helper
   const t = (key: keyof typeof OWNER_I18N.EN) => {
@@ -813,26 +828,7 @@ export function OwnerPortalContent({
     dialogBorder: '#DCE6F5',
   };
 
-  // Timeframe and Animated Chart States
-  const [liveChart6M, setLiveChart6M] = useState<ChartMonthData[]>(CHART_DATA_6M);
-  const [liveChart1Y, setLiveChart1Y] = useState<ChartMonthData[]>(CHART_DATA_1Y);
-  const [chartTimeframe, setChartTimeframe] = useState<'6M' | '1Y' | 'YTD'>('6M');
-  const [showIncomeSeries, setShowIncomeSeries] = useState(true);
-  const [showExpenseSeries, setShowExpenseSeries] = useState(true);
-  const chartAnim = useRef(new Animated.Value(1)).current;
-
-  const currentChartData =
-    chartTimeframe === '6M'
-      ? liveChart6M
-      : chartTimeframe === '1Y'
-        ? liveChart1Y
-        : liveChart6M;
-
-  const [selectedChartBar, setSelectedChartBar] = useState<ChartMonthData>(
-    liveChart6M[liveChart6M.length - 1]
-  );
-
-  const runChartAnimation = () => {
+  const runChartAnimation = useCallback(() => {
     chartAnim.setValue(0);
     Animated.spring(chartAnim, {
       toValue: 1,
@@ -840,15 +836,11 @@ export function OwnerPortalContent({
       friction: 6,
       useNativeDriver: false,
     }).start();
-  };
+  }, [chartAnim]);
 
   useEffect(() => {
     runChartAnimation();
-    const match = currentChartData.find((d) => d.m === selectedChartBar?.m);
-    if (!match && currentChartData.length > 0) {
-      setSelectedChartBar(currentChartData[currentChartData.length - 1]);
-    }
-  }, [chartTimeframe, showIncomeSeries, showExpenseSeries]);
+  }, [chartTimeframe, showIncomeSeries, showExpenseSeries, runChartAnimation]);
 
   // Detail Modal States
   const [propertiesList, setPropertiesList] = useState<OwnerProperty[]>(INITIAL_PROPERTIES);
@@ -923,8 +915,8 @@ export function OwnerPortalContent({
   // pmStore synchronization with strict owner portfolio scoping
   const [storeProperties] = useProperties();
   const [storeUnits] = useUnits();
-  const [storeInvoices] = useRentInvoices();
-  const [storeLedger] = useRentLedger();
+  useRentInvoices();
+  useRentLedger();
 
   // Strict owner isolation: Filter properties by ownerNames or assigned owner
   const filteredStoreProps = React.useMemo(() => {
@@ -989,9 +981,11 @@ export function OwnerPortalContent({
     });
   }, [filteredStoreProps, storeUnits]);
 
-  useEffect(() => {
+  const [prevMappedProperties, setPrevMappedProperties] = useState(mappedProperties);
+  if (mappedProperties !== prevMappedProperties) {
+    setPrevMappedProperties(mappedProperties);
     setPropertiesList(mappedProperties);
-  }, [mappedProperties]);
+  }
   const [selectedProperty, setSelectedProperty] = useState<OwnerProperty | null>(null);
   const [propToDelete, setPropToDelete] = useState<OwnerProperty | null>(null);
   const [showAddPropModal, setShowAddPropModal] = useState(false);
@@ -1004,7 +998,7 @@ export function OwnerPortalContent({
   const [addPropState, setAddPropState] = useState('');
   const [addPropZip, setAddPropZip] = useState('');
   const [addPropManagerId, setAddPropManagerId] = useState('');
-  const [ownerManagers, setOwnerManagers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [ownerManagers, setOwnerManagers] = useState<{ id: string; name: string; email: string }[]>([]);
   useEffect(() => {
     if (!showAddPropModal) return;
     apiFetch('/api/v1/users?role=PROPERTY_MANAGER')
@@ -1021,10 +1015,8 @@ export function OwnerPortalContent({
 
   const [selectedStatement, setSelectedStatement] = useState<StatementRecord | null>(null);
   const [selectedMaintenance, setSelectedMaintenance] = useState<MaintenanceRecord | null>(null);
-  const [showUploadModal, setShowUploadModal] = useState(false);
 
   // Filter & Search States
-  const [financialsList, setFinancialsList] = useState<FinancialTransaction[]>(INITIAL_FINANCIALS);
   const [finSearch, setFinSearch] = useState('');
   const [finSortField, setFinSortField] = useState<'date' | 'property' | 'tenant' | 'category' | 'gross' | null>(null);
   const [finSortOrder, setFinSortOrder] = useState<'asc' | 'desc' | null>(null);
@@ -1044,7 +1036,6 @@ export function OwnerPortalContent({
   const [newPayProperty, setNewPayProperty] = useState('');
   const [newPayCategory, setNewPayCategory] = useState<'Rent' | 'Late Fee' | 'Parking Fee' | 'Utility Reimbursement'>('Rent');
   const [newPayAmount, setNewPayAmount] = useState('');
-  const [statementsList, setStatementsList] = useState<StatementRecord[]>(INITIAL_STATEMENTS);
   const [stmtSearch, setStmtSearch] = useState('');
   const [stmtVisibleCols, setStmtVisibleCols] = useState({
     period: true,
@@ -1061,12 +1052,11 @@ export function OwnerPortalContent({
   const [stmtPageSize, setStmtPageSize] = useState(5);
   const [stmtPage, setStmtPage] = useState(1);
   const [stmtViewMode, setStmtViewMode] = useState<'cards' | 'table'>('cards');
-  const [distributionsList, setDistributionsList] = useState<DistributionRecord[]>(INITIAL_DISTRIBUTIONS);
+  const [distributionsList] = useState<DistributionRecord[]>(INITIAL_DISTRIBUTIONS);
   const [distSearch, setDistSearch] = useState('');
   const [distFilter, setDistFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [selectedDistReceipt, setSelectedDistReceipt] = useState<DistributionRecord | null>(null);
   const [showDistReceiptModal, setShowDistReceiptModal] = useState(false);
-  const [maintenanceList, setMaintenanceList] = useState<MaintenanceRecord[]>(INITIAL_MAINTENANCE);
   const [maintSearch, setMaintSearch] = useState('');
   const [maintFilter, setMaintFilter] = useState<'all' | 'open' | 'in_progress' | 'completed'>('all');
   const [maintViewMode, setMaintViewMode] = useState<'cards' | 'table'>('cards');
@@ -1084,7 +1074,6 @@ export function OwnerPortalContent({
     actions: true,
   });
   // Documents States
-  const [documentsList, setDocumentsList] = useState<DocumentRecord[]>(INITIAL_DOCUMENTS);
   const [docSearch, setDocSearch] = useState('');
   const [docCategory, setDocCategory] = useState<string>('All Categories');
   const [docViewMode, setDocViewMode] = useState<'cards' | 'table'>('cards');
@@ -1127,14 +1116,14 @@ export function OwnerPortalContent({
     taxYear: string;
     status: string;
     generatedDate: string;
-    items: Array<{
+    items: {
       label: string;
       sub: string;
       category: string;
       amount: string;
       isNegative?: boolean;
       highlight?: boolean;
-    }>;
+    }[];
     totalLabel: string;
     totalAmount: string;
     notes?: string;
@@ -1171,7 +1160,6 @@ export function OwnerPortalContent({
   const [composeRecipient, setComposeRecipient] = useState<MessageChannelId>('Property Manager');
   const [composeSubject, setComposeSubject] = useState('');
   const [composeBody, setComposeBody] = useState('');
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
 
   // Profile Form States & 3-Mode Flow (View, Edit, Password)
   const [profileMode, setProfileMode] = useState<'view' | 'edit' | 'password'>('view');
@@ -1201,7 +1189,6 @@ export function OwnerPortalContent({
   // ACH Direct Deposit States & Modal
   const [bankName, setBankName] = useState('Not configured');
   const [bankAccount, setBankAccount] = useState('—');
-  const [routingStatus, setRoutingStatus] = useState<'VERIFIED' | 'PENDING'>('PENDING');
   const [showAchModal, setShowAchModal] = useState(false);
   const [editBankInstitution, setEditBankInstitution] = useState('');
   const [editBankType, setEditBankType] = useState('Checking Account');
@@ -1763,6 +1750,7 @@ export function OwnerPortalContent({
 
       {/* Record Live Payment Posting Modal */}
       <Modal visible={showAddPaymentModal} transparent animationType="slide">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -1895,6 +1883,7 @@ export function OwnerPortalContent({
             </TouchableOpacity>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Comprehensive Property Details Modal (Managed Asset Profile & Units Breakdown) */}
@@ -2087,7 +2076,7 @@ export function OwnerPortalContent({
                   ? '¿Está seguro de que desea eliminar '
                   : 'Are you sure you want to delete '}
                 <Text style={{ fontWeight: '700', color: '#172B4D' }}>
-                  "{propToDelete.name}"
+                  &quot;{propToDelete.name}&quot;
                 </Text>
                 {language === 'ES'
                   ? '? Todos los contratos de unidades, estados financieros y métricas asociadas se desvincularán de su portafolio activo.'
@@ -3411,7 +3400,6 @@ export function OwnerPortalContent({
       return finSortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
     });
 
-    const totalGross = filtered.reduce((acc, f) => acc + (f.gross || 0), 0);
     const totalPages = Math.max(1, Math.ceil(sorted.length / finPageSize));
     const safePage = Math.min(finPage, totalPages);
     const paginatedList = sorted.slice((safePage - 1) * finPageSize, safePage * finPageSize);
@@ -5947,7 +5935,7 @@ export function OwnerPortalContent({
                           <Text style={styles.maintSectionTitle}>Tenant Issue Description</Text>
                         </View>
                         <Text style={styles.maintSectionBody}>
-                          "{selectedMaintenance.description}"
+                          &quot;{selectedMaintenance.description}&quot;
                         </Text>
                       </View>
                     )}
@@ -6030,7 +6018,7 @@ export function OwnerPortalContent({
                           <Text style={styles.maintResolutionTitle}>Technician Work Log & Resolution</Text>
                         </View>
                         <Text style={styles.maintResolutionBody}>
-                          "{selectedMaintenance.resolutionNotes}"
+                          &quot;{selectedMaintenance.resolutionNotes}&quot;
                         </Text>
                       </View>
                     )}
@@ -6520,7 +6508,7 @@ export function OwnerPortalContent({
             </View>
             <Text style={styles.docEmptyTitle}>No se encontraron resultados.</Text>
             <Text style={styles.docEmptySubtitle}>
-              No documents found matching "{docSearch || docCategory}". Click unfilter to reset view.
+              No documents found matching &quot;{docSearch || docCategory}&quot;. Click unfilter to reset view.
             </Text>
             <TouchableOpacity
               style={styles.docResetFilterBtn}
@@ -6845,6 +6833,7 @@ export function OwnerPortalContent({
           animationType="slide"
           onRequestClose={() => setShowDocUploadModal(false)}
         >
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <View style={styles.modalOverlay}>
             <View style={styles.uploadModalCard}>
               {/* Modal Header */}
@@ -6990,6 +6979,7 @@ export function OwnerPortalContent({
               </View>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
 
         {/* ==============================================================
@@ -7639,7 +7629,7 @@ export function OwnerPortalContent({
   // 9️⃣ MESSAGES VIEW (COMPLETE IN-APP COMMUNICATIONS & CHAT HUB)
   // ==========================================================================
   function renderMessagesPage() {
-    const CONTACT_CHANNELS: Array<{
+    const CONTACT_CHANNELS: {
       id: MessageChannelId;
       title: string;
       person: string;
@@ -7647,7 +7637,7 @@ export function OwnerPortalContent({
       icon: any;
       description: string;
       badgeText: string;
-    }> = [
+    }[] = [
         {
           id: 'Property Manager',
           title: 'Property Manager',
@@ -7781,7 +7771,6 @@ export function OwnerPortalContent({
               <View style={{ gap: 8 }}>
                 {CONTACT_CHANNELS.map((ch) => {
                   const isSelected = selectedContact === ch.id;
-                  const channelMsgCount = (channelMessages[ch.id] || []).length;
                   return (
                     <TouchableOpacity
                       key={ch.id}
@@ -8012,6 +8001,7 @@ export function OwnerPortalContent({
           animationType="fade"
           onRequestClose={() => setShowComposeModal(false)}
         >
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <View style={styles.modalOverlay}>
             <View style={styles.composeModalCard}>
               {/* Header */}
@@ -8117,6 +8107,7 @@ export function OwnerPortalContent({
               </View>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
       </View>
     );
@@ -8273,7 +8264,6 @@ export function OwnerPortalContent({
           setBankName(editBankType);
           setBankAccount(masked);
         }
-        setRoutingStatus('PENDING');
         setShowAchModal(false);
         setEditAccountNumber('');
         setEditRoutingNumber('');
@@ -8736,6 +8726,7 @@ export function OwnerPortalContent({
         {/* ACH BANK ACCOUNT CONFIGURATION MODAL                             */}
         {/* ================================================================ */}
         <Modal visible={showAchModal} transparent animationType="fade">
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <View style={styles.modalOverlay}>
             <View style={[styles.dialogCard, { maxWidth: 440 }]}>
               <View style={styles.dialogHeader}>
@@ -8859,6 +8850,7 @@ export function OwnerPortalContent({
               </View>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
       </View>
     );
@@ -9158,8 +9150,8 @@ const styles = StyleSheet.create({
                 alignItems: 'center',
               },
               headerBackBtn: {
-                width: 32,
-                height: 32,
+                minWidth: 44,
+                minHeight: 44,
                 borderRadius: 9,
                 borderWidth: 1,
                 justifyContent: 'center',
@@ -11512,8 +11504,8 @@ const styles = StyleSheet.create({
               alignItems: 'center',
   },
               docTableActionBtn: {
-                width: 34,
-              height: 34,
+                minWidth: 44,
+                minHeight: 44,
               borderRadius: 8,
               backgroundColor: '#F8FAFC',
               borderWidth: 1,

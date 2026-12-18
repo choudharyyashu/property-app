@@ -8,7 +8,9 @@ import {
   Alert,
   Modal,
   Platform,
+  KeyboardAvoidingView,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pmStore } from '@/store/pmStore';
@@ -140,6 +142,8 @@ const KANBAN_STAGES = [
 
 export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }) {
   useCurrency();
+  const { width: viewportWidth } = useWindowDimensions();
+  const isMobile = viewportWidth < 768;
   const normalizedInitial: LeasingTab =
     initialTab === 'Leases' ? 'Leases' : 'Leads';
   const [tab, setTab] = useState<LeasingTab>(normalizedInitial);
@@ -844,6 +848,33 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
 
           {/* Table Directory View */}
           {leadViewMode === 'table' && (
+            isMobile ? (
+              <View style={s.mobileCardsList}>
+                {filteredLeads.map((l) => (
+                  <View key={l.id} style={s.mobileCard}>
+                    <View style={s.mobileCardHeader}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.bold} numberOfLines={1}>{l.name}</Text>
+                        <Text style={s.helpText} numberOfLines={1}>{l.email}</Text>
+                      </View>
+                      <Text style={[s.statusBadge, { color: '#60A5FA' }]}>{l.stage}</Text>
+                    </View>
+                    <View style={s.mobileCardMetaRow}>
+                      <Text style={s.td}>{l.property}</Text>
+                      <Text style={[s.td, { color: '#10B981', fontWeight: '700' }]}>${l.monthlyRent}/mo</Text>
+                    </View>
+                    <View style={s.mobileCardActions}>
+                      <TouchableOpacity style={s.mobileCardIconBtn} onPress={() => setSelectedLead(l)}>
+                        <Ionicons name="eye-outline" size={18} color="#60A5FA" />
+                      </TouchableOpacity>
+                      <TouchableOpacity style={s.mobileCardIconBtn} onPress={() => void handleDeleteLead(l)}>
+                        <Ionicons name="trash-outline" size={17} color="#F87171" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
             <View style={s.card}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={{ minWidth: 540 }}>
@@ -886,6 +917,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 </View>
               </ScrollView>
             </View>
+            )
           )}
 
           {/* Tours Calendar View */}
@@ -1008,6 +1040,127 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
           </View>
 
           {/* Table matching Screenshot 1 */}
+          {isMobile ? (
+            <View style={s.mobileCardsList}>
+              {filteredLeases.map((l) => (
+                <View key={l.id} style={s.mobileCard}>
+                  <View style={s.mobileCardHeader}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[s.bold, { color: '#3B82F6' }]}>{l.leaseNum}</Text>
+                      <Text style={s.bold} numberOfLines={1}>{l.resident}</Text>
+                    </View>
+                    <View
+                      style={[
+                        s.statusPill,
+                        l.status === 'Active' && s.statusApproved,
+                        (l.status === 'Expired' || l.status === 'Terminated') && s.statusExpired,
+                        l.status === 'Pending_Move_In' && s.statusPendingMoveIn,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          s.statusPillText,
+                          l.status === 'Active' && s.statusApprovedText,
+                          (l.status === 'Expired' || l.status === 'Terminated') && s.statusExpiredText,
+                          l.status === 'Pending_Move_In' && s.statusPendingMoveInText,
+                        ]}
+                      >
+                        {l.status}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={s.mobileCardMetaRow}>
+                    <Text style={s.td}>{l.property} · Unit {l.unit}</Text>
+                    <Text style={[s.td, { color: '#059669', fontWeight: '800' }]}>{formatCurrency(l.monthlyRent)}</Text>
+                  </View>
+                  <Text style={s.helpText}>{l.startDate} → {l.endDate}</Text>
+                  <View style={s.mobileCardActions}>
+                    <TouchableOpacity
+                      style={s.mobileCardIconBtn}
+                      onPress={() => {
+                        downloadBackendFile(
+                          `/api/v1/leases/${l.id}/pdf`,
+                          `Lease_${l.resident.replace(/\s+/g, '_')}.pdf`,
+                          true,
+                        ).catch((err: unknown) =>
+                          Alert.alert('Lease PDF', (err as Error)?.message || 'Unable to load lease PDF.'),
+                        );
+                      }}
+                    >
+                      <Ionicons name="eye-outline" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={s.mobileCardIconBtn}
+                      onPress={() =>
+                        Alert.alert('Renewal Proposals Unavailable', 'Automated lease renewal proposals are not supported by the backend yet.')
+                      }
+                    >
+                      <Ionicons name="warning-outline" size={16} color="#F59E0B" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={terminatingLeaseId === l.id || l.status === 'Terminated'}
+                      style={[
+                        s.mobileCardIconBtn,
+                        (terminatingLeaseId === l.id || l.status === 'Terminated') ? { opacity: 0.45 } : undefined,
+                      ]}
+                      onPress={async () => {
+                        if (terminatingLeaseId === l.id || l.status === 'Terminated') return;
+                        const performTerminate = async () => {
+                          setTerminatingLeaseId(l.id);
+                          try {
+                            const res = await apiFetch(`/api/v1/leases/${l.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ status: 'TERMINATED' }),
+                            });
+                            if (!res.ok) {
+                              const errData = await res.json().catch(() => ({}));
+                              const rawMsg = errData?.error?.message ?? errData?.message;
+                              const errMsg = Array.isArray(rawMsg)
+                                ? rawMsg.join(', ')
+                                : typeof rawMsg === 'string' && rawMsg.trim()
+                                  ? rawMsg
+                                  : `Terminate failed (${res.status})`;
+                              throw new Error(errMsg);
+                            }
+                            setLeases((prev) =>
+                              prev.map((x) => (x.id === l.id ? { ...x, status: 'Terminated' } : x)),
+                            );
+                            showAlert(
+                              'Lease Terminated',
+                              `Lease #${l.leaseNum} (${l.resident}) terminated and unit marked Vacant.`,
+                            );
+                          } catch (err: unknown) {
+                            showAlert(
+                              'Terminate Lease Failed',
+                              (err as Error)?.message || 'Unable to terminate lease.',
+                            );
+                          } finally {
+                            setTerminatingLeaseId((cur) => (cur === l.id ? null : cur));
+                          }
+                        };
+                        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                          if (window.confirm(`Terminate lease #${l.leaseNum} (${l.resident})?`)) {
+                            await performTerminate();
+                          }
+                        } else {
+                          Alert.alert(
+                            'Terminate Lease',
+                            `Terminate lease #${l.leaseNum} (${l.resident})? Historical invoices and payments will be preserved and the unit marked Vacant.`,
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Terminate', style: 'destructive', onPress: () => void performTerminate() },
+                            ],
+                          );
+                        }
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#F87171" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
           <View style={s.card}>
             <ScrollView horizontal showsHorizontalScrollIndicator>
               <View>
@@ -1153,6 +1306,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
               </View>
             </View>
           </View>
+          )}
         </View>
       )}
 
@@ -2241,6 +2395,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
 
       {/* ── MODAL: SCHEDULE MOVE OUT (SETTLEMENT FORMULA) ───────────────────── */}
       <Modal visible={scheduleMoveOutOpen} transparent animationType="fade">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.modalContainer}>
             <View style={s.modalHeader}>
@@ -2338,6 +2493,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── MODAL: VIEW MOVE IN WORKFLOW / INSPECTION DETAILS ───────────────── */}
@@ -2467,6 +2623,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
 
       {/* ── MODAL: RENEWAL OFFER (SCREENSHOT 3 FLOW) ────────────────────────── */}
       <Modal visible={renewalModalOpen} transparent animationType="fade">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.modalContainer}>
             <View style={s.modalHeader}>
@@ -2529,10 +2686,12 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             )}
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── MODAL: CREATE INSPECTION TEMPLATE ───────────────────────────────── */}
       <Modal visible={newTmplOpen} transparent animationType="fade">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.modalContainer}>
             <View style={s.modalHeader}>
@@ -2582,10 +2741,12 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── MODAL: GENERIC SELECTION PICKER (ISSUES 9 & 10) ────────────────── */}
       <Modal visible={pickerModalOpen} transparent animationType="fade">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={[s.modalContainer, { maxHeight: '82%' }]}>
             <View style={s.modalHeader}>
@@ -2707,6 +2868,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── MODAL: LEASE DATE PICKER (ISSUE 10) ──────────────────────────────── */}
@@ -3142,9 +3304,9 @@ const s = StyleSheet.create({
     borderTopColor: '#F1F5F9',
   },
   stageArrowBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#DBEAFE',
@@ -3562,5 +3724,48 @@ const s = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
+  },
+  mobileCardsList: {
+    gap: 10,
+  },
+  mobileCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 8,
+  },
+  mobileCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileCardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  mobileCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  mobileCardIconBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

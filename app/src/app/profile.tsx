@@ -67,7 +67,7 @@ function ProfileScreenContent() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
@@ -511,7 +511,9 @@ function ProfileScreenContent() {
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Disbursement Cycle</Text>
-                    <Text style={styles.detailValue}>Monthly Direct ACH</Text>
+                    <Text style={styles.detailValue}>
+                      {ownerBank ? 'Payout label on file (Manual)' : 'Not configured'}
+                    </Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Investor Contact</Text>
@@ -650,20 +652,24 @@ function ProfileScreenContent() {
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>BROKER / PM LICENSE NUMBER</Text>
+                  <Text style={styles.fieldLabel}>BROKER / PM LICENSE NUMBER (UNAVAILABLE)</Text>
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: '#F1F5F9', color: '#64748B' }]}
                     value={pmLicense}
-                    onChangeText={setPmLicense}
+                    editable={false}
+                    placeholder="Not supported by backend profile"
+                    placeholderTextColor="#94A3B8"
                   />
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>OFFICE ADDRESS</Text>
+                  <Text style={styles.fieldLabel}>OFFICE ADDRESS (UNAVAILABLE)</Text>
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: '#F1F5F9', color: '#64748B' }]}
                     value={pmOffice}
-                    onChangeText={setPmOffice}
+                    editable={false}
+                    placeholder="Not supported by backend profile"
+                    placeholderTextColor="#94A3B8"
                   />
                 </View>
               </>
@@ -759,11 +765,13 @@ function ProfileScreenContent() {
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>EMERGENCY CONTACT</Text>
+                  <Text style={styles.fieldLabel}>EMERGENCY CONTACT (UNAVAILABLE)</Text>
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: '#F1F5F9', color: '#64748B' }]}
                     value={tenantEmergency}
-                    onChangeText={setTenantEmergency}
+                    editable={false}
+                    placeholder="Not supported by backend profile"
+                    placeholderTextColor="#94A3B8"
                   />
                 </View>
               </>
@@ -834,16 +842,16 @@ function ProfileScreenContent() {
               />
             </View>
 
-            <View style={styles.switchRow}>
+            <View style={[styles.switchRow, { opacity: 0.65 }]}>
               <View style={{ flex: 1, marginRight: 10 }}>
-                <Text style={styles.switchTitle}>Two-Factor Authentication (2FA)</Text>
+                <Text style={styles.switchTitle}>Two-Factor Authentication (Unavailable)</Text>
                 <Text style={styles.switchSub}>
-                  Require SMS confirmation code on unrecognized device sign-ins.
+                  Two-factor authentication is not supported by the backend in this release.
                 </Text>
               </View>
               <Switch
-                value={twoFactorEnabled}
-                onValueChange={setTwoFactorEnabled}
+                value={false}
+                disabled={true}
                 trackColor={{ true: '#1765F5', false: '#CBD5E1' }}
               />
             </View>

@@ -7,7 +7,10 @@ import {
   TextInput,
   Alert,
   Modal,
+  KeyboardAvoidingView,
+  Platform,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,7 +18,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppRole } from '@/store/roleStore';
 import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
-import { drawerStore } from '@/store/drawerStore';
 import { pmStore, useRentInvoices, useRentLedger, useResidentOptions, CreatedInvoiceItem, LedgerEntryItem, InvoiceStatusType } from '@/store/pmStore';
 import { OwnerPortalContent } from '@/components/wll/OwnerPortal';
 import { StaffPortalContent } from '@/components/wll/StaffPortal';
@@ -34,6 +36,14 @@ import {
 function todayDmy(): string {
   const d = new Date();
   return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+}
+
+function nextTempInvoiceNo(): string {
+  return `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function nextTempId(prefix: string): string {
+  return `${prefix}-${Date.now()}`;
 }
 
 type RentSubMenu = 'Dashboard' | 'Payments' | 'Invoices' | 'Rent Ledger';
@@ -90,6 +100,8 @@ export function normalizeBackendPaymentMethod(
 }
 
 function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
+  const { width: viewportWidth } = useWindowDimensions();
+  const isMobile = viewportWidth < 768;
   const { displayName, roleLabel } = useActiveUserBadge();
   const [activeSubMenu, setActiveSubMenu] = useState<RentSubMenu>('Dashboard');
   const [subMenuDropdownOpen, setSubMenuDropdownOpen] = useState(true);
@@ -344,39 +356,39 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
   // Hydrate payments list from existing ledger credit records if initial state is empty
   useEffect(() => {
-    if (paymentsList.length === 0 && ledgerList.length > 0) {
-      const creditEntries = ledgerList.filter(
-        (l) => l.entryType === 'CREDIT (Payment)' || (l.payment && l.payment > 0)
-      );
-      if (creditEntries.length > 0) {
-        const seeded: RecordedPaymentItem[] = creditEntries.map((c, idx) => ({
-          id: `pay-init-${c.id || idx}`,
-          receiptNo: `RCP-${2000 + idx}`,
-          tenant: c.resident,
-          unitLocation: c.unit,
-          amount: c.payment || 0,
-          channel: c.description?.includes('ACH')
-            ? 'ACH Direct'
-            : c.description?.includes('Auto')
-              ? 'Auto-Pay'
-              : c.description?.includes('Card')
-                ? 'Credit / Debit Card'
-                : 'Cash',
-          paymentDate: c.date || '—',
-          dueDateRef: c.date || '—',
-          referenceNo: `REF-${c.id.toUpperCase()}`,
-          rentAlloc: c.payment || 0,
-          utilitiesAlloc: 0,
-          parkingAlloc: 0,
-          petFeeAlloc: 0,
-          notes: c.description || 'Recorded Payment',
-          status: 'Cleared',
-          fifoSummary: `Auto-reconciled from Ledger Entry (${c.description})`,
-          whatsappMsg: `"Hello ${c.resident}, your payment of $${(c.payment || 0).toLocaleString()} has been confirmed. Thank you!"`,
-        }));
-        setPaymentsList(seeded);
-      }
-    }
+    if (ledgerList.length === 0) return;
+    const creditEntries = ledgerList.filter(
+      (l) => l.entryType === 'CREDIT (Payment)' || (l.payment && l.payment > 0)
+    );
+    if (creditEntries.length === 0) return;
+    const seeded: RecordedPaymentItem[] = creditEntries.map((c, idx) => ({
+      id: `pay-init-${c.id || idx}`,
+      receiptNo: `RCP-${2000 + idx}`,
+      tenant: c.resident,
+      unitLocation: c.unit,
+      amount: c.payment || 0,
+      channel: c.description?.includes('ACH')
+        ? 'ACH Direct'
+        : c.description?.includes('Auto')
+          ? 'Auto-Pay'
+          : c.description?.includes('Card')
+            ? 'Credit / Debit Card'
+            : 'Cash',
+      paymentDate: c.date || '—',
+      dueDateRef: c.date || '—',
+      referenceNo: `REF-${c.id.toUpperCase()}`,
+      rentAlloc: c.payment || 0,
+      utilitiesAlloc: 0,
+      parkingAlloc: 0,
+      petFeeAlloc: 0,
+      notes: c.description || 'Recorded Payment',
+      status: 'Cleared',
+      fifoSummary: `Auto-reconciled from Ledger Entry (${c.description})`,
+      whatsappMsg: `"Hello ${c.resident}, your payment of $${(c.payment || 0).toLocaleString()} has been confirmed. Thank you!"`,
+    }));
+    void Promise.resolve().then(() => {
+      setPaymentsList((prev) => (prev.length > 0 ? prev : seeded));
+    });
   }, [ledgerList]);
 
   // ==========================================================================
@@ -453,7 +465,9 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
   const [ledgerSearch, setLedgerSearch] = useState('');
 
-  useEffect(() => {
+  const [prevSubMenuParam, setPrevSubMenuParam] = useState(params.subMenu);
+  if (params.subMenu !== prevSubMenuParam) {
+    setPrevSubMenuParam(params.subMenu);
     if (
       params.subMenu === 'Dashboard' ||
       params.subMenu === 'Payments' ||
@@ -463,7 +477,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       setActiveSubMenu(params.subMenu);
       setActiveFormView('none');
     }
-  }, [params.subMenu]);
+  }
 
   // Helper: Calculate a tenant's current running balance from unpaid invoices or ledger
   const getTenantPendingBalance = (tenantName: string) => {
@@ -521,7 +535,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         apiFetch('/api/v1/billing/audit-ledger'),
       ]);
       if (invRes.ok) {
-        const invRows = (await invRes.json()) as Array<Record<string, any>>;
+        const invRows = (await invRes.json()) as Record<string, any>[];
         if (Array.isArray(invRows)) {
           setBackendInvoices(
             invRows.map((inv, idx) => {
@@ -559,7 +573,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         }
       }
       if (ledgerRes.ok) {
-        const ledgerRows = (await ledgerRes.json()) as Array<Record<string, any>>;
+        const ledgerRows = (await ledgerRes.json()) as Record<string, any>[];
         if (Array.isArray(ledgerRows)) {
           setBackendLedger(
             ledgerRows.map((entry) => ({
@@ -1042,7 +1056,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
       return;
     }
 
-    const generatedNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+    const generatedNo = nextTempInvoiceNo();
     const dueStr = invDueDate || todayDmy();
     let isoDate = new Date().toISOString().split('T')[0];
     if (/^\d{4}-\d{2}-\d{2}$/.test(dueStr)) {
@@ -1082,7 +1096,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     const confirmedNo = createdInvoice?.invoiceNo || generatedNo;
     const newInvoice: CreatedInvoiceItem = {
-      id: createdInvoice?.id || `inv-${Date.now()}`,
+      id: createdInvoice?.id || nextTempId('inv'),
       invoiceNo: confirmedNo,
       tenant: chosenTenant,
       unitLocation: unitLoc,
@@ -1100,7 +1114,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
 
     const prevBal = getTenantPendingBalance(chosenTenant);
     const newLedgerRow: LedgerEntryItem = {
-      id: `led-${Date.now()}`,
+      id: nextTempId('led'),
       date: dueStr,
       resident: chosenTenant,
       unit: unitLoc,
@@ -1394,7 +1408,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
               </View>
 
               <Text style={{ fontSize: 11, color: '#64748B', marginTop: -4, marginBottom: 8 }}>
-                Property and unit are automatically populated from the resident's active lease.
+                Property and unit are automatically populated from the resident&apos;s active lease.
               </Text>
 
               {/* SECTION 2: PAYMENT PARAMETERS */}
@@ -2285,6 +2299,77 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   )}
                 </View>
 
+                {isMobile ? (
+                  <View style={styles.mobileCardsList}>
+                    {filteredPayments.length === 0 ? (
+                      <View style={styles.emptyTableBox}>
+                        <Text style={styles.emptyTableText}>
+                          No recorded payments yet. Tap &quot;+ Record Payment&quot; or
+                          &quot;Tenant Pay Rent Portal&quot; to log a receipt.
+                        </Text>
+                      </View>
+                    ) : (
+                      filteredPayments.map((p) => (
+                        <View key={p.id} style={styles.mobileCard}>
+                          <View style={styles.mobileCardHeader}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.tdBlueText}>{p.receiptNo}</Text>
+                              <Text style={styles.tdBoldWhite} numberOfLines={1}>{p.tenant}</Text>
+                            </View>
+                            <View style={styles.activeGreenBadge}>
+                              <Text style={styles.activeGreenBadgeText}>{p.status}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.mobileCardMetaRow}>
+                            <Text style={styles.tdRegularText}>{p.unitLocation} · {p.channel}</Text>
+                            <Text style={styles.tdGreenText}>{formatCurrency(p.amount)}</Text>
+                          </View>
+                          <Text style={styles.tdRegularText} numberOfLines={2}>Ref: {p.referenceNo} · {p.fifoSummary}</Text>
+                          <View style={styles.mobileCardActions}>
+                            {p.status === 'Processing' && (
+                              <TouchableOpacity
+                                style={{ backgroundColor: '#DCFCE7', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}
+                                onPress={() => {
+                                  showConfirm(
+                                    'Confirm Cash Received',
+                                    `Mark ${formatCurrency(p.amount)} from ${p.tenant} as PAID?`,
+                                    async () => {
+                                      try {
+                                        const res = await apiFetch(`/api/v1/payments/${p.id}/confirm-cash`, {
+                                          method: 'PATCH',
+                                        });
+                                        if (!res.ok) {
+                                          const err = await res.json().catch(() => ({}));
+                                          showAlert('Confirm Failed', err?.error?.message || err?.message || 'Could not confirm cash payment.');
+                                          return;
+                                        }
+                                        await refreshBillingFromApi();
+                                        showAlert('Cash Confirmed', 'Payment marked PAID and tenant ledger updated.');
+                                      } catch {
+                                        showAlert('Network Error', 'Could not reach server to confirm cash.');
+                                      }
+                                    },
+                                  );
+                                }}
+                              >
+                                <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>Confirm</Text>
+                              </TouchableOpacity>
+                            )}
+                            <TouchableOpacity style={styles.mobileCardIconBtn} onPress={() => setActiveReceiptModal(p)}>
+                              <Ionicons name="receipt-outline" size={16} color="#10B981" />
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.mobileCardIconBtn} onPress={() => Alert.alert('Meta WhatsApp Cloud Alert', p.whatsappMsg)}>
+                              <Ionicons name="logo-whatsapp" size={16} color="#22C55E" />
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.mobileCardIconBtn} onPress={() => setPaymentsList((prev) => prev.filter((item) => item.id !== p.id))}>
+                              <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                ) : (
                 <View style={styles.tableWrapperCard}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                     <View>
@@ -2321,8 +2406,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                       {filteredPayments.length === 0 ? (
                         <View style={styles.emptyTableBox}>
                           <Text style={styles.emptyTableText}>
-                            No recorded payments yet. Tap "+ Record Payment" or
-                            "Tenant Pay Rent Portal" to log a receipt.
+                            No recorded payments yet. Tap &quot;+ Record Payment&quot; or
+                            &quot;Tenant Pay Rent Portal&quot; to log a receipt.
                           </Text>
                         </View>
                       ) : (
@@ -2458,6 +2543,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                     </View>
                   </ScrollView>
                 </View>
+                )}
               </View>
             )}
 
@@ -2570,6 +2656,115 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   )}
                 </View>
 
+                {isMobile ? (
+                  <View style={styles.mobileCardsList}>
+                    {filteredInvoices.length === 0 ? (
+                      <View style={styles.emptyTableBox}>
+                        <Text style={styles.emptyTableText}>
+                          No invoices created yet. Tap &quot;+ Create Invoice&quot; or
+                          &quot;Auto-Billing Cron&quot; to issue statements.
+                        </Text>
+                      </View>
+                    ) : (
+                      filteredInvoices.map((inv) => (
+                        <View key={inv.id} style={styles.mobileCard}>
+                          <View style={styles.mobileCardHeader}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.tdBlueText}>{inv.invoiceNo}</Text>
+                              <Text style={styles.tdBoldWhite} numberOfLines={1}>{inv.tenant}</Text>
+                            </View>
+                            <View
+                              style={
+                                inv.status === 'Paid'
+                                  ? styles.activeGreenBadge
+                                  : inv.status === 'Overdue'
+                                  ? styles.overdueRedBadge
+                                  : inv.status === 'Partially Paid'
+                                  ? styles.partialBlueBadge
+                                  : styles.unpaidAmberBadge
+                              }
+                            >
+                              <Text
+                                style={
+                                  inv.status === 'Paid'
+                                    ? styles.activeGreenBadgeText
+                                    : inv.status === 'Overdue'
+                                    ? styles.overdueRedBadgeText
+                                    : inv.status === 'Partially Paid'
+                                    ? styles.partialBlueBadgeText
+                                    : styles.unpaidAmberBadgeText
+                                }
+                              >
+                                {inv.status}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.tdRegularText} numberOfLines={2}>Due: {inv.dueDate} · {inv.lineItemsSummary}</Text>
+                          <View style={styles.mobileCardMetaRow}>
+                            <Text style={styles.tdRegularText}>Total: {formatCurrency(inv.totalAmount)} · Paid: {formatCurrency(inv.paidAmount)}</Text>
+                            <Text style={[styles.tdBoldWhite, inv.balanceAmount > 0 && { color: '#F87171' }]}>Bal: {formatCurrency(inv.balanceAmount)}</Text>
+                          </View>
+                          <View style={styles.mobileCardActions}>
+                            {inv.balanceAmount > 0 ? (
+                              <TouchableOpacity
+                                style={styles.mobileCardIconBtn}
+                                onPress={() => {
+                                  setPayTenant(inv.tenant);
+                                  setPayUnitLocation(inv.unitLocation);
+                                  setPayAmount(String(inv.balanceAmount));
+                                  setAllocRent(String(inv.balanceAmount));
+                                  setActiveFormView('recordPayment');
+                                }}
+                              >
+                                <Ionicons name="cash-outline" size={17} color="#10B981" />
+                              </TouchableOpacity>
+                            ) : null}
+                            <TouchableOpacity
+                              style={styles.mobileCardIconBtn}
+                              onPress={() => {
+                                setEditingInvoice(inv);
+                                setEditInvAmount(String(inv.totalAmount));
+                                setEditInvDueDate(String(inv.dueDate || '').slice(0, 10));
+                              }}
+                            >
+                              <Ionicons name="create-outline" size={16} color="#60A5FA" />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.mobileCardIconBtn}
+                              onPress={() => {
+                                showConfirm(
+                                  'Delete Invoice',
+                                  `Delete invoice ${inv.invoiceNo}? Invoices with paid payments cannot be deleted.`,
+                                  async () => {
+                                    try {
+                                      const delRes = await apiFetch(`/api/v1/invoices/${inv.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      if (!delRes.ok) {
+                                        const err = await delRes.json().catch(() => ({}));
+                                        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
+                                        showAlert('Delete Failed', msg || 'Could not delete invoice.');
+                                        return;
+                                      }
+                                      await refreshBillingFromApi().catch(() => {});
+                                      showAlert('Invoice Deleted', `${inv.invoiceNo} was deleted.`);
+                                    } catch {
+                                      showAlert('Network Error', 'Could not reach server to delete invoice.');
+                                    }
+                                  },
+                                  'Delete',
+                                  'Cancel',
+                                );
+                              }}
+                            >
+                              <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                ) : (
                 <View style={styles.tableWrapperCard}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                     <View>
@@ -2606,8 +2801,8 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                       {filteredInvoices.length === 0 ? (
                         <View style={styles.emptyTableBox}>
                           <Text style={styles.emptyTableText}>
-                            No invoices created yet. Tap "+ Create Invoice" or
-                            "Auto-Billing Cron" to issue statements.
+                            No invoices created yet. Tap &quot;+ Create Invoice&quot; or
+                            &quot;Auto-Billing Cron&quot; to issue statements.
                           </Text>
                         </View>
                       ) : (
@@ -2761,6 +2956,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                     </View>
                   </ScrollView>
                 </View>
+                )}
               </View>
             )}
 
@@ -2806,6 +3002,42 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                   </View>
                 </View>
 
+                {isMobile ? (
+                  <View style={styles.mobileCardsList}>
+                    {filteredLedger.map((row) => (
+                      <View key={row.id} style={styles.mobileCard}>
+                        <View style={styles.mobileCardHeader}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.tdBoldWhite} numberOfLines={1}>{row.resident}</Text>
+                            <Text style={styles.tdRegularText}>{row.date} · {row.unit}</Text>
+                          </View>
+                          <View
+                            style={
+                              row.entryType === 'CREDIT (Payment)'
+                                ? styles.activeGreenBadge
+                                : styles.unpaidAmberBadge
+                            }
+                          >
+                            <Text
+                              style={
+                                row.entryType === 'CREDIT (Payment)'
+                                  ? styles.activeGreenBadgeText
+                                  : styles.unpaidAmberBadgeText
+                              }
+                            >
+                              {row.entryType}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.tdRegularText} numberOfLines={2}>{row.description}</Text>
+                        <View style={styles.mobileCardMetaRow}>
+                          <Text style={styles.tdRegularText}>Dr: {formatCurrency(row.charge)} · Cr: {formatCurrency(row.payment)}</Text>
+                          <Text style={styles.tdBoldWhite}>Bal: {formatCurrency(row.balance)}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
                 <View style={styles.tableWrapperCard}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                     <View>
@@ -2893,6 +3125,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                     </View>
                   </ScrollView>
                 </View>
+                )}
               </View>
             )}
           </>
@@ -3366,6 +3599,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
         animationType="fade"
         onRequestClose={() => setEditingInvoice(null)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeaderRow}>
@@ -3450,6 +3684,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <RazorpayGatewaySetupModal
@@ -4483,5 +4718,48 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     fontStyle: 'italic',
+  },
+  mobileCardsList: {
+    gap: 10,
+  },
+  mobileCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 8,
+  },
+  mobileCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileCardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  mobileCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  mobileCardIconBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

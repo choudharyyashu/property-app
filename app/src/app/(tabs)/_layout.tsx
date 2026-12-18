@@ -2,6 +2,7 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRole, useAppLanguage, roleStore } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { FontFamilies } from '@/constants/theme';
@@ -9,6 +10,8 @@ import { FontFamilies } from '@/constants/theme';
 export default function TabsLayout() {
   const [role] = useAppRole();
   const [lang] = useAppLanguage();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 10);
   const isSuperAdmin = role === 'super_admin';
   const isOwner = role === 'owner';
   const isStaff = role === 'staff';
@@ -25,9 +28,9 @@ export default function TabsLayout() {
               backgroundColor: '#FFFFFF',
               borderTopWidth: 1,
               borderTopColor: '#DCE6F5',
-              height: Platform.OS === 'ios' ? 86 : 66,
+              height: 56 + bottomInset,
               paddingTop: 6,
-              paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+              paddingBottom: bottomInset,
               shadowColor: '#142544',
               shadowOffset: { width: 0, height: -2 },
               shadowOpacity: 0.04,

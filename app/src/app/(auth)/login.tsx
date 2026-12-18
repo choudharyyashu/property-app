@@ -229,7 +229,7 @@ export default function LoginScreen() {
       {/* 2. Main Content Scroll & Centered Floating White Card */}
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardWrap}
         >
           <ScrollView

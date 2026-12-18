@@ -76,7 +76,7 @@ function PropertyManagerDashboardView({
     contractualMonthlyRent: number;
     rentCollected: number;
     outstandingRent: number;
-    activeLeases?: Array<{
+    activeLeases?: {
       id: string;
       tenantName: string;
       propertyName: string;
@@ -85,8 +85,8 @@ function PropertyManagerDashboardView({
       status: string;
       startDate: string;
       endDate: string;
-    }>;
-    records: Array<{
+    }[];
+    records: {
       id: string;
       tenantName: string;
       unitNumber: string;
@@ -96,13 +96,13 @@ function PropertyManagerDashboardView({
       paidDate: string;
       method: string;
       status: string;
-    }>;
+    }[];
   } | null>(null);
   const [monthlyExpensesData, setMonthlyExpensesData] = useState<{
     totalMonthlyExpenses: number;
     expenseCount: number;
     byCategory: Record<string, number>;
-    records: Array<{
+    records: {
       id: string;
       category: string;
       propertyName: string;
@@ -111,7 +111,7 @@ function PropertyManagerDashboardView({
       amount: number;
       expenseDate: string;
       status: string;
-    }>;
+    }[];
   } | null>(null);
   const [superAdminStats, setSuperAdminStats] = useState<{
     activeCompanies: number;
@@ -135,7 +135,7 @@ function PropertyManagerDashboardView({
       tenants: number;
       staff: number;
     };
-    ownerPortfolios?: Array<{
+    ownerPortfolios?: {
       ownerId: string;
       fullName: string;
       email: string;
@@ -144,14 +144,14 @@ function PropertyManagerDashboardView({
       propertiesCount: number;
       assignedManagersCount: number;
       tenantsCount: number;
-    }>;
-    recentProperties?: Array<{
+    }[];
+    recentProperties?: {
       id: string;
       name: string;
       city: string;
       status: string;
       unitCount: number;
-    }>;
+    }[];
     planDistribution?: { proPct: number; enterprisePct: number; starterPct: number };
   } | null>(null);
 
@@ -673,13 +673,23 @@ function PropertyManagerDashboardView({
                 </View>
                 <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
                   <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>MONTHLY RENT (MRR)</Text>
-                  <Text style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                  <Text
+                    style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
                     {formatCurrency(superAdminStats?.mrr ?? 0)}
                   </Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 140, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
                   <Text style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'Nohemi-Medium' }}>TOTAL COLLECTED</Text>
-                  <Text style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}>
+                  <Text
+                    style={{ fontSize: 20, color: '#059669', fontFamily: 'Nohemi-Bold', marginTop: 4 }}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
                     {formatCurrency(superAdminStats?.totalCollected ?? 0)}
                   </Text>
                 </View>
@@ -1527,9 +1537,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   headerIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 10,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE6F5',

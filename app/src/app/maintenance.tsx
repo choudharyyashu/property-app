@@ -9,6 +9,7 @@ import {
   Alert,
   StyleSheet,
   Platform,
+  KeyboardAvoidingView,
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -1687,6 +1688,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           MODAL 1: CREATE SERVICE TICKET
           ==================================================================== */}
       <Modal visible={showCreateRequestModal} transparent animationType="fade" onRequestClose={() => setShowCreateRequestModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.dialogCard}>
             <View style={s.dialogHeader}>
@@ -1775,12 +1777,14 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ====================================================================
           MODAL 2: ADD STAFF USER
           ==================================================================== */}
       <Modal visible={showAddStaffModal} transparent animationType="fade" onRequestClose={() => setShowAddStaffModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.dialogCard}>
             <View style={s.dialogHeader}>
@@ -1861,12 +1865,14 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ====================================================================
           MODAL 3: CONFIGURE TRADE & PROPERTY ASSIGNMENT (COMPANY ADMIN STEP 3)
           ==================================================================== */}
       <Modal visible={showEditStaffModal} transparent animationType="fade" onRequestClose={() => setShowEditStaffModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.modalOverlay}>
           <View style={s.dialogCard}>
             <View style={s.dialogHeader}>
@@ -1946,6 +1952,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ====================================================================

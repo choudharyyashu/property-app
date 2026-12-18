@@ -23,12 +23,6 @@ export const SETTINGS_TABS = [
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const TIMEZONES = [
-  'EST (Eastern Standard Time)',
-  'PST (Pacific Standard Time)',
-  'GMT (Greenwich Mean Time)',
-  'UTC (Coordinated Universal Time)',
-];
 const CURRENCIES = ['USD ($)', 'EUR (\u20AC)', 'GBP (\u00A3)', 'INR (\u20B9)'];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -40,11 +34,11 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
   // ── 1. Company Profile (hydrated from backend/storage) ─────────────────────
   const [editProfile, setEditProfile] = useState(false);
   const [coName, setCoName] = useState('');
+  const [coStatus, setCoStatus] = useState<string>('');
   const [coLegal, setCoLegal] = useState('');
   const [hq, setHq] = useState('');
   const [suppEmail, setSuppEmail] = useState('');
   const [helpPhone, setHelpPhone] = useState('');
-  const [tz, setTz] = useState(TIMEZONES[0]);
   const [cur, setCur] = useState(CURRENCIES[0]);
 
   useEffect(() => {
@@ -58,6 +52,7 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         if (res && res.ok) {
           const data = await res.json();
           if (data?.companyName) setCoName(data.companyName);
+          if (data?.status) setCoStatus(String(data.status));
         }
       } catch {
         // Keep empty defaults if server cannot be reached
@@ -80,8 +75,10 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
         showAlert('Save Failed', err?.message || 'Could not update company settings on server.');
         return;
       }
+      const updated = await res.json().catch(() => null);
+      if (updated?.companyName) setCoName(String(updated.companyName));
       await currencyStore.setCurrency(cur);
-      showAlert('Profile Saved', 'Company profile updated on server.');
+      showAlert('Settings Saved', 'Company name updated on server.');
       setEditProfile(false);
     } catch {
       showAlert('Network Error', 'Could not reach server to update company settings.');
@@ -144,24 +141,17 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <View style={s.bannerCard}>
               <View style={s.row}>
                 <Ionicons name="business-outline" size={18} color="#3B82F6" />
-                <Text style={s.bannerName}>{coName}</Text>
-                <View style={s.verifiedBadge}>
-                  <Ionicons name="checkmark-circle" size={12} color="#10B981" />
-                  <Text style={s.verifiedTxt}>Verified</Text>
-                </View>
+                <Text style={s.bannerName}>{coName || 'Company'}</Text>
+                {!!coStatus && (
+                  <View style={s.verifiedBadge}>
+                    <Text style={s.verifiedTxt}>{coStatus}</Text>
+                  </View>
+                )}
               </View>
               <View style={[s.row, { flexWrap: 'wrap', gap: 8, marginTop: 6 }]}>
                 <View style={s.statChip}>
                   <Ionicons name="cash-outline" size={13} color="#1765F5" />
-                  <Text style={s.statChipTxt}>{cur}</Text>
-                </View>
-                <View style={s.statChip}>
-                  <Ionicons name="time-outline" size={13} color="#1765F5" />
-                  <Text style={s.statChipTxt}>{tz.split(' ')[0]}</Text>
-                </View>
-                <View style={s.statChip}>
-                  <Ionicons name="mail-outline" size={13} color="#1765F5" />
-                  <Text style={s.statChipTxt}>{suppEmail}</Text>
+                  <Text style={s.statChipTxt}>{cur} (Display Preference)</Text>
                 </View>
               </View>
             </View>
@@ -190,10 +180,10 @@ export function CompanySettingsContent({ initialTab }: { initialTab?: SettingsTa
             <View style={s.div} />
 
             <Field label="Company Name" v={coName} set={setCoName} off={!editProfile} placeholder="e.g. Apex Property Mgmt" />
-            <Field label="Company Legal Name" v={coLegal} set={setCoLegal} off={!editProfile} placeholder="e.g. Apex Property Management LLC" />
-            <Field label="Corporate Headquarters Address" v={hq} set={setHq} off={!editProfile} placeholder="100 Pine Street, San Francisco, CA" />
-            <Field label="Support Email" v={suppEmail} set={setSuppEmail} off={!editProfile} placeholder="support@company.com" />
-            <Field label="Helpline Phone" v={helpPhone} set={setHelpPhone} off={!editProfile} placeholder="+1 (800) 555-0199" />
+            <Field label="Company Legal Name (Unavailable)" v={coLegal} set={setCoLegal} off={true} placeholder="Not supported by backend settings" />
+            <Field label="Corporate Headquarters Address (Unavailable)" v={hq} set={setHq} off={true} placeholder="Not supported by backend settings" />
+            <Field label="Support Email (Unavailable)" v={suppEmail} set={setSuppEmail} off={true} placeholder="Not supported by backend settings" />
+            <Field label="Helpline Phone (Unavailable)" v={helpPhone} set={setHelpPhone} off={true} placeholder="Not supported by backend settings" />
             <Select
               label="Base Currency"
               v={cur}
