@@ -76,7 +76,7 @@ interface LeaseItem {
   endDate: string;
   monthlyRent: number;
   securityDeposit: number;
-  status: 'Active' | 'Expired' | 'Pending_Move_In';
+  status: 'Active' | 'Expired' | 'Terminated' | 'Pending_Move_In';
 }
 
 interface RenewalItem {
@@ -202,6 +202,8 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
   const [leasePropFilter, setLeasePropFilter] = useState('All Properties');
   const [leaseStatusFilter, setLeaseStatusFilter] = useState('All Statuses');
   const [leases, setLeases] = useState<LeaseItem[]>([]);
+  const [terminatingLeaseId, setTerminatingLeaseId] = useState<string | null>(null);
+  const [wizError, setWizError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -336,7 +338,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   r.status === 'ACTIVE'
                     ? 'Active'
                     : r.status === 'TERMINATED'
-                      ? 'Expired'
+                      ? 'Terminated'
                       : 'Pending_Move_In',
               })),
             );
@@ -529,6 +531,37 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
       setLeads((prev) =>
         prev.map((l) => (l.id === leadId ? { ...l, stage: current.stage } : l))
       );
+    }
+  };
+
+  const handleDeleteLead = async (lead: LeadItem) => {
+    const performDelete = async () => {
+      try {
+        const res = await apiFetch(`/api/v1/leasing/leads/${lead.id}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok && res.status !== 404) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error?.message || err?.message || `Delete failed (${res.status})`);
+        }
+        setLeads((prev) => prev.filter((x) => x.id !== lead.id));
+        if (selectedLead?.id === lead.id) {
+          setSelectedLead(null);
+        }
+      } catch (err: unknown) {
+        Alert.alert('Delete Lead', (err as Error)?.message || 'Unable to delete lead.');
+      }
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Delete lead "${lead.name}"?`)) {
+        await performDelete();
+      }
+    } else {
+      Alert.alert('Delete Lead', `Remove lead "${lead.name}" from pipeline?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void performDelete() },
+      ]);
     }
   };
 
@@ -834,12 +867,20 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                       <View style={{ flex: 1.2 }}>
                         <Text style={[s.statusBadge, { color: '#60A5FA' }]}>{l.stage}</Text>
                       </View>
-                      <TouchableOpacity
-                        style={{ flex: 0.8, alignItems: 'flex-end', padding: 4 }}
-                        onPress={() => setSelectedLead(l)}
-                      >
-                        <Ionicons name="eye-outline" size={18} color="#60A5FA" />
-                      </TouchableOpacity>
+                      <View style={{ flex: 0.8, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
+                        <TouchableOpacity
+                          style={{ padding: 4 }}
+                          onPress={() => setSelectedLead(l)}
+                        >
+                          <Ionicons name="eye-outline" size={18} color="#60A5FA" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ padding: 4 }}
+                          onPress={() => void handleDeleteLead(l)}
+                        >
+                          <Ionicons name="trash-outline" size={17} color="#F87171" />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -940,7 +981,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
             <TouchableOpacity
               style={s.filterDropdown}
               onPress={() => {
-                const stats = ['All Statuses', 'Active', 'Expired', 'Pending_Move_In'];
+                const stats = ['All Statuses', 'Active', 'Terminated', 'Expired', 'Pending_Move_In'];
                 const cur = stats.indexOf(leaseStatusFilter);
                 setLeaseStatusFilter(stats[(cur + 1) % stats.length]);
               }}
@@ -994,7 +1035,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         style={[
                           s.statusPill,
                           l.status === 'Active' && s.statusApproved,
-                          l.status === 'Expired' && s.statusExpired,
+                          (l.status === 'Expired' || l.status === 'Terminated') && s.statusExpired,
                           l.status === 'Pending_Move_In' && s.statusPendingMoveIn,
                         ]}
                       >
@@ -1002,7 +1043,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           style={[
                             s.statusPillText,
                             l.status === 'Active' && s.statusApprovedText,
-                            l.status === 'Expired' && s.statusExpiredText,
+                            (l.status === 'Expired' || l.status === 'Terminated') && s.statusExpiredText,
                             l.status === 'Pending_Move_In' && s.statusPendingMoveInText,
                           ]}
                         >
@@ -1030,27 +1071,56 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         <Ionicons name="warning-outline" size={16} color="#F59E0B" />
                       </TouchableOpacity>
                       <TouchableOpacity
+                        disabled={terminatingLeaseId === l.id || l.status === 'Terminated'}
+                        style={(terminatingLeaseId === l.id || l.status === 'Terminated') ? { opacity: 0.45 } : undefined}
                         onPress={async () => {
-                          const performDelete = async () => {
+                          if (terminatingLeaseId === l.id || l.status === 'Terminated') return;
+                          const performTerminate = async () => {
+                            setTerminatingLeaseId(l.id);
                             try {
-                              const res = await apiFetch(`/api/v1/leases/${l.id}`, { method: 'DELETE' });
-                              if (!res.ok && res.status !== 404) {
-                                throw new Error(`Delete failed (${res.status})`);
+                              const res = await apiFetch(`/api/v1/leases/${l.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: 'TERMINATED' }),
+                              });
+                              if (!res.ok) {
+                                const errData = await res.json().catch(() => ({}));
+                                const rawMsg = errData?.error?.message ?? errData?.message;
+                                const errMsg = Array.isArray(rawMsg)
+                                  ? rawMsg.join(', ')
+                                  : typeof rawMsg === 'string' && rawMsg.trim()
+                                    ? rawMsg
+                                    : `Terminate failed (${res.status})`;
+                                throw new Error(errMsg);
                               }
-                              setLeases((prev) => prev.filter((x) => x.id !== l.id));
+                              setLeases((prev) =>
+                                prev.map((x) => (x.id === l.id ? { ...x, status: 'Terminated' } : x)),
+                              );
+                              showAlert(
+                                'Lease Terminated',
+                                `Lease #${l.leaseNum} (${l.resident}) terminated and unit marked Vacant.`,
+                              );
                             } catch (err: unknown) {
-                              Alert.alert('Delete Lease', (err as Error)?.message || 'Unable to delete lease.');
+                              showAlert(
+                                'Terminate Lease Failed',
+                                (err as Error)?.message || 'Unable to terminate lease.',
+                              );
+                            } finally {
+                              setTerminatingLeaseId((cur) => (cur === l.id ? null : cur));
                             }
                           };
                           if (Platform.OS === 'web' && typeof window !== 'undefined') {
                             if (window.confirm(`Terminate lease #${l.leaseNum} (${l.resident})?`)) {
-                              await performDelete();
+                              await performTerminate();
                             }
                           } else {
-                            Alert.alert('Delete Lease', `Terminate lease #${l.leaseNum} and archive ledger?`, [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Delete', style: 'destructive', onPress: performDelete },
-                            ]);
+                            Alert.alert(
+                              'Terminate Lease',
+                              `Terminate lease #${l.leaseNum} (${l.resident})? Historical invoices and payments will be preserved and the unit marked Vacant.`,
+                              [
+                                { text: 'Cancel', style: 'cancel' },
+                                { text: 'Terminate', style: 'destructive', onPress: () => void performTerminate() },
+                              ],
+                            );
                           }
                         }}
                       >
@@ -1324,10 +1394,10 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   </View>
                 </View>
 
-                <View style={[s.card, { backgroundColor: '#090D1A', padding: 12, gap: 8 }]}>
+                <View style={[s.card, { backgroundColor: '#F8FAFF', padding: 12, gap: 8 }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={s.helpText}>Target Property:</Text>
-                    <Text style={[s.bold, { color: '#FFFFFF' }]}>{selectedLead.property}</Text>
+                    <Text style={[s.bold, { color: '#142544' }]}>{selectedLead.property}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={s.helpText}>Monthly Budget:</Text>
@@ -1335,30 +1405,36 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={s.helpText}>Target Move-In:</Text>
-                    <Text style={[s.bold, { color: '#60A5FA' }]}>{selectedLead.targetDate}</Text>
+                    <Text style={[s.bold, { color: '#1765F5' }]}>{selectedLead.targetDate}</Text>
                   </View>
                 </View>
 
-                <View style={[s.card, { backgroundColor: '#090D1A', padding: 12, gap: 8 }]}>
+                <View style={[s.card, { backgroundColor: '#F8FAFF', padding: 12, gap: 8 }]}>
                   <Text style={[s.cardSectionTitle, { fontSize: 12 }]}>Contact Info</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="mail-outline" size={14} color="#94A3B8" />
-                    <Text style={{ color: '#FFFFFF', fontSize: 13 }}>{selectedLead.email}</Text>
+                    <Ionicons name="mail-outline" size={14} color="#64748B" />
+                    <Text style={{ color: '#142544', fontSize: 13 }}>{selectedLead.email}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="call-outline" size={14} color="#94A3B8" />
-                    <Text style={{ color: '#FFFFFF', fontSize: 13 }}>{selectedLead.phone}</Text>
+                    <Ionicons name="call-outline" size={14} color="#64748B" />
+                    <Text style={{ color: '#142544', fontSize: 13 }}>{selectedLead.phone}</Text>
                   </View>
                 </View>
 
                 {selectedLead.notes && (
-                  <View style={[s.card, { backgroundColor: '#090D1A', padding: 12 }]}>
+                  <View style={[s.card, { backgroundColor: '#F8FAFF', padding: 12 }]}>
                     <Text style={[s.cardSectionTitle, { fontSize: 12, marginBottom: 4 }]}>Notes</Text>
-                    <Text style={{ color: '#CBD5E1', fontSize: 12.5, lineHeight: 18 }}>{selectedLead.notes}</Text>
+                    <Text style={{ color: '#475569', fontSize: 12.5, lineHeight: 18 }}>{selectedLead.notes}</Text>
                   </View>
                 )}
 
                 <View style={[s.modalButtonRow, { marginTop: 10, flexWrap: 'wrap' }]}>
+                  <TouchableOpacity
+                    style={[s.darkModalBtn, { borderColor: 'rgba(248, 113, 113, 0.45)', borderWidth: 1 }]}
+                    onPress={() => void handleDeleteLead(selectedLead)}
+                  >
+                    <Text style={[s.darkModalBtnText, { color: '#F87171' }]}>Delete Lead</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={s.darkModalBtn}
                     onPress={() => setSelectedLead(null)}
@@ -1656,10 +1732,34 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
               </View>
             </ScrollView>
 
+            {!!wizError && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: '#FEF2F2',
+                  borderWidth: 1,
+                  borderColor: '#FECACA',
+                  borderRadius: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                }}
+              >
+                <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                <Text style={{ flex: 1, color: '#B91C1C', fontSize: 12, fontWeight: '700' }}>
+                  {wizError}
+                </Text>
+              </View>
+            )}
+
             <View style={s.modalButtonRow}>
               <TouchableOpacity
                 style={s.darkModalBtn}
-                onPress={() => setCreateWizardOpen(false)}
+                onPress={() => {
+                  setWizError(null);
+                  setCreateWizardOpen(false);
+                }}
               >
                 <Text style={s.darkModalBtnText}>Cancel</Text>
               </TouchableOpacity>
@@ -1667,25 +1767,36 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
               <TouchableOpacity
                 style={s.blueSubmitModalBtn}
                 onPress={() => {
+                  setWizError(null);
                   if (!wizProp.trim()) {
-                    Alert.alert('Required Field', 'Please select a property for this lease agreement.');
+                    const msg = 'Please select a property for this lease agreement.';
+                    setWizError(msg);
+                    showAlert('Required Field', msg);
                     return;
                   }
                   if (!wizUnit.trim()) {
-                    Alert.alert('Required Field', 'Please select a rentable unit for this lease agreement.');
+                    const msg = 'Please select a rentable unit for this lease agreement.';
+                    setWizError(msg);
+                    showAlert('Required Field', msg);
                     return;
                   }
                   if (!wizResident.trim()) {
-                    Alert.alert('Required Field', 'Please select a resident / tenant for this lease agreement.');
+                    const msg = 'Please select a resident / tenant for this lease agreement.';
+                    setWizError(msg);
+                    showAlert('Required Field', msg);
                     return;
                   }
                   if (parseDateToTimestamp(wizEndDate) < parseDateToTimestamp(wizStartDate)) {
-                    Alert.alert('Invalid Lease Dates', 'The lease end date cannot be earlier than the lease start date.');
+                    const msg = 'The lease end date cannot be earlier than the lease start date.';
+                    setWizError(msg);
+                    showAlert('Invalid Lease Dates', msg);
                     return;
                   }
                   const parsedRent = parseFloat(wizRent) || 0;
                   if (parsedRent <= 0) {
-                    Alert.alert('Invalid Rent Amount', 'Monthly rent must be greater than zero.');
+                    const msg = 'Monthly rent must be greater than zero.';
+                    setWizError(msg);
+                    showAlert('Invalid Rent Amount', msg);
                     return;
                   }
 
@@ -1733,8 +1844,17 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         }),
                       });
                       if (!res.ok) {
-                        const errData = (await res.json().catch(() => ({}))) as { message?: string };
-                        throw new Error(errData.message || `Failed to create lease (${res.status})`);
+                        const errData = (await res.json().catch(() => ({}))) as {
+                          message?: string | string[];
+                          error?: { message?: string | string[] };
+                        };
+                        const rawMsg = errData?.error?.message ?? errData?.message;
+                        const errMsg = Array.isArray(rawMsg)
+                          ? rawMsg.join(', ')
+                          : typeof rawMsg === 'string' && rawMsg.trim()
+                          ? rawMsg
+                          : `Failed to create lease (${res.status})`;
+                        throw new Error(errMsg);
                       }
                       const saved = (await res.json()) as { id: string };
 
@@ -1773,13 +1893,16 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         ...prev,
                       ]);
 
+                      setWizError(null);
                       setCreateWizardOpen(false);
-                      Alert.alert(
+                      showAlert(
                         'Lease Executed & Saved',
                         `Lease #${newNum} saved to MySQL for ${newLease.resident}.`
                       );
                     } catch (err: unknown) {
-                      Alert.alert('Create Lease Error', (err as Error)?.message || 'Unable to create lease.');
+                      const msg = (err as Error)?.message || 'Unable to create lease.';
+                      setWizError(msg);
+                      showAlert('Create Lease Error', msg);
                     }
                   })();
                 }}
@@ -2523,9 +2646,9 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         paddingVertical: 12,
                         paddingHorizontal: 12,
                         borderRadius: 10,
-                        backgroundColor: isSelected ? 'rgba(37, 99, 235, 0.18)' : '#0F172A',
+                        backgroundColor: isSelected ? '#EFF6FF' : '#F8FAFF',
                         borderWidth: 1.5,
-                        borderColor: isSelected ? '#3B82F6' : '#1E293B',
+                        borderColor: isSelected ? '#1765F5' : '#DCE6F5',
                       }}
                       onPress={() => {
                         pickerModalOnSelect(item.value);
@@ -2538,13 +2661,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                           style={{
                             fontSize: 13,
                             fontWeight: '700',
-                            color: isSelected ? '#60A5FA' : '#F8FAFC',
+                            color: isSelected ? '#1765F5' : '#142544',
                           }}
                         >
                           {item.label}
                         </Text>
                         {!!item.sublabel && (
-                          <Text style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
+                          <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
                             {item.sublabel}
                           </Text>
                         )}
@@ -2557,14 +2680,14 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                               paddingHorizontal: 7,
                               paddingVertical: 2,
                               borderRadius: 4,
-                              backgroundColor: item.badgeColor ? `${item.badgeColor}22` : 'rgba(100, 116, 139, 0.2)',
+                              backgroundColor: item.badgeColor ? `${item.badgeColor}18` : '#E2E8F0',
                             }}
                           >
                             <Text
                               style={{
                                 fontSize: 10,
                                 fontWeight: '800',
-                                color: item.badgeColor || '#94A3B8',
+                                color: item.badgeColor || '#475569',
                               }}
                             >
                               {item.badge}
@@ -2620,9 +2743,9 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 flexDirection: 'row',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                backgroundColor: '#0F172A',
+                backgroundColor: '#F8FAFF',
                 borderWidth: 1,
-                borderColor: '#1E293B',
+                borderColor: '#DCE6F5',
                 borderRadius: 10,
                 padding: 8,
               }}
@@ -2633,13 +2756,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   onPress={() => setDatePickerMonth((m) => (m === 1 ? 12 : m - 1))}
                   style={{ padding: 4 }}
                 >
-                  <Ionicons name="chevron-back" size={16} color="#94A3B8" />
+                  <Ionicons name="chevron-back" size={16} color="#64748B" />
                 </TouchableOpacity>
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: '800',
-                    color: '#60A5FA',
+                    color: '#1765F5',
                     minWidth: 44,
                     textAlign: 'center',
                   }}
@@ -2650,7 +2773,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   onPress={() => setDatePickerMonth((m) => (m === 12 ? 1 : m + 1))}
                   style={{ padding: 4 }}
                 >
-                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  <Ionicons name="chevron-forward" size={16} color="#64748B" />
                 </TouchableOpacity>
               </View>
 
@@ -2660,13 +2783,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   onPress={() => setDatePickerYear((y) => Math.max(2024, y - 1))}
                   style={{ padding: 4 }}
                 >
-                  <Ionicons name="chevron-back" size={16} color="#94A3B8" />
+                  <Ionicons name="chevron-back" size={16} color="#64748B" />
                 </TouchableOpacity>
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: '800',
-                    color: '#F8FAFC',
+                    color: '#142544',
                     minWidth: 46,
                     textAlign: 'center',
                   }}
@@ -2677,7 +2800,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   onPress={() => setDatePickerYear((y) => Math.min(2035, y + 1))}
                   style={{ padding: 4 }}
                 >
-                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  <Ionicons name="chevron-forward" size={16} color="#64748B" />
                 </TouchableOpacity>
               </View>
             </View>
@@ -2703,9 +2826,9 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                       borderRadius: 6,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: isSelected ? '#2563EB' : '#0F172A',
+                      backgroundColor: isSelected ? '#2563EB' : '#F8FAFF',
                       borderWidth: 1,
-                      borderColor: isSelected ? '#3B82F6' : '#1E293B',
+                      borderColor: isSelected ? '#2563EB' : '#DCE6F5',
                     }}
                     onPress={() => setDatePickerDay(day)}
                   >
@@ -2713,7 +2836,7 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                       style={{
                         fontSize: 12,
                         fontWeight: isSelected ? '800' : '600',
-                        color: isSelected ? '#FFFFFF' : '#CBD5E1',
+                        color: isSelected ? '#FFFFFF' : '#142544',
                       }}
                     >
                       {day}
@@ -3351,7 +3474,7 @@ const s = StyleSheet.create({
   // Modal Styles (Screenshot 2 & 5 match)
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -3360,10 +3483,10 @@ const s = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     maxHeight: '90%',
-    backgroundColor: '#090F1D',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: '#DCE6F5',
     padding: 18,
     gap: 14,
   },
@@ -3371,25 +3494,25 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 8,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#152238',
+    borderBottomColor: '#E2E8F0',
   },
   modalTitle: {
-    color: '#FFFFFF',
+    color: '#142544',
     fontSize: 16,
     fontWeight: '900',
     letterSpacing: -0.2,
   },
   modalSectionLabel: {
-    color: '#94A3B8',
+    color: '#64748B',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 6,
   },
   inputLabel: {
-    color: '#E2E8F0',
+    color: '#334155',
     fontSize: 11,
     fontWeight: '700',
     marginBottom: 4,

@@ -16,6 +16,19 @@ import {
   toCents,
 } from './financial-calculator';
 import { applyAvailableCredits, getTenantLedgerState } from './financial-ledger';
+import {
+  decryptGatewaySecret,
+  encryptGatewaySecret,
+  verifyRazorpayCheckoutSignature,
+  verifyRazorpayWebhookSignature,
+} from './gateway-crypto';
+import {
+  CashPaymentRequestDto,
+  CreateRazorpayOrderDto,
+  UpsertGatewayConfigDto,
+  VerifyRazorpayPaymentDto,
+} from './dto/billing.dto';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class BillingService {
@@ -1139,5 +1152,709 @@ export class BillingService {
       byCategory,
       records,
     };
+  }
+
+  // ===========================================================================
+  // PAYMENT GATEWAY (RAZORPAY MULTI-OWNER/COMPANY) & TENANT CASH FLOW
+  // ===========================================================================
+
+  async getGatewayConfig(
+    companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const role = (user?.role || '').toUpperCase().replace(/\s+/g, '_');
+
+    const whereClause: Prisma.PaymentGatewayConfigWhereInput =
+      role === 'OWNER'
+        ? { companyId, ownerId: user?.id, provider: 'RAZORPAY' }
+        : { companyId, provider: 'RAZORPAY' };
+
+    const configs = await this.prisma.paymentGatewayConfig.findMany({
+      where: whereClause,
+      include: {
+        owner: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    const owners =
+      role === 'PROPERTY_MANAGER' || role === 'SUPER_ADMIN'
+        ? await this.prisma.user.findMany({
+            where: {
+              companyId,
+              role: 'OWNER',
+              ...(role === 'PROPERTY_MANAGER' && user?.id
+                ? { ownedProperties: { some: { managerId: user.id } } }
+                : {}),
+            },
+            select: { id: true, fullName: true, email: true },
+            orderBy: { fullName: 'asc' },
+          })
+        : [];
+
+    return {
+      configs: configs.map((c) => ({
+        id: c.id,
+        companyId: c.companyId,
+        ownerId: c.ownerId,
+        ownerName: c.owner?.fullName || (c.ownerId ? 'Owner' : 'Company Default'),
+        provider: c.provider,
+        keyId: c.keyId,
+        hasKeySecret: Boolean(c.keySecretEnc),
+        hasWebhookSecret: Boolean(c.webhookSecretEnc),
+        currency: c.currency,
+        isEnabled: c.isEnabled,
+        updatedAt: c.updatedAt,
+      })),
+      owners,
+    };
+  }
+
+  async upsertGatewayConfig(
+    dto: UpsertGatewayConfigDto,
+    companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const role = (user?.role || '').toUpperCase().replace(/\s+/g, '_');
+    if (role !== 'OWNER' && role !== 'PROPERTY_MANAGER') {
+      throw new ForbiddenException('Only Owner or Property Manager can configure payment gateways');
+    }
+
+    const targetOwnerId =
+      role === 'OWNER'
+        ? user?.id || null
+        : dto.ownerId?.trim()
+          ? dto.ownerId.trim()
+          : null;
+
+    if (role === 'PROPERTY_MANAGER' && targetOwnerId) {
+      const ownerExists = await this.prisma.user.findFirst({
+        where: { id: targetOwnerId, companyId, role: 'OWNER' },
+        select: { id: true },
+      });
+      if (!ownerExists) {
+        throw new BadRequestException('Selected owner does not belong to your company');
+      }
+    }
+
+    const existing = await this.prisma.paymentGatewayConfig.findFirst({
+      where: {
+        companyId,
+        ownerId: targetOwnerId,
+        provider: 'RAZORPAY',
+      },
+    });
+
+    const trimmedKeyId = dto.keyId.trim();
+    const trimmedSecret = dto.keySecret?.trim();
+    const trimmedWebhook = dto.webhookSecret?.trim();
+
+    if (!existing && !trimmedSecret) {
+      throw new BadRequestException('Razorpay Key Secret is required for initial setup');
+    }
+
+    const keySecretEnc = trimmedSecret
+      ? encryptGatewaySecret(trimmedSecret)
+      : existing!.keySecretEnc;
+    const webhookSecretEnc = trimmedWebhook
+      ? encryptGatewaySecret(trimmedWebhook)
+      : existing?.webhookSecretEnc ?? null;
+
+    const currency = (dto.currency || existing?.currency || 'INR').trim().toUpperCase();
+    const isEnabled = typeof dto.isEnabled === 'boolean' ? dto.isEnabled : existing?.isEnabled ?? true;
+
+    const saved = existing
+      ? await this.prisma.paymentGatewayConfig.update({
+          where: { id: existing.id },
+          data: {
+            keyId: trimmedKeyId,
+            keySecretEnc,
+            webhookSecretEnc,
+            currency,
+            isEnabled,
+          },
+          include: { owner: { select: { id: true, fullName: true } } },
+        })
+      : await this.prisma.paymentGatewayConfig.create({
+          data: {
+            companyId,
+            ownerId: targetOwnerId,
+            provider: 'RAZORPAY',
+            keyId: trimmedKeyId,
+            keySecretEnc,
+            webhookSecretEnc,
+            currency,
+            isEnabled,
+            createdByUserId: user?.id || null,
+          },
+          include: { owner: { select: { id: true, fullName: true } } },
+        });
+
+    return {
+      id: saved.id,
+      companyId: saved.companyId,
+      ownerId: saved.ownerId,
+      ownerName: saved.owner?.fullName || (saved.ownerId ? 'Owner' : 'Company Default'),
+      provider: saved.provider,
+      keyId: saved.keyId,
+      hasKeySecret: Boolean(saved.keySecretEnc),
+      hasWebhookSecret: Boolean(saved.webhookSecretEnc),
+      currency: saved.currency,
+      isEnabled: saved.isEnabled,
+      updatedAt: saved.updatedAt,
+    };
+  }
+
+  private async resolveGatewayForTenant(tenantId: string, companyId: string) {
+    const activeLease = await this.prisma.lease.findFirst({
+      where: { tenantId },
+      orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
+      include: {
+        unit: {
+          include: {
+            property: {
+              select: { id: true, name: true, companyId: true, ownerId: true, managerId: true },
+            },
+          },
+        },
+      },
+    });
+
+    const property = activeLease?.unit?.property;
+    const ownerId = property?.ownerId || null;
+
+    if (ownerId) {
+      const ownerConfig = await this.prisma.paymentGatewayConfig.findFirst({
+        where: { companyId, ownerId, provider: 'RAZORPAY', isEnabled: true },
+      });
+      if (ownerConfig) {
+        return { config: ownerConfig, property, ownerId };
+      }
+    }
+
+    const companyFallback = await this.prisma.paymentGatewayConfig.findFirst({
+      where: { companyId, ownerId: null, provider: 'RAZORPAY', isEnabled: true },
+    });
+
+    return { config: companyFallback, property, ownerId };
+  }
+
+  async getCheckoutAvailability(
+    companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId || !user?.id) {
+      return { onlineEnabled: false, provider: 'RAZORPAY', cashRequestEnabled: true };
+    }
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { userId: user.id, companyId },
+      select: { id: true },
+    });
+    if (!tenant) {
+      return { onlineEnabled: false, provider: 'RAZORPAY', cashRequestEnabled: true };
+    }
+
+    const { config, property } = await this.resolveGatewayForTenant(tenant.id, companyId);
+    return {
+      onlineEnabled: Boolean(config && config.isEnabled),
+      provider: 'RAZORPAY',
+      keyId: config?.keyId || null,
+      currency: config?.currency || 'INR',
+      propertyName: property?.name || null,
+      cashRequestEnabled: true,
+    };
+  }
+
+  async createRazorpayOrder(
+    dto: CreateRazorpayOrderDto,
+    companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const role = (user?.role || '').toUpperCase().replace(/\s+/g, '_');
+
+    const tenant =
+      role === 'TENANT'
+        ? await this.prisma.tenant.findFirst({
+            where: { userId: user?.id, companyId },
+            select: { id: true, name: true, email: true, phone: true },
+          })
+        : dto.tenantId
+          ? await this.prisma.tenant.findFirst({
+              where: { id: dto.tenantId, companyId },
+              select: { id: true, name: true, email: true, phone: true },
+            })
+          : null;
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant account not found for checkout');
+    }
+
+    const amountCents = toCents(dto.amount);
+    if (amountCents <= 0) {
+      throw new BadRequestException('Payment amount must be greater than zero');
+    }
+
+    if (dto.invoiceId) {
+      const invoice = await this.prisma.rentInvoice.findFirst({
+        where: { id: dto.invoiceId, lease: { tenantId: tenant.id } },
+        select: { id: true },
+      });
+      if (!invoice) {
+        throw new BadRequestException('Selected invoice does not belong to this tenant');
+      }
+    }
+
+    const { config, property, ownerId } = await this.resolveGatewayForTenant(tenant.id, companyId);
+    if (!config) {
+      throw new BadRequestException(
+        'Online payment gateway (Razorpay) is not configured for this property owner yet.',
+      );
+    }
+
+    const keySecret = decryptGatewaySecret(config.keySecretEnc);
+    const currency = (dto.currency || config.currency || 'INR').trim().toUpperCase();
+    const idempotencyKey = `rzp_${tenant.id}_${randomUUID()}`;
+
+    const authHeader = Buffer.from(`${config.keyId}:${keySecret}`).toString('base64');
+    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountCents,
+        currency,
+        receipt: `wl_${Date.now()}`,
+        notes: {
+          companyId,
+          tenantId: tenant.id,
+          ownerId: ownerId || '',
+          invoiceId: dto.invoiceId || '',
+        },
+      }),
+    });
+
+    const rzpBody = (await rzpRes.json().catch(() => ({}))) as {
+      id?: string;
+      error?: { description?: string };
+    };
+    if (!rzpRes.ok || !rzpBody?.id) {
+      throw new BadRequestException(
+        rzpBody?.error?.description || 'Could not create Razorpay order. Verify gateway keys.',
+      );
+    }
+
+    const order = await this.prisma.paymentGatewayOrder.create({
+      data: {
+        companyId,
+        ownerId,
+        tenantId: tenant.id,
+        invoiceId: dto.invoiceId || null,
+        provider: 'RAZORPAY',
+        providerOrderId: rzpBody.id,
+        idempotencyKey,
+        amount: fromCents(amountCents),
+        currency,
+        status: 'CREATED',
+      },
+    });
+
+    return {
+      orderId: order.id,
+      providerOrderId: order.providerOrderId,
+      keyId: config.keyId,
+      amount: fromCents(amountCents),
+      amountSubunits: amountCents,
+      currency,
+      tenantName: tenant.name,
+      tenantEmail: tenant.email,
+      tenantPhone: tenant.phone,
+      propertyName: property?.name || 'Property',
+    };
+  }
+
+  private async settleVerifiedGatewayOrder(
+    orderId: string,
+    providerPaymentId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.paymentGatewayOrder.findUnique({
+        where: { id: orderId },
+      });
+      if (!order) {
+        throw new NotFoundException('Payment gateway order not found');
+      }
+      if (order.status === 'SUCCEEDED' && order.rentPaymentId) {
+        const existingPayment = await tx.rentPayment.findUnique({
+          where: { id: order.rentPaymentId },
+        });
+        return { order, payment: existingPayment, alreadySettled: true };
+      }
+
+      await tx.$queryRaw`
+        SELECT id FROM tenants WHERE id = ${order.tenantId} FOR UPDATE
+      `;
+
+      const existingRef = await tx.rentPayment.findFirst({
+        where: { tenantId: order.tenantId, referenceNo: providerPaymentId },
+      });
+      if (existingRef) {
+        const updatedOrder = await tx.paymentGatewayOrder.update({
+          where: { id: order.id },
+          data: {
+            status: 'SUCCEEDED',
+            providerPaymentId,
+            rentPaymentId: existingRef.id,
+            paidAt: existingRef.paidDate,
+          },
+        });
+        return { order: updatedOrder, payment: existingRef, alreadySettled: true };
+      }
+
+      const payment = await tx.rentPayment.create({
+        data: {
+          tenantId: order.tenantId,
+          invoiceId: order.invoiceId || null,
+          amount: Number(order.amount),
+          method: PaymentMethod.CREDIT_CARD,
+          referenceNo: providerPaymentId,
+          status: PaymentStatus.PAID,
+        },
+      });
+
+      if (order.invoiceId) {
+        await tx.rentPaymentAllocation.create({
+          data: {
+            paymentId: payment.id,
+            invoiceId: order.invoiceId,
+            amount: Number(order.amount),
+          },
+        });
+      }
+
+      const ledger = await applyAvailableCredits(tx, order.tenantId);
+
+      const updatedOrder = await tx.paymentGatewayOrder.update({
+        where: { id: order.id },
+        data: {
+          status: 'SUCCEEDED',
+          providerPaymentId,
+          rentPaymentId: payment.id,
+          paidAt: new Date(),
+        },
+      });
+
+      return { order: updatedOrder, payment, ledger, alreadySettled: false };
+    });
+  }
+
+  async verifyRazorpayPayment(
+    dto: VerifyRazorpayPaymentDto,
+    companyId: string | null | undefined,
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+
+    const order = await this.prisma.paymentGatewayOrder.findFirst({
+      where: {
+        provider: 'RAZORPAY',
+        providerOrderId: dto.razorpayOrderId.trim(),
+        companyId,
+      },
+    });
+    if (!order) {
+      throw new NotFoundException('Razorpay order not found for your company');
+    }
+    if (order.status === 'SUCCEEDED' && order.rentPaymentId) {
+      return { verified: true, alreadySettled: true, orderId: order.id, paymentId: order.rentPaymentId };
+    }
+
+    const config = await this.prisma.paymentGatewayConfig.findFirst({
+      where: {
+        companyId: order.companyId,
+        ownerId: order.ownerId,
+        provider: 'RAZORPAY',
+      },
+    }) || (await this.prisma.paymentGatewayConfig.findFirst({
+      where: { companyId: order.companyId, ownerId: null, provider: 'RAZORPAY' },
+    }));
+
+    if (!config) {
+      throw new BadRequestException('Gateway configuration missing for signature verification');
+    }
+
+    const keySecret = decryptGatewaySecret(config.keySecretEnc);
+    const valid = verifyRazorpayCheckoutSignature(
+      dto.razorpayOrderId.trim(),
+      dto.razorpayPaymentId.trim(),
+      dto.razorpaySignature.trim(),
+      keySecret,
+    );
+
+    if (!valid) {
+      await this.prisma.paymentGatewayOrder.update({
+        where: { id: order.id },
+        data: { status: 'FAILED', failureReason: 'Invalid Razorpay signature' },
+      });
+      throw new BadRequestException('Payment signature verification failed');
+    }
+
+    const settled = await this.settleVerifiedGatewayOrder(order.id, dto.razorpayPaymentId.trim());
+
+    if (!settled.alreadySettled && settled.payment) {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: order.tenantId },
+        select: { userId: true, name: true },
+      });
+      if (tenant?.userId && this.notificationsService) {
+        await this.notificationsService.createNotification({
+          userId: tenant.userId,
+          type: 'RENT_PAYMENT_RECORDED',
+          title: 'Online Rent Payment Confirmed',
+          message: `Razorpay payment ${dto.razorpayPaymentId} of ${order.currency} ${Number(order.amount).toFixed(2)} was verified.`,
+          actionRoute: '/(tabs)/rent',
+        });
+      }
+    }
+
+    return {
+      verified: true,
+      orderId: order.id,
+      payment: settled.payment,
+    };
+  }
+
+  async handleRazorpayWebhook(
+    rawBody: string,
+    signatureHeader: string,
+    payload: Record<string, any>,
+  ) {
+    const eventType = String(payload?.event || 'unknown');
+    const paymentEntity = payload?.payload?.payment?.entity;
+    const orderEntity = payload?.payload?.order?.entity;
+    const providerOrderId = String(paymentEntity?.order_id || orderEntity?.id || '').trim();
+    const providerPaymentId = String(paymentEntity?.id || '').trim();
+    const externalEventId = String(
+      payload?.id || `${eventType}_${providerOrderId}_${providerPaymentId || Date.now()}`,
+    );
+
+    const existingEvent = await this.prisma.paymentWebhookEvent.findFirst({
+      where: { provider: 'RAZORPAY', externalEventId },
+    });
+    if (existingEvent && existingEvent.status === 'PROCESSED') {
+      return { received: true, duplicate: true };
+    }
+
+    const order = providerOrderId
+      ? await this.prisma.paymentGatewayOrder.findFirst({
+          where: { provider: 'RAZORPAY', providerOrderId },
+        })
+      : null;
+
+    let signatureValid = false;
+    if (order && signatureHeader) {
+      const config =
+        (await this.prisma.paymentGatewayConfig.findFirst({
+          where: { companyId: order.companyId, ownerId: order.ownerId, provider: 'RAZORPAY' },
+        })) ||
+        (await this.prisma.paymentGatewayConfig.findFirst({
+          where: { companyId: order.companyId, ownerId: null, provider: 'RAZORPAY' },
+        }));
+
+      const secretEnc = config?.webhookSecretEnc || config?.keySecretEnc;
+      if (secretEnc) {
+        const secret = decryptGatewaySecret(secretEnc);
+        signatureValid = verifyRazorpayWebhookSignature(rawBody, signatureHeader, secret);
+      }
+    }
+
+    const eventRow =
+      existingEvent ||
+      (await this.prisma.paymentWebhookEvent.create({
+        data: {
+          companyId: order?.companyId || null,
+          gatewayOrderId: order?.id || null,
+          provider: 'RAZORPAY',
+          externalEventId,
+          eventType,
+          signatureValid,
+          payload: payload as Prisma.InputJsonValue,
+          status: signatureValid ? 'RECEIVED' : 'FAILED',
+          errorMessage: signatureValid ? null : 'Invalid or unverifiable webhook signature',
+        },
+      }));
+
+    if (!signatureValid || !order) {
+      throw new BadRequestException('Invalid Razorpay webhook signature or unknown order');
+    }
+
+    if ((eventType === 'payment.captured' || eventType === 'order.paid') && providerPaymentId) {
+      await this.settleVerifiedGatewayOrder(order.id, providerPaymentId);
+    } else if (eventType === 'payment.failed') {
+      await this.prisma.paymentGatewayOrder.update({
+        where: { id: order.id },
+        data: {
+          status: 'FAILED',
+          failureReason: String(paymentEntity?.error_description || 'Razorpay payment failed').slice(0, 255),
+        },
+      });
+    }
+
+    await this.prisma.paymentWebhookEvent.update({
+      where: { id: eventRow.id },
+      data: { status: 'PROCESSED', processedAt: new Date() },
+    });
+
+    return { received: true, processed: true };
+  }
+
+  async createCashPaymentRequest(
+    dto: CashPaymentRequestDto,
+    companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
+  ) {
+    if (!companyId || !user?.id) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { userId: user.id, companyId },
+      select: { id: true, name: true },
+    });
+    if (!tenant) {
+      throw new NotFoundException('Tenant record not found');
+    }
+
+    const amountCents = toCents(dto.amount);
+    if (amountCents <= 0) {
+      throw new BadRequestException('Payment amount must be greater than zero');
+    }
+
+    if (dto.invoiceId) {
+      const inv = await this.prisma.rentInvoice.findFirst({
+        where: { id: dto.invoiceId, lease: { tenantId: tenant.id } },
+        select: { id: true },
+      });
+      if (!inv) {
+        throw new BadRequestException('Invoice does not belong to this tenant');
+      }
+    }
+
+    const refNo = dto.referenceNo?.trim() || `CASH-REQ-${Date.now().toString().slice(-6)}`;
+    const payment = await this.prisma.rentPayment.create({
+      data: {
+        tenantId: tenant.id,
+        invoiceId: dto.invoiceId || null,
+        amount: fromCents(amountCents),
+        method: PaymentMethod.CASH,
+        referenceNo: refNo,
+        status: PaymentStatus.PENDING,
+      },
+    });
+
+    const activeLease = await this.prisma.lease.findFirst({
+      where: { tenantId: tenant.id },
+      include: { unit: { include: { property: { select: { managerId: true, ownerId: true, name: true } } } } },
+    });
+    const notifyIds = new Set<string>();
+    if (activeLease?.unit?.property?.managerId) notifyIds.add(activeLease.unit.property.managerId);
+    if (activeLease?.unit?.property?.ownerId) notifyIds.add(activeLease.unit.property.ownerId);
+
+    if (this.notificationsService) {
+      for (const uid of notifyIds) {
+        await this.notificationsService.createNotification({
+          userId: uid,
+          type: 'CASH_PAYMENT_PENDING',
+          title: 'Pending Cash Payment Confirmation',
+          message: `${tenant.name} submitted a cash payment notice of $${fromCents(amountCents).toFixed(2)} (${refNo}). Confirm after receiving cash.`,
+          actionRoute: '/(tabs)/rent',
+        });
+      }
+    }
+
+    return payment;
+  }
+
+  async confirmCashPayment(
+    paymentId: string,
+    companyId: string | null | undefined,
+    managerId?: string,
+    ownerId?: string,
+  ) {
+    if (!companyId) {
+      throw new ForbiddenException('Verified company context is required');
+    }
+
+    const payment = await this.prisma.rentPayment.findFirst({
+      where: {
+        id: paymentId,
+        tenant: {
+          companyId,
+          ...(managerId ? { leases: { some: { unit: { property: { managerId } } } } } : {}),
+          ...(ownerId ? { leases: { some: { unit: { property: { ownerId } } } } } : {}),
+        },
+      },
+      include: {
+        tenant: { select: { id: true, userId: true, name: true } },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment record not found');
+    }
+    if (payment.status === PaymentStatus.PAID) {
+      return payment;
+    }
+
+    const tenantUserId = payment.tenant?.userId;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${payment.tenantId} FOR UPDATE`;
+
+      const saved = await tx.rentPayment.update({
+        where: { id: payment.id },
+        data: { status: PaymentStatus.PAID, paidDate: new Date() },
+      });
+
+      if (payment.invoiceId) {
+        const existingAlloc = await tx.rentPaymentAllocation.findFirst({
+          where: { paymentId: payment.id, invoiceId: payment.invoiceId },
+        });
+        if (!existingAlloc) {
+          await tx.rentPaymentAllocation.create({
+            data: {
+              paymentId: payment.id,
+              invoiceId: payment.invoiceId,
+              amount: Number(payment.amount),
+            },
+          });
+        }
+      }
+
+      await applyAvailableCredits(tx, payment.tenantId);
+      return saved;
+    });
+
+    if (tenantUserId && this.notificationsService) {
+      await this.notificationsService.createNotification({
+        userId: tenantUserId,
+        type: 'RENT_PAYMENT_RECORDED',
+        title: 'Cash Payment Confirmed',
+        message: `Your cash payment of $${Number(payment.amount).toFixed(2)} (${payment.referenceNo || ''}) has been confirmed.`,
+        actionRoute: '/(tabs)/rent',
+      });
+    }
+
+    return updated;
   }
 }

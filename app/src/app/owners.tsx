@@ -41,6 +41,18 @@ function showMessage(title: string, message: string) {
   Alert.alert(title, message);
 }
 
+function extractApiErrorMessage(err: unknown, fallback: string): string {
+  const payload = err as { message?: string | string[]; error?: { message?: string | string[] } } | null;
+  const raw = payload?.error?.message ?? payload?.message;
+  if (Array.isArray(raw)) {
+    const joined = raw.filter(Boolean).join(', ');
+    if (joined) return joined;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    return raw;
+  }
+  return fallback;
+}
+
 function OwnersScreenContent() {
   const [role] = useAppRole();
   const [owners, setOwners] = useState<OwnerAccount[]>([]);
@@ -160,7 +172,7 @@ function OwnersScreenContent() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        showMessage('Create Failed', err?.message || 'Could not create owner account.');
+        showMessage('Create Failed', extractApiErrorMessage(err, 'Could not create owner account.'));
         return;
       }
       const created = await res.json();
@@ -219,7 +231,7 @@ function OwnersScreenContent() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        showMessage('Update Failed', err?.message || 'Could not update owner account.');
+        showMessage('Update Failed', extractApiErrorMessage(err, 'Could not update owner account.'));
         return;
       }
       const updated = await res.json();
@@ -253,7 +265,7 @@ function OwnersScreenContent() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        showMessage('Update Failed', err?.message || 'Could not update owner status.');
+        showMessage('Update Failed', extractApiErrorMessage(err, 'Could not update owner status.'));
         return;
       }
       setOwners((prev) =>
@@ -270,7 +282,7 @@ function OwnersScreenContent() {
         const res = await apiFetch(`/api/v1/users/${owner.id}`, { method: 'DELETE' });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          showMessage('Delete Failed', err?.message || 'Could not remove owner account.');
+          showMessage('Delete Failed', extractApiErrorMessage(err, 'Could not remove owner account.'));
           return;
         }
         setOwners((prev) => prev.filter((x) => x.id !== owner.id));

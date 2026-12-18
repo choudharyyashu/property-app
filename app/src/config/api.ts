@@ -94,6 +94,17 @@ export function isNetworkOrTimeoutError(err: unknown): boolean {
   );
 }
 
+function inferMimeAndUti(filename: string): { mimeType: string; UTI?: string } {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.pdf')) return { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' };
+  if (lower.endsWith('.png')) return { mimeType: 'image/png', UTI: 'public.png' };
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+    return { mimeType: 'image/jpeg', UTI: 'public.jpeg' };
+  }
+  if (lower.endsWith('.webp')) return { mimeType: 'image/webp', UTI: 'public.image' };
+  return { mimeType: 'application/octet-stream' };
+}
+
 export async function downloadBackendFile(
   pathOrUrl: string,
   filename: string,
@@ -129,7 +140,53 @@ export async function downloadBackendFile(
     return true;
   }
 
-  const WebBrowser = await import('expo-web-browser');
-  await WebBrowser.openBrowserAsync(targetUrl);
-  return true;
+  if (!token) {
+    throw new Error('Authentication required (401). Please sign in again.');
+  }
+
+  const { File, Paths } = await import('expo-file-system');
+  const Sharing = await import('expo-sharing');
+
+  const safeFilename = (filename || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_') || 'document.pdf';
+  const targetFile = new File(Paths.cache, safeFilename);
+  const { mimeType, UTI } = inferMimeAndUti(safeFilename);
+
+  try {
+    const downloaded = await File.downloadFileAsync(targetUrl, targetFile, {
+      headers: { Authorization: `Bearer ${token}` },
+      idempotent: true,
+    });
+
+    const canShare = await Sharing.isAvailableAsync();
+    if (!canShare) {
+      throw new Error('File sharing is not supported on this device.');
+    }
+
+    await Sharing.shareAsync(downloaded.uri, {
+      mimeType,
+      dialogTitle: safeFilename,
+      ...(UTI ? { UTI } : {}),
+    });
+    return true;
+  } catch (err: unknown) {
+    try {
+      if (targetFile.exists) {
+        targetFile.delete();
+      }
+    } catch {
+      // Ignore cleanup error on failed download
+    }
+
+    const msg = (err as Error)?.message || 'Download failed';
+    if (msg.includes('401')) {
+      throw new Error('Session expired or unauthorized (401). Please sign in again.');
+    }
+    if (msg.includes('403')) {
+      throw new Error('You do not have permission to access this file (403).');
+    }
+    if (msg.includes('404')) {
+      throw new Error('Requested file was not found (404).');
+    }
+    throw err instanceof Error ? err : new Error(msg);
+  }
 }

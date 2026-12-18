@@ -72,3 +72,74 @@ export class RecordPaymentDto {
   @IsOptional()
   referenceNo?: string;
 }
+
+export class UpsertGatewayConfigDto {
+  @IsString()
+  @IsOptional()
+  ownerId?: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Razorpay Key ID is required' })
+  keyId!: string;
+
+  @IsString()
+  @IsOptional()
+  keySecret?: string;
+
+  @IsString()
+  @IsOptional()
+  webhookSecret?: string;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
+
+  @IsOptional()
+  isEnabled?: boolean;
+}
+
+export class CreateRazorpayOrderDto {
+  @IsString()
+  @IsOptional()
+  tenantId?: string;
+
+  @IsString()
+  @IsOptional()
+  invoiceId?: string;
+
+  @IsNumber()
+  @IsPositive({ message: 'Payment amount must be greater than zero' })
+  amount!: number;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
+}
+
+export class VerifyRazorpayPaymentDto {
+  @IsString()
+  @IsNotEmpty()
+  razorpayOrderId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpayPaymentId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpaySignature!: string;
+}
+
+export class CashPaymentRequestDto {
+  @IsString()
+  @IsOptional()
+  invoiceId?: string;
+
+  @IsNumber()
+  @IsPositive({ message: 'Payment amount must be greater than zero' })
+  amount!: number;
+
+  @IsString()
+  @IsOptional()
+  referenceNo?: string;
+}

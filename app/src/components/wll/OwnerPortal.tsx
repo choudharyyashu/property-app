@@ -21,6 +21,7 @@ import { apiFetch, downloadBackendFile } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert } from '@/utils/crossAlert';
+import { RazorpayGatewaySetupModal } from '@/components/wll/RazorpayGatewaySetupModal';
 import {
   downloadOwnerFinancialLedgerPdf,
   downloadOwnerStatementPdf,
@@ -934,6 +935,7 @@ export function OwnerPortalContent({
   const [selectedProperty, setSelectedProperty] = useState<OwnerProperty | null>(null);
   const [propToDelete, setPropToDelete] = useState<OwnerProperty | null>(null);
   const [showAddPropModal, setShowAddPropModal] = useState(false);
+  const [showGatewayModal, setShowGatewayModal] = useState(false);
   const [addPropName, setAddPropName] = useState('');
   const [addPropType, setAddPropType] = useState('COMMERCIAL');
   const [addPropAddress, setAddPropAddress] = useState('');
@@ -2083,6 +2085,12 @@ export function OwnerPortalContent({
         </Modal>
       )}
 
+      <RazorpayGatewaySetupModal
+        visible={showGatewayModal}
+        onClose={() => setShowGatewayModal(false)}
+        role="owner"
+      />
+
       {/* Add New Property Modal */}
       {showAddPropModal && (
         <Modal visible={true} transparent animationType="slide">
@@ -2619,6 +2627,18 @@ export function OwnerPortalContent({
                 <Ionicons name="people-circle" size={20} color="#1765F5" />
               </View>
               <Text style={styles.ownerQuickActionText} numberOfLines={1}>Manage PMs</Text>
+            </TouchableOpacity>
+
+            {/* Shortcut 6: Razorpay Gateway Setup */}
+            <TouchableOpacity
+              style={styles.ownerQuickActionItem}
+              onPress={() => setShowGatewayModal(true)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.ownerQuickActionIconBox, { backgroundColor: '#ECFDF5' }]}>
+                <Ionicons name="card" size={20} color="#15803D" />
+              </View>
+              <Text style={styles.ownerQuickActionText} numberOfLines={1}>Payment Key</Text>
             </TouchableOpacity>
           </View>
         </View>

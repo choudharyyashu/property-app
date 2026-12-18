@@ -174,6 +174,15 @@ export class TenantsService {
       where,
       include: {
         leases: {
+          ...(propPaymentFilter
+            ? {
+                where: {
+                  unit: {
+                    property: propPaymentFilter,
+                  },
+                },
+              }
+            : {}),
           include: {
             unit: {
               include: {
@@ -195,12 +204,16 @@ export class TenantsService {
         },
         payments: propPaymentFilter
           ? {
-              where: {
-                OR: [
-                  { invoice: { lease: { unit: { property: propPaymentFilter } } } },
-                  { invoiceId: null },
-                ],
-              },
+              where: ownerId
+                ? {
+                    invoice: { lease: { unit: { property: propPaymentFilter } } },
+                  }
+                : {
+                    OR: [
+                      { invoice: { lease: { unit: { property: propPaymentFilter } } } },
+                      { invoiceId: null },
+                    ],
+                  },
             }
           : true,
       },

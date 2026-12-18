@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 import { PropertyStatus, UnitStatus } from '@prisma/client';
@@ -96,6 +97,17 @@ export class UpdateUnitDto {
   @Min(0)
   @IsOptional()
   rentAmount?: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  floor?: number;
+
+  @IsNumber()
+  @Min(1)
+  @Max(31)
+  @IsOptional()
+  rentDueDay?: number;
 
   @IsEnum(UnitStatus)
   @IsOptional()

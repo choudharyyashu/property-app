@@ -1,16 +1,22 @@
-import { Controller, Get, Post, Patch, Delete, Body, Query, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Query, Param, Headers, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import type { Request } from 'express';
 import { BillingService } from './billing.service';
 import {
+  CashPaymentRequestDto,
   CreateInvoiceDto,
+  CreateRazorpayOrderDto,
   QuotePaymentDto,
   RecordPaymentDto,
   UpdateInvoiceDto,
+  UpsertGatewayConfigDto,
+  VerifyRazorpayPaymentDto,
 } from './dto/billing.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CompanyScopeGuard } from '../../common/guards/company-scope.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 
 @UseGuards(JwtAuthGuard, CompanyScopeGuard, RolesGuard)
 @Controller()
@@ -232,6 +238,85 @@ export class BillingController {
   ) {
     const managerId = user?.role?.toUpperCase() === 'PROPERTY_MANAGER' ? user?.id : undefined;
     return this.billingService.deleteInvoice(id, this.resolveCompanyId(user), managerId);
+  }
+
+  @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER')
+  @Get('payments/gateway-config')
+  getGatewayConfig(
+    @Query('companyId') companyId?: string,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.getGatewayConfig(this.resolveCompanyId(user, companyId), user);
+  }
+
+  @Roles('PROPERTY_MANAGER', 'OWNER')
+  @Put('payments/gateway-config')
+  upsertGatewayConfig(
+    @Body() dto: UpsertGatewayConfigDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.upsertGatewayConfig(dto, this.resolveCompanyId(user), user);
+  }
+
+  @Roles('PROPERTY_MANAGER', 'TENANT')
+  @Get('payments/checkout-availability')
+  getCheckoutAvailability(
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.getCheckoutAvailability(this.resolveCompanyId(user), user);
+  }
+
+  @Roles('PROPERTY_MANAGER', 'TENANT')
+  @Post('payments/razorpay/order')
+  createRazorpayOrder(
+    @Body() dto: CreateRazorpayOrderDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.createRazorpayOrder(dto, this.resolveCompanyId(user), user);
+  }
+
+  @Roles('PROPERTY_MANAGER', 'TENANT')
+  @Post('payments/razorpay/verify')
+  verifyRazorpayPayment(
+    @Body() dto: VerifyRazorpayPaymentDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.verifyRazorpayPayment(dto, this.resolveCompanyId(user));
+  }
+
+  @Public()
+  @Post('payments/webhooks/razorpay')
+  handleRazorpayWebhook(
+    @Headers('x-razorpay-signature') signature: string,
+    @Body() payload: Record<string, any>,
+    @Req() req: Request & { rawBody?: Buffer },
+  ) {
+    if (!req.rawBody || !Buffer.isBuffer(req.rawBody)) {
+      throw new BadRequestException('Missing raw request body for Razorpay webhook verification');
+    }
+    const rawBody = req.rawBody.toString('utf8');
+    return this.billingService.handleRazorpayWebhook(rawBody, signature || '', payload);
+  }
+
+  @Roles('TENANT')
+  @Post('payments/cash-request')
+  createCashPaymentRequest(
+    @Body() dto: CashPaymentRequestDto,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    return this.billingService.createCashPaymentRequest(dto, this.resolveCompanyId(user), user);
+  }
+
+  @Roles('PROPERTY_MANAGER', 'OWNER')
+  @Patch('payments/:id/confirm-cash')
+  confirmCashPayment(
+    @Param('id') id: string,
+    @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+  ) {
+    const role = user?.role?.toUpperCase();
+    const managerId = role === 'PROPERTY_MANAGER' ? user?.id : undefined;
+    const ownerId = role === 'OWNER' ? user?.id : undefined;
+    return this.billingService.confirmCashPayment(id, this.resolveCompanyId(user), managerId, ownerId);
   }
 
   @Roles('SUPER_ADMIN', 'PROPERTY_MANAGER', 'OWNER', 'TENANT')

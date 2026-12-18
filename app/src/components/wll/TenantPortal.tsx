@@ -647,12 +647,26 @@ export function TenantPortalContent({
   const [ledgerViewMode, setLedgerViewMode] = useState<'cards' | 'table'>('cards');
   const [showPrintStatementModal, setShowPrintStatementModal] = useState(false);
 
-  // Rent Payment Modal States (Quote + Honest Gateway Status — zero fake payment success):
+  // Rent Payment Modal States (Razorpay Online Checkout + Cash Request + Quote Preview):
   const [showPayRentModal, setShowPayRentModal] = useState(false);
-  const [payModalStep, setPayModalStep] = useState<'form' | 'processing' | 'unavailable'>('form');
+  const [payModalStep, setPayModalStep] = useState<
+    'form' | 'processing' | 'unavailable' | 'success' | 'cash_pending'
+  >('form');
   const [payOption, setPayOption] = useState<'full' | 'partial'>('full');
   const [payAmountInput, setPayAmountInput] = useState('1850.00');
-  const [payMethod, setPayMethod] = useState<'ach' | 'credit' | 'debit'>('ach');
+  const [payMethod, setPayMethod] = useState<'razorpay' | 'cash' | 'ach' | 'credit' | 'debit'>('razorpay');
+  const [gatewayAvailability, setGatewayAvailability] = useState<{
+    onlineEnabled: boolean;
+    keyId?: string | null;
+    currency?: string;
+    propertyName?: string | null;
+  } | null>(null);
+  const [payResultInfo, setPayResultInfo] = useState<{
+    referenceNo: string;
+    amount: number;
+    currency: string;
+    message: string;
+  } | null>(null);
   const [processingMsg, setProcessingMsg] = useState('Requesting verified payment quote...');
   const [paymentQuotePreview, setPaymentQuotePreview] = useState<{
     methodLabel: string;
@@ -679,7 +693,7 @@ export function TenantPortalContent({
   // Dynamic calculations
   const numericPayAmount = parseFloat(payAmountInput) || 0;
   const convenienceFee =
-    payMethod === 'ach'
+    payMethod === 'ach' || payMethod === 'cash' || payMethod === 'razorpay'
       ? 0
       : payMethod === 'credit'
       ? numericPayAmount * 0.029
@@ -921,14 +935,41 @@ export function TenantPortalContent({
   const handleOpenPayRent = () => {
     setPayModalStep('form');
     setPayOption('full');
+    setPayResultInfo(null);
     const targetAmt = outstandingBalanceNum > 0 ? outstandingBalanceNum : (activeLeaseInfo?.monthlyRent || 0);
     setPayAmountInput(targetAmt.toFixed(2));
     setShowPayRentModal(true);
+
+    apiFetch('/api/v1/payments/checkout-availability')
+      .then(async (res) => {
+        if (!res.ok) return;
+        const avail = await res.json();
+        setGatewayAvailability(avail);
+        setPayMethod(avail?.onlineEnabled ? 'razorpay' : 'cash');
+      })
+      .catch(() => {});
   };
 
   const handleClosePayModal = () => {
     setShowPayRentModal(false);
     setPayModalStep('form');
+  };
+
+  const loadRazorpayWebScript = (): Promise<boolean> => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+      return Promise.resolve(false);
+    }
+    if ((window as any).Razorpay) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
   };
 
   const handlePayRentSubmit = async () => {
@@ -937,10 +978,160 @@ export function TenantPortalContent({
       return;
     }
 
+    if (payMethod === 'cash') {
+      setPayModalStep('processing');
+      setProcessingMsg('Submitting cash payment notice to Property Manager / Owner...');
+      try {
+        const res = await apiFetch('/api/v1/payments/cash-request', {
+          method: 'POST',
+          body: JSON.stringify({ amount: numericPayAmount }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const raw = data?.error?.message ?? data?.message;
+          const msg = Array.isArray(raw) ? raw.join(', ') : raw || 'Could not submit cash request.';
+          showAlert('Cash Request Failed', msg);
+          setPayModalStep('form');
+          return;
+        }
+        setPayResultInfo({
+          referenceNo: String(data?.referenceNo || 'CASH-PENDING'),
+          amount: numericPayAmount,
+          currency: 'USD',
+          message: 'Cash payment notice submitted. Your balance will update once Property Manager or Owner confirms receipt.',
+        });
+        setPayModalStep('cash_pending');
+        return;
+      } catch {
+        showAlert('Network Error', 'Unable to submit cash payment notice.');
+        setPayModalStep('form');
+        return;
+      }
+    }
+
+    if (payMethod === 'razorpay' && gatewayAvailability?.onlineEnabled) {
+      setPayModalStep('processing');
+      setProcessingMsg('Creating verified Razorpay order...');
+      try {
+        const orderRes = await apiFetch('/api/v1/payments/razorpay/order', {
+          method: 'POST',
+          body: JSON.stringify({ amount: numericPayAmount }),
+        });
+        const orderData = await orderRes.json().catch(() => ({}));
+        if (!orderRes.ok || !orderData?.providerOrderId) {
+          const raw = orderData?.error?.message ?? orderData?.message;
+          const msg = Array.isArray(raw) ? raw.join(', ') : raw || 'Could not initialize Razorpay order.';
+          showAlert('Razorpay Order Failed', msg);
+          setPayModalStep('form');
+          return;
+        }
+
+        if (Platform.OS === 'web') {
+          const loaded = await loadRazorpayWebScript();
+          if (loaded && (window as any).Razorpay) {
+            const rzp = new (window as any).Razorpay({
+              key: orderData.keyId,
+              amount: orderData.amountSubunits,
+              currency: orderData.currency || 'INR',
+              name: 'WhatsLandlord',
+              description: `Rent Payment • ${orderData.propertyName || 'Property'}`,
+              order_id: orderData.providerOrderId,
+              prefill: {
+                name: orderData.tenantName || '',
+                email: orderData.tenantEmail || '',
+                contact: orderData.tenantPhone || '',
+              },
+              handler: async (response: {
+                razorpay_order_id: string;
+                razorpay_payment_id: string;
+                razorpay_signature: string;
+              }) => {
+                setPayModalStep('processing');
+                setProcessingMsg('Verifying Razorpay payment signature...');
+                try {
+                  const verifyRes = await apiFetch('/api/v1/payments/razorpay/verify', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      razorpayOrderId: response.razorpay_order_id,
+                      razorpayPaymentId: response.razorpay_payment_id,
+                      razorpaySignature: response.razorpay_signature,
+                    }),
+                  });
+                  const verifyData = await verifyRes.json().catch(() => ({}));
+                  if (!verifyRes.ok || !verifyData?.verified) {
+                    showAlert('Verification Failed', verifyData?.error?.message || verifyData?.message || 'Payment verification failed.');
+                    setPayModalStep('form');
+                    return;
+                  }
+                  setPayResultInfo({
+                    referenceNo: response.razorpay_payment_id,
+                    amount: Number(orderData.amount || numericPayAmount),
+                    currency: orderData.currency || 'INR',
+                    message: 'Razorpay payment verified and applied to your rent balance.',
+                  });
+                  setPayModalStep('success');
+                  const [invRes, payRes] = await Promise.all([
+                    apiFetch('/api/v1/invoices'),
+                    apiFetch('/api/v1/payments'),
+                  ]);
+                  if (payRes.ok) {
+                    const payRows = await payRes.json();
+                    if (Array.isArray(payRows)) {
+                      setReceiptsList(
+                        payRows.map((p: any) => ({
+                          id: String(p.id),
+                          date: p.paidDate ? String(p.paidDate).slice(0, 10) : '',
+                          amount: `$${Number(p.amount || 0).toFixed(2)}`,
+                          method: String(p.method || 'CARD'),
+                          refNumber: String(p.referenceNo || p.id),
+                          period: p.paidDate ? String(p.paidDate).slice(0, 7) : 'Current',
+                          status: p.status === 'PENDING' ? 'Processing' : 'Paid',
+                        })),
+                      );
+                    }
+                  }
+                  if (invRes.ok) {
+                    const invRows = await invRes.json();
+                    if (Array.isArray(invRows)) {
+                      const totalBal = invRows.reduce((s: number, i: any) => s + Number(i.balanceDue || 0), 0);
+                      setOutstandingBalanceNum(totalBal);
+                      setOutstandingBalance(`$${totalBal.toFixed(2)}`);
+                      setIsRentPaid(totalBal <= 0);
+                    }
+                  }
+                } catch {
+                  showAlert('Verification Error', 'Could not verify Razorpay payment.');
+                  setPayModalStep('form');
+                }
+              },
+              modal: {
+                ondismiss: () => setPayModalStep('form'),
+              },
+            });
+            rzp.open();
+            return;
+          }
+        }
+
+        showAlert(
+          'Razorpay Web Checkout Required',
+          `Order ${orderData.providerOrderId} created. Complete online checkout on Web or configure native Razorpay SDK.`,
+        );
+        setPayModalStep('form');
+        return;
+      } catch {
+        showAlert('Network Error', 'Unable to connect to Razorpay order service.');
+        setPayModalStep('form');
+        return;
+      }
+    }
+
     const backendMethod = payMethod === 'ach' ? 'ACH_BANK_TRANSFER' : 'CREDIT_CARD';
     const methodLabel =
       payMethod === 'ach'
         ? 'ACH Direct Transfer (Requires Merchant Gateway)'
+        : payMethod === 'razorpay'
+        ? 'Razorpay Online Checkout (Not Configured for Owner)'
         : payMethod === 'credit'
         ? 'Credit Card (Requires Merchant Gateway)'
         : 'Debit Card (Requires Merchant Gateway)';
@@ -952,7 +1143,7 @@ export function TenantPortalContent({
     let quotedFee = convenienceFee;
     let quotedTotal = totalCharged;
     let notice =
-      'Online rent checkout is currently unavailable because no live payment gateway (Stripe / ACH processor) is configured for this property. No charge was made and your balance remains unchanged. Please submit payment through your Property Manager or approved bank channel for official recording.';
+      'Online rent checkout is currently unavailable because your Property Owner / Manager has not enabled Razorpay yet. You can still choose Cash to submit a pending cash payment notice.';
 
     try {
       const res = await apiFetch('/api/v1/payments/quote', {
@@ -968,7 +1159,7 @@ export function TenantPortalContent({
         quotedFee = Number(data.convenienceFee ?? convenienceFee);
         quotedTotal = Number(data.totalCharged ?? (quotedBase + quotedFee));
       } else if (data?.message || data?.error?.message) {
-        notice = `${String(data?.error?.message || data?.message)}. Online card/ACH settlement is disabled until a verified payment gateway is enabled by your company.`;
+        notice = `${String(data?.error?.message || data?.message)}. Online checkout is disabled until Razorpay is configured by your Owner or Property Manager.`;
       }
     } catch {
       // Keep honest gateway-unavailable notice with local estimate if network fails
@@ -1857,81 +2048,68 @@ export function TenantPortalContent({
                     </Text>
                   )}
 
-                  {/* 3. PAYMENT METHOD SELECTOR (3 OPTIONS) */}
+                  {/* 3. PAYMENT METHOD SELECTOR (RAZORPAY ONLINE + CASH) */}
                   <Text style={[styles.fieldSectionLabel, { marginTop: 14 }]}>PAYMENT METHOD</Text>
                   <View style={styles.method3Row}>
-                    {/* Method 1: ACH Bank */}
+                    {/* Method 1: Razorpay Online */}
                     <TouchableOpacity
                       style={[
                         styles.method3Card,
-                        payMethod === 'ach' && styles.method3CardActive,
+                        payMethod === 'razorpay' && styles.method3CardActive,
                       ]}
-                      onPress={() => setPayMethod('ach')}
-                    >
-                      <Ionicons
-                        name="business"
-                        size={20}
-                        color={payMethod === 'ach' ? '#1765F5' : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.method3Title,
-                          payMethod === 'ach' && styles.method3TitleActive,
-                        ]}
-                      >
-                        ACH BANK
-                      </Text>
-                      <Text style={styles.method3Fee}>$0.00 fee</Text>
-                    </TouchableOpacity>
-
-                    {/* Method 2: Credit Card */}
-                    <TouchableOpacity
-                      style={[
-                        styles.method3Card,
-                        payMethod === 'credit' && styles.method3CardActive,
-                      ]}
-                      onPress={() => setPayMethod('credit')}
+                      onPress={() => setPayMethod('razorpay')}
                     >
                       <Ionicons
                         name="card"
                         size={20}
-                        color={payMethod === 'credit' ? '#1765F5' : '#64748B'}
+                        color={payMethod === 'razorpay' ? '#1765F5' : '#64748B'}
                       />
                       <Text
                         style={[
                           styles.method3Title,
-                          payMethod === 'credit' && styles.method3TitleActive,
+                          payMethod === 'razorpay' && styles.method3TitleActive,
                         ]}
                       >
-                        CREDIT CARD
+                        RAZORPAY ONLINE
                       </Text>
-                      <Text style={styles.method3Fee}>2.9% fee</Text>
+                      <Text style={styles.method3Fee}>
+                        {gatewayAvailability?.onlineEnabled ? 'Card / UPI / Netbanking' : 'Not configured'}
+                      </Text>
                     </TouchableOpacity>
 
-                    {/* Method 3: Debit Card */}
+                    {/* Method 2: Cash */}
                     <TouchableOpacity
                       style={[
                         styles.method3Card,
-                        payMethod === 'debit' && styles.method3CardActive,
+                        payMethod === 'cash' && styles.method3CardActive,
                       ]}
-                      onPress={() => setPayMethod('debit')}
+                      onPress={() => setPayMethod('cash')}
                     >
                       <Ionicons
-                        name="card-outline"
+                        name="cash-outline"
                         size={20}
-                        color={payMethod === 'debit' ? '#1765F5' : '#64748B'}
+                        color={payMethod === 'cash' ? '#1765F5' : '#64748B'}
                       />
                       <Text
                         style={[
                           styles.method3Title,
-                          payMethod === 'debit' && styles.method3TitleActive,
+                          payMethod === 'cash' && styles.method3TitleActive,
                         ]}
                       >
-                        DEBIT CARD
+                        CASH
                       </Text>
-                      <Text style={styles.method3Fee}>$4.99 fee</Text>
+                      <Text style={styles.method3Fee}>PM/Owner Confirm</Text>
                     </TouchableOpacity>
                   </View>
+
+                  {payMethod === 'cash' && (
+                    <View style={styles.methodFormContainer}>
+                      <Text style={styles.methodFormHeader}>CASH PAYMENT NOTICE</Text>
+                      <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
+                        Submitting a cash notice marks your payment as PENDING until your Property Manager or Owner confirms cash receipt.
+                      </Text>
+                    </View>
+                  )}
 
                   {/* 4. METHOD DETAILS FORM */}
                   {payMethod === 'ach' && (
@@ -2124,7 +2302,9 @@ export function TenantPortalContent({
                     >
                       <Ionicons name="lock-closed" size={15} color="#FFFFFF" />
                       <Text style={styles.primaryActionBtnText}>
-                        Pay Rent (${totalCharged.toFixed(2)})
+                        {payMethod === 'cash'
+                          ? `Submit Cash Notice ($${totalCharged.toFixed(2)})`
+                          : `Pay with Razorpay ($${totalCharged.toFixed(2)})`}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -2219,6 +2399,53 @@ export function TenantPortalContent({
                       <Text style={styles.primaryActionBtnText}>Close</Text>
                     </TouchableOpacity>
                   </View>
+                </View>
+              )}
+
+              {(payModalStep === 'success' || payModalStep === 'cash_pending') && payResultInfo && (
+                <View style={{ paddingVertical: 12, gap: 14, alignItems: 'center' }}>
+                  <View
+                    style={[
+                      styles.receiptSuccessIconCircle,
+                      { backgroundColor: payModalStep === 'success' ? '#16A34A' : '#D97706' },
+                    ]}
+                  >
+                    <Ionicons
+                      name={payModalStep === 'success' ? 'checkmark' : 'time-outline'}
+                      size={30}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  <Text style={{ fontSize: 19, fontWeight: '900', color: '#142544', textAlign: 'center' }}>
+                    {payModalStep === 'success' ? 'Payment Verified!' : 'Cash Notice Submitted'}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: '#475569', textAlign: 'center', lineHeight: 19 }}>
+                    {payResultInfo.message}
+                  </Text>
+                  <View style={[styles.receiptDetailsCard, { width: '100%' }]}>
+                    <View style={styles.receiptDetailRow}>
+                      <Text style={styles.receiptFieldLabel}>Reference</Text>
+                      <Text style={styles.receiptFieldValueBold}>{payResultInfo.referenceNo}</Text>
+                    </View>
+                    <View style={styles.receiptDetailRow}>
+                      <Text style={styles.receiptFieldLabel}>Amount</Text>
+                      <Text style={styles.receiptFieldValueBold}>
+                        {payResultInfo.currency} {payResultInfo.amount.toFixed(2)}
+                      </Text>
+                    </View>
+                    <View style={styles.receiptDetailRow}>
+                      <Text style={styles.receiptFieldLabel}>Status</Text>
+                      <Text style={styles.receiptFieldValueBold}>
+                        {payModalStep === 'success' ? 'PAID (Verified)' : 'PENDING CONFIRMATION'}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.primaryActionBtn, { width: '100%', paddingVertical: 12 }]}
+                    onPress={handleClosePayModal}
+                  >
+                    <Text style={styles.primaryActionBtnText}>Done</Text>
+                  </TouchableOpacity>
                 </View>
               )}
             </ScrollView>

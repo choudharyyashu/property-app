@@ -23,6 +23,7 @@ import { TenantPortalContent } from '@/components/wll/TenantPortal';
 import { apiFetch } from '@/config/api';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
 import { showAlert, showConfirm } from '@/utils/crossAlert';
+import { RazorpayGatewaySetupModal } from '@/components/wll/RazorpayGatewaySetupModal';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import {
@@ -412,6 +413,7 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
   // 3. TENANT ONLINE PAY RENT PORTAL MODAL STATE
   // ==========================================================================
   const [tenantPortalOpen, setTenantPortalOpen] = useState(false);
+  const [showGatewayModal, setShowGatewayModal] = useState(false);
   const [portalResident, setPortalResident] = useState('');
   const [portalPayMode, setPortalPayMode] = useState<'full' | 'partial'>(
     'full'
@@ -1980,6 +1982,17 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                         Apply Late Fees ($50)
                       </Text>
                     </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.secondaryActionDarkBtn}
+                      activeOpacity={0.85}
+                      onPress={() => setShowGatewayModal(true)}
+                    >
+                      <Ionicons name="card-outline" size={14} color="#38BDF8" />
+                      <Text style={[styles.secondaryActionDarkBtnText, { color: '#38BDF8' }]}>
+                        Razorpay Gateway
+                      </Text>
+                    </TouchableOpacity>
                   </ScrollView>
                 </View>
 
@@ -2359,13 +2372,49 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
                               style={[
                                 styles.tdCell,
                                 {
-                                  width: 110,
+                                  width: 150,
                                   flexDirection: 'row',
                                   alignItems: 'center',
-                                  gap: 12,
+                                  gap: 10,
                                 },
                               ]}
                             >
+                              {p.status === 'Processing' && (
+                                <TouchableOpacity
+                                  style={{
+                                    backgroundColor: '#DCFCE7',
+                                    borderRadius: 6,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 4,
+                                  }}
+                                  onPress={() => {
+                                    showConfirm(
+                                      'Confirm Cash Received',
+                                      `Mark ${formatCurrency(p.amount)} from ${p.tenant} as PAID?`,
+                                      async () => {
+                                        try {
+                                          const res = await apiFetch(`/api/v1/payments/${p.id}/confirm-cash`, {
+                                            method: 'PATCH',
+                                          });
+                                          if (!res.ok) {
+                                            const err = await res.json().catch(() => ({}));
+                                            showAlert('Confirm Failed', err?.error?.message || err?.message || 'Could not confirm cash payment.');
+                                            return;
+                                          }
+                                          await refreshBillingFromApi();
+                                          showAlert('Cash Confirmed', 'Payment marked PAID and tenant ledger updated.');
+                                        } catch {
+                                          showAlert('Network Error', 'Could not reach server to confirm cash.');
+                                        }
+                                      },
+                                    );
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D' }}>
+                                    Confirm
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
                               <TouchableOpacity
                                 onPress={() => setActiveReceiptModal(p)}
                               >
@@ -3402,6 +3451,12 @@ function PropertyManagerRentView({ params }: { params: { subMenu?: string } }) {
           </View>
         </View>
       </Modal>
+
+      <RazorpayGatewaySetupModal
+        visible={showGatewayModal}
+        onClose={() => setShowGatewayModal(false)}
+        role="property_manager"
+      />
     </SafeAreaView>
   );
 }

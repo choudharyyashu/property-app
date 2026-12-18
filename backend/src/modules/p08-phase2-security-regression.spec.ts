@@ -140,11 +140,11 @@ describe('P0.8 Phase 2 Security & Isolation Regression Suite', () => {
       const queryArg = prisma.tenant.findFirst.mock.calls[0][0];
 
       expect(queryArg.include.user.select.passwordHash).toBeUndefined();
+      expect(queryArg.include.leases.where).toEqual({
+        unit: { property: { companyId: 'comp-1', ownerId: 'owner-A' } },
+      });
       expect(queryArg.include.payments.where).toEqual({
-        OR: [
-          { invoice: { lease: { unit: { property: { companyId: 'comp-1', ownerId: 'owner-A' } } } } },
-          { invoiceId: null },
-        ],
+        invoice: { lease: { unit: { property: { companyId: 'comp-1', ownerId: 'owner-A' } } } },
       });
       expect(res.user.passwordHash).toBeUndefined();
       expect(res.idNumber).toBeNull();
