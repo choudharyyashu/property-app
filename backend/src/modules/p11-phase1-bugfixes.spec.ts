@@ -10,6 +10,15 @@ import { UpdateUnitDto } from './properties/dto/update-property.dto';
 import { TenantsService } from './tenants/tenants.service';
 
 describe('Phase 1 Confirmed Bug Fixes — Unit & Security Verification', () => {
+  const prevEncKey = process.env.PAYMENT_ENCRYPTION_KEY;
+  beforeAll(() => {
+    process.env.PAYMENT_ENCRYPTION_KEY = 'test-payment-encryption-key-32-chars-min';
+  });
+  afterAll(() => {
+    if (prevEncKey === undefined) delete process.env.PAYMENT_ENCRYPTION_KEY;
+    else process.env.PAYMENT_ENCRYPTION_KEY = prevEncKey;
+  });
+
   describe('Fix 1: Razorpay Webhook Raw Body Verification', () => {
     it('rejects webhook when req.rawBody is missing', () => {
       const mockBillingService = { handleRazorpayWebhook: jest.fn() } as any;

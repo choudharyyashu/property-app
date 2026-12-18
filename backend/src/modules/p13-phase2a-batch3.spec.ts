@@ -4,8 +4,19 @@ import { BillingService } from './billing/billing.service';
 import { encryptGatewaySecret } from './billing/gateway-crypto';
 
 describe('P13 Phase 2A Batch 3 — Tenant Portal Currency & Razorpay Security', () => {
+  const prevEncKey = process.env.PAYMENT_ENCRYPTION_KEY;
+  let encryptedSecret: string;
   const secret = 'rzp_test_secret_123456';
-  const encryptedSecret = encryptGatewaySecret(secret);
+
+  beforeAll(() => {
+    process.env.PAYMENT_ENCRYPTION_KEY = 'test-payment-encryption-key-32-chars-min';
+    encryptedSecret = encryptGatewaySecret(secret);
+  });
+
+  afterAll(() => {
+    if (prevEncKey === undefined) delete process.env.PAYMENT_ENCRYPTION_KEY;
+    else process.env.PAYMENT_ENCRYPTION_KEY = prevEncKey;
+  });
 
   const makePrismaMock = () => ({
     tenant: {

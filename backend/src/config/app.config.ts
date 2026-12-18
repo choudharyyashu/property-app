@@ -77,5 +77,24 @@ export function validateConfig(config: Record<string, unknown>): Record<string, 
     throw new Error('CORS_ORIGINS must be explicitly configured when NODE_ENV=production.');
   }
 
+  const paymentEncKey = String(config.PAYMENT_ENCRYPTION_KEY || '').trim();
+  if (nodeEnv === 'production' && !paymentEncKey) {
+    throw new Error(
+      'Missing required environment variable: PAYMENT_ENCRYPTION_KEY when NODE_ENV=production. ' +
+        'Provide a strong random secret of at least 32 characters.',
+    );
+  }
+  if (
+    paymentEncKey &&
+    (paymentEncKey.length < 32 ||
+      paymentEncKey === 'whatslandlord-dev-gateway-encryption-key' ||
+      INSECURE_PLACEHOLDER_SECRETS.has(paymentEncKey))
+  ) {
+    throw new Error(
+      'PAYMENT_ENCRYPTION_KEY is too weak or uses an insecure placeholder value. ' +
+        'Provide a strong random secret of at least 32 characters.',
+    );
+  }
+
   return config;
 }

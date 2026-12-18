@@ -682,7 +682,7 @@ export function TenantPortalContent({
 
   // Sub-tabs for Payments screen:
   const [paymentsTab, setPaymentsTab] = useState<'overview' | 'ledger'>('overview');
-  const [isAutopayEnabled, setIsAutopayEnabled] = useState(true);
+  const [isAutopayEnabled, setIsAutopayEnabled] = useState(false);
   const [searchLedger, setSearchLedger] = useState('');
   const [searchPayments, setSearchPayments] = useState('');
   const [ledgerViewMode, setLedgerViewMode] = useState<'cards' | 'table'>('cards');
@@ -1594,95 +1594,23 @@ export function TenantPortalContent({
   };
 
   const handleComposeSubmit = () => {
-    if (!composeSubject.trim()) {
-      Alert.alert('Subject Required', 'Please enter an inquiry subject title.');
-      return;
-    }
-    if (!composeContent.trim()) {
-      Alert.alert('Message Required', 'Please enter your message inquiry.');
-      return;
-    }
-
-    setIsSendingMessage(true);
-    setTimeout(() => {
-      const now = new Date();
-      const hours = now.getHours();
-      const mins = now.getMinutes().toString().padStart(2, '0');
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      const formattedHours = hours % 12 || 12;
-      const timeStr = `${formattedHours}:${mins} ${ampm}`;
-
-      const newMsg: DepartmentChatItem = {
-        id: `msg-${Date.now()}`,
-        sender: 'tenant',
-        senderName: 'You',
-        subject: composeSubject.trim(),
-        text: composeContent.trim(),
-        time: timeStr,
-      };
-
-      setDepartmentThreads((prev) => ({
-        ...prev,
-        [composeRecipient]: [...(prev[composeRecipient] || []), newMsg],
-      }));
-      setSelectedDepartment(composeRecipient);
-      setMobileChatViewActive(true);
-      setIsSendingMessage(false);
-      setShowComposeModal(false);
-      setComposeSubject('');
-      setComposeContent('');
-      setShowRecipientDropdown(false);
-      Alert.alert(
-        'Message Sent! ✉️',
-        `Your inquiry has been dispatched to ${composeRecipient}. A notification has been triggered for the on-duty management desk.`
-      );
-    }, 600);
+    setShowComposeModal(false);
+    setComposeSubject('');
+    setComposeContent('');
+    setShowRecipientDropdown(false);
+    router.push('/communications' as any);
   };
 
-  const handleOpenDirectSMS = (phoneNumber = '5550199') => {
-    const url = `sms:${phoneNumber}`;
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Alert.alert('SMS Dispatch 💬', `Opening device SMS app to ${phoneNumber} (Apex Property Management Desk).`);
-        }
-      })
-      .catch(() => {
-        Alert.alert('SMS Dispatch 💬', `Opening device SMS app to ${phoneNumber} (Apex Property Management Desk).`);
-      });
+  const handleOpenDirectSMS = () => {
+    router.push('/communications' as any);
   };
 
-  const handleOpenDirectEmail = (email = 'manager@apexpm.com') => {
-    const url = `mailto:${email}?subject=Tenant%20Inquiry%20Unit%20202&body=Hello%20Apex%20Management%2C%0A%0A`;
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Alert.alert('Email Dispatch ✉️', `Opening mail client to ${email}.`);
-        }
-      })
-      .catch(() => {
-        Alert.alert('Email Dispatch ✉️', `Opening mail client to ${email}.`);
-      });
+  const handleOpenDirectEmail = () => {
+    router.push('/communications' as any);
   };
 
-  const handleOpenDirectWhatsApp = (phone = '15555550199') => {
-    const text = encodeURIComponent('Hi Property Manager, contacting you from Tenant Portal.');
-    const url = `https://wa.me/${phone}?text=${text}`;
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Alert.alert('WhatsApp Dispatch 🟢', `Opening WhatsApp chat with Property Manager (+${phone}).`);
-        }
-      })
-      .catch(() => {
-        Alert.alert('WhatsApp Dispatch 🟢', `Opening WhatsApp chat with Property Manager (+${phone}).`);
-      });
+  const handleOpenDirectWhatsApp = () => {
+    router.push('/communications' as any);
   };
 
   const isNoticeForTenant = (_n: TenantNotification) => true;
@@ -3399,46 +3327,16 @@ export function TenantPortalContent({
                     DIRECT EMERGENCY CONTACT SHORTCUTS
                   </Text>
                   <View style={styles.contactShortcutsRow}>
-                    {/* 1. SMS */}
+                    {/* 1. In-App Communications */}
                     <TouchableOpacity
                       style={styles.contactShortcutBtn}
-                      onPress={() =>
-                        Alert.alert(
-                          'SMS Dispatch 💬',
-                          `Composing SMS text to Property Supervisor for Ticket #${selectedTicketForDetail.id}.`
-                        )
-                      }
+                      onPress={() => {
+                        setShowTicketDetailModal(false);
+                        router.push('/communications' as any);
+                      }}
                     >
                       <Ionicons name="chatbubble-ellipses" size={15} color="#1765F5" />
-                      <Text style={styles.contactShortcutBtnText}>SMS Supervisor</Text>
-                    </TouchableOpacity>
-
-                    {/* 2. Email */}
-                    <TouchableOpacity
-                      style={styles.contactShortcutBtn}
-                      onPress={() =>
-                        Alert.alert(
-                          'Email Dispatch ✉️',
-                          `Direct email to maintenance@apexpm.com for Ticket #${selectedTicketForDetail.id}.`
-                        )
-                      }
-                    >
-                      <Ionicons name="mail" size={15} color="#D97706" />
-                      <Text style={styles.contactShortcutBtnText}>Email Team</Text>
-                    </TouchableOpacity>
-
-                    {/* 3. WhatsApp */}
-                    <TouchableOpacity
-                      style={[styles.contactShortcutBtn, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}
-                      onPress={() =>
-                        Alert.alert(
-                          'WhatsApp Dispatch 🟢',
-                          `Opening technician contact for Ticket #${selectedTicketForDetail.id} (${selectedTicketForDetail.techName || 'Assigned Technician'}).`
-                        )
-                      }
-                    >
-                      <Ionicons name="logo-whatsapp" size={15} color="#059669" />
-                      <Text style={[styles.contactShortcutBtnText, { color: '#059669' }]}>WhatsApp</Text>
+                      <Text style={styles.contactShortcutBtnText}>Message Management</Text>
                     </TouchableOpacity>
                   </View>
                 </ScrollView>
@@ -4957,53 +4855,23 @@ export function TenantPortalContent({
                     <Ionicons name="business-outline" size={16} color="#1765F5" />
                     <Text style={styles.autopayTitleText}>AUTOPAY SETUP</Text>
                   </View>
-                  <View
-                    style={[
-                      styles.autopayBadge,
-                      !isAutopayEnabled && styles.autopayBadgeInactive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.autopayBadgeText,
-                        !isAutopayEnabled && styles.autopayBadgeTextInactive,
-                      ]}
-                    >
-                      {isAutopayEnabled ? 'ENABLED' : 'PAUSED'}
+                  <View style={[styles.autopayBadge, styles.autopayBadgeInactive]}>
+                    <Text style={[styles.autopayBadgeText, styles.autopayBadgeTextInactive]}>
+                      UNAVAILABLE
                     </Text>
                   </View>
                 </View>
 
                 <Text style={styles.autopaySubtext}>
-                  {achAccount
-                    ? `Configured bank account ending in ****${achAccount.slice(-4)}.`
-                    : 'No automatic payment gateway or bank account is configured.'}
+                  Recurring automatic ACH autopay is not supported by the backend yet. Use Pay Rent Now for online or cash payments.
                 </Text>
 
                 <TouchableOpacity
-                  style={styles.autopayToggleBtn}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    if (!achAccount) {
-                      Alert.alert(
-                        'Autopay Not Configured',
-                        'Online ACH autopay requires an active payment gateway and linked bank account.'
-                      );
-                      return;
-                    }
-                    const nextState = !isAutopayEnabled;
-                    setIsAutopayEnabled(nextState);
-                    Alert.alert(
-                      nextState ? 'Autopay Enabled' : 'Autopay Paused',
-                      nextState
-                        ? `Recurring payments (${currentRentAmount}) toggled for account ending in ****${achAccount.slice(-4)}.`
-                        : 'Automatic monthly rent debit preference has been paused.'
-                    );
-                  }}
+                  style={[styles.autopayToggleBtn, { opacity: 0.5 }]}
+                  disabled={true}
+                  activeOpacity={1}
                 >
-                  <Text style={styles.autopayToggleBtnText}>
-                    {isAutopayEnabled ? 'Pause Autopay' : 'Enable Autopay'}
-                  </Text>
+                  <Text style={styles.autopayToggleBtnText}>Autopay Not Supported</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -5957,9 +5825,9 @@ export function TenantPortalContent({
               onPress={() =>
                 Alert.alert(
                   selectedDepartment,
-                  'Direct in-app messaging desk. Office hours: 9:00 AM - 6:00 PM.',
+                  'Use the in-app Communications hub to message your Property Manager or Owner.',
                   [
-                    { text: 'Call Office', onPress: () => Linking.openURL('tel:5550199') },
+                    { text: 'Open Communications', onPress: () => router.push('/communications' as any) },
                     { text: 'Close', style: 'cancel' },
                   ]
                 )
@@ -6154,51 +6022,20 @@ export function TenantPortalContent({
           })}
         </View>
 
-        {/* Section: DIRECT CHANNELS */}
+        {/* Section: IN-APP COMMUNICATIONS */}
         <View style={{ gap: 8 }}>
-          <Text style={styles.messagesSectionHeading}>DIRECT CHANNELS</Text>
+          <Text style={styles.messagesSectionHeading}>IN-APP COMMUNICATIONS</Text>
           <View style={styles.directChannelsCard}>
-            {/* 1. SMS Manager */}
             <TouchableOpacity
               style={styles.directChannelItemRow}
               activeOpacity={0.7}
-              onPress={() => handleOpenDirectSMS('5550199')}
+              onPress={() => router.push('/communications' as any)}
             >
               <View style={[styles.directChannelIconCircle, { backgroundColor: '#EFF6FF' }]}>
-                <Ionicons name="chatbubble" size={14} color="#1765F5" />
+                <Ionicons name="chatbubble-ellipses" size={14} color="#1765F5" />
               </View>
-              <Text style={styles.directChannelTitleText}>SMS Manager</Text>
-              <Text style={styles.directChannelValueText}>555-0199</Text>
-            </TouchableOpacity>
-
-            <View style={styles.directChannelItemDivider} />
-
-            {/* 2. Email Manager */}
-            <TouchableOpacity
-              style={styles.directChannelItemRow}
-              activeOpacity={0.7}
-              onPress={() => handleOpenDirectEmail('manager@apexpm.com')}
-            >
-              <View style={[styles.directChannelIconCircle, { backgroundColor: '#EFF6FF' }]}>
-                <Ionicons name="mail" size={14} color="#1765F5" />
-              </View>
-              <Text style={styles.directChannelTitleText}>Email Manager</Text>
-              <Text style={styles.directChannelValueText}>manager@apexpm.com</Text>
-            </TouchableOpacity>
-
-            <View style={styles.directChannelItemDivider} />
-
-            {/* 3. WhatsApp */}
-            <TouchableOpacity
-              style={styles.directChannelItemRow}
-              activeOpacity={0.7}
-              onPress={() => handleOpenDirectWhatsApp('15555550199')}
-            >
-              <View style={[styles.directChannelIconCircle, { backgroundColor: '#DCFCE7' }]}>
-                <Ionicons name="logo-whatsapp" size={14} color="#16A34A" />
-              </View>
-              <Text style={styles.directChannelTitleText}>WhatsApp</Text>
-              <Text style={styles.directChannelWhatsAppAction}>Chat Now</Text>
+              <Text style={styles.directChannelTitleText}>Open Live Messages Hub</Text>
+              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
             </TouchableOpacity>
           </View>
         </View>

@@ -894,11 +894,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
               <View style={s.cardHeaderBetween}>
                 <Text style={s.cardSectionTitle}>Scheduled Showing Tours</Text>
                 <TouchableOpacity
-                  style={s.outlineBlueBtn}
-                  onPress={() => Alert.alert('Schedule Tour', 'Tour scheduling calendar synced with Google Calendar.')}
+                  style={[s.outlineBlueBtn, { opacity: 0.55 }]}
+                  onPress={() =>
+                    Alert.alert('Tour Scheduling Unavailable', 'Tour scheduling is not supported by the backend yet.')
+                  }
                 >
-                  <Ionicons name="add-circle-outline" size={14} color="#60A5FA" />
-                  <Text style={s.outlineBlueBtnText}>Book Tour</Text>
+                  <Ionicons name="calendar-outline" size={14} color="#60A5FA" />
+                  <Text style={s.outlineBlueBtnText}>Tours Unavailable</Text>
                 </TouchableOpacity>
               </View>
               <View style={s.divider} />
@@ -913,10 +915,12 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     <Text style={s.helpText}>{l.property} • Tour Host: Property Manager</Text>
                   </View>
                   <TouchableOpacity
-                    style={s.actionPill}
-                    onPress={() => Alert.alert('Tour Confirmed', `Tour reminder WhatsApp & SMS sent to ${l.name}.`)}
+                    style={[s.actionPill, { opacity: 0.55 }]}
+                    onPress={() =>
+                      Alert.alert('Tour Confirmation Unavailable', 'Tour confirmation notifications are not supported by the backend yet.')
+                    }
                   >
-                    <Text style={s.actionPillText}>Confirm</Text>
+                    <Text style={s.actionPillText}>Unavailable</Text>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -1066,7 +1070,9 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                         <Ionicons name="eye-outline" size={16} color="#94A3B8" />
                       </TouchableOpacity>
                       <TouchableOpacity
-                        onPress={() => Alert.alert('Renewal Window', `30-day renewal notification ready for ${l.resident}.`)}
+                        onPress={() =>
+                          Alert.alert('Renewal Proposals Unavailable', 'Automated lease renewal proposals are not supported by the backend yet.')
+                        }
                       >
                         <Ionicons name="warning-outline" size={16} color="#F59E0B" />
                       </TouchableOpacity>
@@ -1442,17 +1448,16 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                     <Text style={s.darkModalBtnText}>Close</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={s.outlineBlueBtn}
+                    style={[s.outlineBlueBtn, { opacity: 0.55 }]}
                     onPress={() => {
                       Alert.alert(
-                        'Schedule Tour',
-                        `Book apartment showing for ${selectedLead.name} on ${selectedLead.targetDate}. Notification dispatched.`
+                        'Tour Scheduling Unavailable',
+                        'Tour scheduling is not supported by the backend yet.',
                       );
-                      setSelectedLead(null);
                     }}
                   >
                     <Ionicons name="calendar-outline" size={14} color="#60A5FA" />
-                    <Text style={s.outlineBlueBtnText}>Schedule Tour</Text>
+                    <Text style={s.outlineBlueBtnText}>Tour Unavailable</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={s.blueSubmitModalBtn}
@@ -2376,14 +2381,13 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
 
                 <View style={s.divider} />
                 <TouchableOpacity
-                  style={s.blueActionBtn}
+                  style={[s.blueActionBtn, { opacity: 0.55 }]}
                   onPress={() => {
-                    Alert.alert('Keys Handed Over', `Digital signoff completed. Keys handed to ${selectedMoveIn.resident}.`);
-                    setSelectedMoveIn(null);
+                    Alert.alert('Key Handover Unavailable', 'Digital key handover signoff is not supported by the backend yet.');
                   }}
                 >
                   <Ionicons name="key-outline" size={15} color="#FFFFFF" />
-                  <Text style={s.blueActionBtnText}>Signoff Keys Handover</Text>
+                  <Text style={s.blueActionBtnText}>Key Handover Unavailable</Text>
                 </TouchableOpacity>
               </ScrollView>
             )}
@@ -2443,14 +2447,17 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 <View style={s.divider} />
 
                 <TouchableOpacity
-                  style={s.blueActionBtn}
+                  style={[s.blueActionBtn, { opacity: 0.6 }]}
                   onPress={() => {
-                    Alert.alert('Approved', `${viewReportItem.applicantName} approved. Qualified to generate lease agreement.`);
+                    Alert.alert(
+                      'Use Applications Tab',
+                      'Approve rental applications directly from the Applications tab to persist status to the backend.',
+                    );
                     setViewReportItem(null);
                   }}
                 >
-                  <Ionicons name="checkmark-done" size={14} color="#FFFFFF" />
-                  <Text style={s.blueActionBtnText}>Approve & Qualify for Lease</Text>
+                  <Ionicons name="information-circle-outline" size={14} color="#FFFFFF" />
+                  <Text style={s.blueActionBtnText}>Approve via Applications Tab</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -2505,25 +2512,17 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={s.blueSubmitModalBtn}
+                    style={[s.blueSubmitModalBtn, { opacity: 0.55 }]}
                     onPress={() => {
-                      const newRent = Math.round(targetRenewal.currentRent * (1 + (parseFloat(renewalIncreasePct) || 0) / 100));
-                      setRenewals((prev) =>
-                        prev.map((x) =>
-                          x.id === targetRenewal.id
-                            ? { ...x, proposedRent: newRent, renewalStatus: 'Offer Sent' }
-                            : x
-                        )
-                      );
                       setRenewalModalOpen(false);
                       Alert.alert(
-                        'Offer Dispatched',
-                        `Official lease renewal offer sent to ${targetRenewal.resident} ($${newRent}/mo, 12 months).`
+                        'Renewals Unavailable',
+                        'Lease renewal offer dispatch is not supported by the backend yet.',
                       );
                     }}
                   >
                     <Ionicons name="paper-plane" size={14} color="#FFFFFF" />
-                    <Text style={s.blueSubmitModalBtnText}>Dispatch Proposal</Text>
+                    <Text style={s.blueSubmitModalBtnText}>Renewals Unavailable</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2570,31 +2569,15 @@ export function LeasingModuleContent({ initialTab }: { initialTab?: LeasingTab }
                 <Text style={s.darkModalBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={s.blueSubmitModalBtn}
+                style={[s.blueSubmitModalBtn, { opacity: 0.55 }]}
                 onPress={() => {
-                  const name = newTmplName.trim() || 'Custom Inspection Template';
-                  setTemplates((prev) => [
-                    ...prev,
-                    {
-                      id: `tmpl-${Date.now()}`,
-                      name,
-                      areasCount: parseInt(newTmplRooms, 10) || 4,
-                      items: [
-                        'Doors & Lock Hardware Integrity',
-                        'Windows & Glass Seals',
-                        'Wall Surface & Paint Finishing',
-                        'Smoke Detectors & Audio Alarms',
-                        'Plumbing Fixtures & Faucets',
-                      ],
-                    },
-                  ]);
                   setNewTmplOpen(false);
                   setNewTmplName('');
-                  Alert.alert('Template Created', `${name} created and added to master inspection library.`);
+                  Alert.alert('Templates Unavailable', 'Inspection templates are not supported by the backend yet.');
                 }}
               >
-                <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
-                <Text style={s.blueSubmitModalBtnText}>Save Template</Text>
+                <Ionicons name="information-circle-outline" size={14} color="#FFFFFF" />
+                <Text style={s.blueSubmitModalBtnText}>Templates Unavailable</Text>
               </TouchableOpacity>
             </View>
           </View>

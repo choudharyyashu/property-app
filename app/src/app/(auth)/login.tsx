@@ -43,72 +43,76 @@ export interface RoleOption {
   badgeBg: string;
 }
 
-export const DEMO_ROLES: RoleOption[] = [
-  {
-    id: 'super_admin',
-    portalName: 'Super Admin',
-    mainUser: 'Platform Master',
-    mainKaam: 'Saas companies, billing plans, system security',
-    primaryUrl: '/(tabs)/dashboard',
-    email: 'superadmin@gmail.com',
-    icon: 'shield-checkmark',
-    badgeColor: '#7C3AED',
-    badgeBg: '#F5F3FF',
-  },
-  {
-    id: 'owner',
-    portalName: 'Owner Portal',
-    mainUser: 'Property Owner',
-    mainKaam: 'Net profit, statements, property ROI, payouts',
-    primaryUrl: '/(tabs)/dashboard',
-    email: 'owner1@gmail.com',
-    icon: 'home',
-    badgeColor: '#059669',
-    badgeBg: '#ECFDF5',
-  },
-  {
-    id: 'property_manager',
-    portalName: 'Property Manager',
-    mainUser: 'Property Manager',
-    mainKaam: 'Properties, tenants, leases, accounting, repairs',
-    primaryUrl: '/(tabs)/dashboard',
-    email: 'pm1@gmail.com',
-    icon: 'business',
-    badgeColor: '#1765F5',
-    badgeBg: '#EFF6FF',
-  },
-  {
-    id: 'tenant',
-    portalName: 'Tenant Portal',
-    mainUser: 'Resident / Tenant',
-    mainKaam: 'Pay rent online, view lease agreements, submit maintenance tickets',
-    primaryUrl: '/(tabs)/dashboard',
-    email: 'tenant1@gmail.com',
-    icon: 'key',
-    badgeColor: '#0891B2',
-    badgeBg: '#ECFEFF',
-  },
-  {
-    id: 'staff',
-    portalName: 'Staff Portal',
-    mainUser: 'Maintenance Technician',
-    mainKaam: 'View assigned work orders, update repair progress, log parts',
-    primaryUrl: '/(tabs)/dashboard',
-    email: 'staff1@gmail.com',
-    icon: 'construct',
-    badgeColor: '#D97706',
-    badgeBg: '#FFFBEB',
-  },
-];
+const IS_DEV_DEMO = typeof __DEV__ !== 'undefined' && __DEV__;
+
+export const DEMO_ROLES: RoleOption[] = IS_DEV_DEMO
+  ? [
+      {
+        id: 'super_admin',
+        portalName: 'Super Admin',
+        mainUser: 'Platform Master',
+        mainKaam: 'Saas companies, billing plans, system security',
+        primaryUrl: '/(tabs)/dashboard',
+        email: 'superadmin@gmail.com',
+        icon: 'shield-checkmark',
+        badgeColor: '#7C3AED',
+        badgeBg: '#F5F3FF',
+      },
+      {
+        id: 'owner',
+        portalName: 'Owner Portal',
+        mainUser: 'Property Owner',
+        mainKaam: 'Net profit, statements, property ROI, payouts',
+        primaryUrl: '/(tabs)/dashboard',
+        email: 'owner1@gmail.com',
+        icon: 'home',
+        badgeColor: '#059669',
+        badgeBg: '#ECFDF5',
+      },
+      {
+        id: 'property_manager',
+        portalName: 'Property Manager',
+        mainUser: 'Property Manager',
+        mainKaam: 'Properties, tenants, leases, accounting, repairs',
+        primaryUrl: '/(tabs)/dashboard',
+        email: 'pm1@gmail.com',
+        icon: 'business',
+        badgeColor: '#1765F5',
+        badgeBg: '#EFF6FF',
+      },
+      {
+        id: 'tenant',
+        portalName: 'Tenant Portal',
+        mainUser: 'Resident / Tenant',
+        mainKaam: 'Pay rent online, view lease agreements, submit maintenance tickets',
+        primaryUrl: '/(tabs)/dashboard',
+        email: 'tenant1@gmail.com',
+        icon: 'key',
+        badgeColor: '#0891B2',
+        badgeBg: '#ECFEFF',
+      },
+      {
+        id: 'staff',
+        portalName: 'Staff Portal',
+        mainUser: 'Maintenance Technician',
+        mainKaam: 'View assigned work orders, update repair progress, log parts',
+        primaryUrl: '/(tabs)/dashboard',
+        email: 'staff1@gmail.com',
+        icon: 'construct',
+        badgeColor: '#D97706',
+        badgeBg: '#FFFBEB',
+      },
+    ]
+  : [];
 
 export default function LoginScreen() {
   const { width } = useWindowDimensions();
   const isTabletOrDesktop = width >= 768;
 
-  // Initial State: Property Manager selected by default
+  // Initial State: prefill demo credentials ONLY in development mode
   const [selectedRole, setSelectedRole] = useState<DemoLoginRole>('property_manager');
-  const [email, setEmail] = useState('pm1@gmail.com');
-  const [password, setPassword] = useState('123456');
+  const [email, setEmail] = useState(IS_DEV_DEMO ? 'pm1@gmail.com' : '');
+  const [password, setPassword] = useState(IS_DEV_DEMO ? '123456' : '');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -200,6 +204,7 @@ export default function LoginScreen() {
   };
 
   const handleQuickRole = (roleItem: RoleOption) => {
+    if (!IS_DEV_DEMO) return;
     setSelectedRole(roleItem.id);
     setErrorMsg('');
     setEmail(roleItem.email);
@@ -263,112 +268,116 @@ export default function LoginScreen() {
                 </Text>
               </View>
 
-              {/* 6 Portal Selection Header */}
-              <View style={styles.rolesHeaderRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-                  <Text style={styles.rolesLabel}>SELECT DEMO PORTAL ({DEMO_ROLES.length})</Text>
-                  <Ionicons name="arrow-forward" size={12} color="#1765F5" />
-                </View>
-                <View style={styles.roleSubBadgeWrap}>
-                  <Text style={styles.roleSubBadge}>Instant Access</Text>
-                </View>
-              </View>
-
-              {/* 6 Quick Role Selection Pills */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.rolesRow}
-              >
-                {DEMO_ROLES.map((roleItem) => {
-                  const isSelected = selectedRole === roleItem.id;
-                  return (
-                    <TouchableOpacity
-                      key={roleItem.id}
-                      style={[
-                        styles.rolePill,
-                        isSelected && [
-                          styles.rolePillActive,
-                          { borderColor: roleItem.badgeColor },
-                        ],
-                      ]}
-                      onPress={() => handleQuickRole(roleItem)}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name={roleItem.icon}
-                        size={14}
-                        color={isSelected ? roleItem.badgeColor : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.rolePillText,
-                          isSelected && [
-                            styles.rolePillTextActive,
-                            { color: roleItem.badgeColor },
-                          ],
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {roleItem.portalName}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Selected Portal Info Card matching Table requirements */}
-              <View
-                style={[
-                  styles.portalInfoCard,
-                  { borderColor: currentRoleItem.badgeColor },
-                ]}
-              >
-                <View style={styles.portalInfoTopRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons
-                      name={currentRoleItem.icon}
-                      size={16}
-                      color={currentRoleItem.badgeColor}
-                    />
-                    <Text style={styles.portalInfoTitle}>
-                      {currentRoleItem.portalName}
-                    </Text>
+              {IS_DEV_DEMO && currentRoleItem && (
+                <>
+                  {/* 6 Portal Selection Header */}
+                  <View style={styles.rolesHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+                      <Text style={styles.rolesLabel}>SELECT DEMO PORTAL ({DEMO_ROLES.length})</Text>
+                      <Ionicons name="arrow-forward" size={12} color="#1765F5" />
+                    </View>
+                    <View style={styles.roleSubBadgeWrap}>
+                      <Text style={styles.roleSubBadge}>Instant Access</Text>
+                    </View>
                   </View>
+
+                  {/* 6 Quick Role Selection Pills */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.rolesRow}
+                  >
+                    {DEMO_ROLES.map((roleItem) => {
+                      const isSelected = selectedRole === roleItem.id;
+                      return (
+                        <TouchableOpacity
+                          key={roleItem.id}
+                          style={[
+                            styles.rolePill,
+                            isSelected && [
+                              styles.rolePillActive,
+                              { borderColor: roleItem.badgeColor },
+                            ],
+                          ]}
+                          onPress={() => handleQuickRole(roleItem)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name={roleItem.icon}
+                            size={14}
+                            color={isSelected ? roleItem.badgeColor : '#64748B'}
+                          />
+                          <Text
+                            style={[
+                              styles.rolePillText,
+                              isSelected && [
+                                styles.rolePillTextActive,
+                                { color: roleItem.badgeColor },
+                              ],
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {roleItem.portalName}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {/* Selected Portal Info Card matching Table requirements */}
                   <View
                     style={[
-                      styles.mainUserBadge,
-                      {
-                        backgroundColor: currentRoleItem.badgeBg,
-                        borderColor: currentRoleItem.badgeColor,
-                      },
+                      styles.portalInfoCard,
+                      { borderColor: currentRoleItem.badgeColor },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.mainUserBadgeText,
-                        { color: currentRoleItem.badgeColor },
-                      ]}
-                    >
-                      {currentRoleItem.mainUser}
-                    </Text>
-                  </View>
-                </View>
+                    <View style={styles.portalInfoTopRow}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons
+                          name={currentRoleItem.icon}
+                          size={16}
+                          color={currentRoleItem.badgeColor}
+                        />
+                        <Text style={styles.portalInfoTitle}>
+                          {currentRoleItem.portalName}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.mainUserBadge,
+                          {
+                            backgroundColor: currentRoleItem.badgeBg,
+                            borderColor: currentRoleItem.badgeColor,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.mainUserBadgeText,
+                            { color: currentRoleItem.badgeColor },
+                          ]}
+                        >
+                          {currentRoleItem.mainUser}
+                        </Text>
+                      </View>
+                    </View>
 
-                <View style={styles.portalInfoKaamRow}>
-                  <Text style={styles.portalInfoKaamLabel}>CORE RESPONSIBILITIES:</Text>
-                  <Text style={styles.portalInfoKaamText}>
-                    {currentRoleItem.mainKaam}
-                  </Text>
-                </View>
+                    <View style={styles.portalInfoKaamRow}>
+                      <Text style={styles.portalInfoKaamLabel}>CORE RESPONSIBILITIES:</Text>
+                      <Text style={styles.portalInfoKaamText}>
+                        {currentRoleItem.mainKaam}
+                      </Text>
+                    </View>
 
-                <View style={styles.portalInfoUrlRow}>
-                  <Text style={styles.portalInfoUrlLabel}>PRIMARY URL:</Text>
-                  <View style={styles.urlPill}>
-                    <Text style={styles.urlText}>{currentRoleItem.primaryUrl}</Text>
+                    <View style={styles.portalInfoUrlRow}>
+                      <Text style={styles.portalInfoUrlLabel}>PRIMARY URL:</Text>
+                      <View style={styles.urlPill}>
+                        <Text style={styles.urlText}>{currentRoleItem.primaryUrl}</Text>
+                      </View>
+                    </View>
                   </View>
-                </View>
-              </View>
+                </>
+              )}
 
               {/* Error Banner */}
               {!!errorMsg && (
@@ -479,7 +488,7 @@ export default function LoginScreen() {
                 ) : (
                   <View style={styles.signInButtonInner}>
                     <Text style={styles.signInButtonText}>
-                      Sign In to {currentRoleItem.portalName}
+                      {IS_DEV_DEMO && currentRoleItem ? `Sign In to ${currentRoleItem.portalName}` : 'Sign In'}
                     </Text>
                     <Ionicons
                       name="arrow-forward"
@@ -492,7 +501,7 @@ export default function LoginScreen() {
               </TouchableOpacity>
 
               {/* Secondary Action Button — public self-registration strictly limited to Tenant accounts */}
-              {selectedRole === 'tenant' ? (
+              {!IS_DEV_DEMO || selectedRole === 'tenant' ? (
                 <TouchableOpacity
                   style={styles.secondaryButton}
                   onPress={() =>
@@ -504,7 +513,9 @@ export default function LoginScreen() {
                   activeOpacity={0.85}
                 >
                   <Text style={styles.secondaryButtonText}>
-                    Create New Account for {currentRoleItem.portalName}
+                    {IS_DEV_DEMO && currentRoleItem
+                      ? `Create New Account for ${currentRoleItem.portalName}`
+                      : 'Create Tenant Account'}
                   </Text>
                 </TouchableOpacity>
               ) : (

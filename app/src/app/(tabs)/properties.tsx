@@ -1752,19 +1752,19 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                           paddingVertical: 18,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          backgroundColor: '#FFFFFF',
+                          backgroundColor: '#F8FAFC',
+                          opacity: 0.7,
                         }}
-                        onPress={() => {
-                          setUploadedPropPhoto({ name: 'oakridge_facade.jpg', size: 450000 });
-                          Alert.alert('Photo Selected', 'Property photo selected (450 KB)');
-                        }}
-                        activeOpacity={0.8}
+                        disabled={true}
+                        activeOpacity={1}
                       >
                         <Ionicons name="cloud-upload-outline" size={30} color="#94A3B8" />
-                        <Text style={{ fontSize: 12.5, color: '#475569', marginTop: 6 }}>
-                          Drag & drop your file here, or <Text style={{ color: '#2563EB', fontWeight: '700', textDecorationLine: 'underline' }}>browse</Text>
+                        <Text style={{ fontSize: 12.5, color: '#64748B', marginTop: 6, fontWeight: '600' }}>
+                          Property photo upload is not supported in this build
                         </Text>
-                        <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 3 }}>Supports PDF, DOCX, PNG, JPG (Max 1MB)</Text>
+                        <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 3 }}>
+                          No image picker or backend photo endpoint configured
+                        </Text>
                       </TouchableOpacity>
                     )}
                   </View>

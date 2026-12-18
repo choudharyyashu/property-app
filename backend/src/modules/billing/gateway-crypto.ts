@@ -1,12 +1,25 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 const ALGORITHM = 'aes-256-gcm';
+const INSECURE_GATEWAY_KEYS = new Set([
+  'whatslandlord-dev-gateway-encryption-key',
+  'your_payment_encryption_key_here',
+  'changeme',
+  'secret',
+]);
 
 function resolveEncryptionKey(): Buffer {
-  const rawSecret =
-    process.env.PAYMENT_ENCRYPTION_KEY?.trim() ||
-    process.env.JWT_SECRET?.trim() ||
-    'whatslandlord-dev-gateway-encryption-key';
+  const rawSecret = process.env.PAYMENT_ENCRYPTION_KEY?.trim() || '';
+  if (!rawSecret) {
+    throw new Error(
+      'PAYMENT_ENCRYPTION_KEY environment variable is required for payment gateway encryption.',
+    );
+  }
+  if (rawSecret.length < 32 || INSECURE_GATEWAY_KEYS.has(rawSecret)) {
+    throw new Error(
+      'PAYMENT_ENCRYPTION_KEY must be at least 32 characters and must not use a placeholder value.',
+    );
+  }
   return createHash('sha256').update(rawSecret).digest();
 }
 
