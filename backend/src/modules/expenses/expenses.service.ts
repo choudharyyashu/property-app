@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { parseDateRangeFilter } from '../../common/utils/date-range.util';
 import {
   CreateExpenseDto,
   RecordExpensePaymentDto,
@@ -45,25 +46,9 @@ export class ExpensesService {
     if (filters?.unitId) where.unitId = filters.unitId;
     if (filters?.category) where.category = filters.category;
     if (filters?.paymentStatus) where.paymentStatus = filters.paymentStatus;
-    if (filters?.startDate || filters?.endDate) {
-      let startDateObj: Date | undefined;
-      let endDateObj: Date | undefined;
-      if (filters.startDate) {
-        startDateObj = new Date(filters.startDate);
-        if (Number.isNaN(startDateObj.getTime())) {
-          throw new BadRequestException('Invalid startDate parameter');
-        }
-      }
-      if (filters.endDate) {
-        endDateObj = new Date(filters.endDate);
-        if (Number.isNaN(endDateObj.getTime())) {
-          throw new BadRequestException('Invalid endDate parameter');
-        }
-      }
-      where.expenseDate = {
-        ...(startDateObj ? { gte: startDateObj } : {}),
-        ...(endDateObj ? { lte: endDateObj } : {}),
-      };
+    const dateRange = parseDateRangeFilter(filters?.startDate, filters?.endDate);
+    if (dateRange) {
+      where.expenseDate = dateRange;
     }
     if (filters?.search?.trim()) {
       const q = filters.search.trim();

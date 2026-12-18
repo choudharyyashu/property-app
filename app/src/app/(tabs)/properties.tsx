@@ -29,6 +29,18 @@ import { toIsoDate } from '@/utils/dateInput';
 
 type PropertySubMenu = 'Properties' | 'Units' | 'Drafts';
 
+function normalizePropertyTypePayload(rawType: string): string {
+  const clean = rawType.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!clean || clean === 'APARTMENT' || clean === 'MULTI' || clean === 'MULTI_FAMILY') {
+    return 'MULTI_FAMILY';
+  }
+  if (clean.includes('COMMERCIAL')) return 'COMMERCIAL';
+  if (clean.includes('SINGLE')) return 'SINGLE_FAMILY';
+  if (clean.includes('CONDO')) return 'LUXURY_CONDO';
+  if (clean.includes('TOWN')) return 'TOWNHOUSE';
+  return clean;
+}
+
 // ============================================================================
 // DROPDOWN OPTIONS
 // ============================================================================
@@ -495,6 +507,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name,
+            type: normalizePropertyTypePayload(formPropertyType),
             address: formStreetAddress.trim(),
             city: formCity.trim(),
             state: formState.trim(),
@@ -552,6 +565,7 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
+          type: normalizePropertyTypePayload(formPropertyType),
           address: formStreetAddress.trim(),
           city: formCity.trim(),
           state: formState.trim(),
@@ -1338,11 +1352,48 @@ function PropertyManagerPropertiesView({ params }: { params: { subMenu?: string 
                   <Text style={styles.fieldLabel}>PROPERTY TYPE *</Text>
                   <TextInput
                     style={styles.formInput}
-                    placeholder="Apartment"
+                    placeholder="Multi Family"
                     placeholderTextColor="#94A3B8"
                     value={formPropertyType}
                     onChangeText={setFormPropertyType}
                   />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {[
+                      { label: 'Multi Family', value: 'MULTI FAMILY' },
+                      { label: 'Commercial', value: 'COMMERCIAL' },
+                      { label: 'Single Family', value: 'SINGLE FAMILY' },
+                      { label: 'Luxury Condo', value: 'LUXURY CONDO' },
+                      { label: 'Townhouse', value: 'TOWNHOUSE' },
+                    ].map((opt) => {
+                      const active =
+                        normalizePropertyTypePayload(formPropertyType) ===
+                        normalizePropertyTypePayload(opt.value);
+                      return (
+                        <TouchableOpacity
+                          key={opt.value}
+                          onPress={() => setFormPropertyType(opt.value)}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: active ? '#1765F5' : '#DCE6F5',
+                            backgroundColor: active ? '#EFF6FF' : '#F8FAFF',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: '700',
+                              color: active ? '#1765F5' : '#475569',
+                            }}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>STATUS *</Text>

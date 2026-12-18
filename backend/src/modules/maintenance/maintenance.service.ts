@@ -3,6 +3,7 @@ import { MaintenanceCategory, MaintenanceStatus, Prisma, PriorityLevel, UserRole
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { parseDateRangeFilter } from '../../common/utils/date-range.util';
 
 @Injectable()
 export class MaintenanceService {
@@ -17,6 +18,8 @@ export class MaintenanceService {
     managerId?: string,
     ownerId?: string,
     staffUserId?: string,
+    startDate?: string,
+    endDate?: string,
   ) {
     const where: Prisma.MaintenanceRequestWhereInput = {};
     if (companyId || managerId || ownerId) {
@@ -31,6 +34,10 @@ export class MaintenanceService {
     }
     if (staffUserId) {
       where.workOrders = { some: { assignedUserId: staffUserId } };
+    }
+    const dateRange = parseDateRangeFilter(startDate, endDate);
+    if (dateRange) {
+      where.reportedDate = dateRange;
     }
 
     const requests = await this.prisma.maintenanceRequest.findMany({

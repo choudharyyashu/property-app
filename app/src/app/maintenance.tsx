@@ -45,6 +45,18 @@ export const MAINTENANCE_TABS: MaintenanceTab[] = [
 
 export type PriorityBracket = 'All' | 'Emergency' | 'High' | 'Medium' | 'Low';
 export type TicketStatus = 'All' | 'Pending' | 'Dispatched' | 'In Progress' | 'Completed';
+export const MAINTENANCE_CATEGORY_OPTIONS: Array<{
+  value: 'PLUMBING' | 'ELECTRICAL' | 'HVAC' | 'APPLIANCE' | 'STRUCTURAL' | 'GENERAL';
+  label: string;
+}> = [
+  { value: 'PLUMBING', label: 'Plumbing' },
+  { value: 'ELECTRICAL', label: 'Electrical' },
+  { value: 'HVAC', label: 'HVAC' },
+  { value: 'APPLIANCE', label: 'Appliance' },
+  { value: 'STRUCTURAL', label: 'Structural' },
+  { value: 'GENERAL', label: 'General' },
+];
+
 export type SpecialtyTrade = 'Plumber' | 'Electrician' | 'HVAC Lead' | 'Carpenter' | 'General Maintenance';
 
 export interface ServiceTicket {
@@ -329,6 +341,9 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
   const [newTicketUnit, setNewTicketUnit] = useState('');
   const [newTicketResident, setNewTicketResident] = useState('');
   const [newTicketPriority, setNewTicketPriority] = useState<'Emergency' | 'High' | 'Medium' | 'Low'>('Medium');
+  const [newTicketCategory, setNewTicketCategory] = useState<
+    'PLUMBING' | 'ELECTRICAL' | 'HVAC' | 'APPLIANCE' | 'STRUCTURAL' | 'GENERAL'
+  >('GENERAL');
 
   // Form States: New Work Order
   const [newWoProperty, setNewWoProperty] = useState('');
@@ -624,7 +639,7 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
           propertyId: matchedProp.id,
           title,
           description,
-          category: 'GENERAL',
+          category: newTicketCategory || 'GENERAL',
           priority: priorityMap[newTicketPriority] || 'MEDIUM',
         }),
       });
@@ -632,7 +647,10 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         const errData = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(errData.message || `Failed to create ticket (${res.status})`);
       }
-      const saved = (await res.json()) as { id: string };
+      const saved = (await res.json()) as { id: string; category?: string };
+      const categoryLabel =
+        MAINTENANCE_CATEGORY_OPTIONS.find((c) => c.value === (saved.category || newTicketCategory))?.label ||
+        'General';
 
       const newTkt: ServiceTicket = {
         id: saved.id,
@@ -645,13 +663,14 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
         priority: newTicketPriority,
         status: 'Pending',
         submittedDate: new Date().toISOString().split('T')[0],
-        category: 'General',
+        category: categoryLabel,
       };
 
       setTickets((prev) => [newTkt, ...prev]);
       setShowCreateRequestModal(false);
       setNewTicketTitle('');
       setNewTicketDesc('');
+      setNewTicketCategory('GENERAL');
       setActiveTab('Service Requests');
       Alert.alert('Service Ticket Submitted ✓', `Ticket ${newTkt.requestNo} saved to MySQL.`);
     } catch (err: unknown) {
@@ -1701,6 +1720,22 @@ function PropertyManagerMaintenanceView({ initialSubMenu }: { initialSubMenu?: s
                   <View style={{ flex: 1 }}>
                     <Text style={s.inputLabel}>RESIDENT</Text>
                     <TextInput style={s.dialogTextInput} value={newTicketResident} onChangeText={setNewTicketResident} />
+                  </View>
+                </View>
+                <View>
+                  <Text style={s.inputLabel}>CATEGORY</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {MAINTENANCE_CATEGORY_OPTIONS.map((cat) => (
+                      <TouchableOpacity
+                        key={cat.value}
+                        style={[s.miniPill, newTicketCategory === cat.value && s.miniPillActive]}
+                        onPress={() => setNewTicketCategory(cat.value)}
+                      >
+                        <Text style={[s.miniPillText, newTicketCategory === cat.value && s.miniPillTextActive]}>
+                          {cat.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
                   </View>
                 </View>
                 <View>

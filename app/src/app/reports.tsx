@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { apiFetch } from '@/config/api';
+import { buildReportDateQuery } from '@/utils/reportDateFilter';
 import { AuthRouteGate } from '@/components/wll/AuthRouteGate';
 import { ROUTE_ALLOWED_ROLES } from '@/utils/accessControl';
 import { useActiveUserBadge } from '@/hooks/useActiveUserBadge';
@@ -146,12 +147,9 @@ export function ReportsModuleContent() {
     let active = true;
     (async () => {
       try {
-        const [propRes, tenRes, payRes, maintRes, expRes] = await Promise.all([
+        const [propRes, tenRes] = await Promise.all([
           apiFetch('/api/v1/properties'),
           apiFetch('/api/v1/tenants'),
-          apiFetch('/api/v1/payments'),
-          apiFetch('/api/v1/maintenance'),
-          apiFetch('/api/v1/expenses'),
         ]);
         if (!active) return;
 
@@ -205,63 +203,6 @@ export function ReportsModuleContent() {
             );
           }
         }
-
-        if (payRes.ok) {
-          const pays = await payRes.json();
-          if (Array.isArray(pays)) {
-            setLivePayments(
-              pays.map((p: any) => ({
-                id: p.id,
-                tenantName: p.tenantName || 'Resident',
-                propertyName: p.propertyName || 'Portfolio',
-                unitNumber: p.unitNumber || 'Unit',
-                amount: Number(p.amount || 0),
-                method: p.method || 'ACH',
-                date: p.paidDate ? String(p.paidDate).split('T')[0] : '',
-                status: p.status || 'PAID',
-              })),
-            );
-          }
-        }
-
-        if (maintRes.ok) {
-          const maints = await maintRes.json();
-          if (Array.isArray(maints)) {
-            setLiveMaintenance(
-              maints.map((m: any) => ({
-                id: m.id,
-                title: m.title || 'Maintenance Request',
-                propertyName: m.propertyName || m.property?.name || 'Property',
-                unitNumber: m.unitNumber || m.unit?.unitNumber || 'Unit',
-                category: m.category || 'General',
-                priority: m.priority || 'MEDIUM',
-                status: m.status || 'OPEN',
-                reportedDate: m.reportedDate ? String(m.reportedDate).split('T')[0] : '',
-                estimatedCost: Number(m.estimatedCost || 0),
-              })),
-            );
-          }
-        }
-
-        if (expRes.ok) {
-          const expBody = await expRes.json();
-          const expRows = Array.isArray(expBody?.items)
-            ? expBody.items
-            : Array.isArray(expBody)
-              ? expBody
-              : [];
-          setLiveExpenses(
-            expRows.map((e: any) => ({
-              id: e.id,
-              propertyName: e.property?.name || e.propertyName || 'Portfolio',
-              category: e.category || 'General',
-              vendorName: e.vendorName || e.vendor || '',
-              description: e.description || e.category || 'Operating Expense',
-              amount: Number(e.amount || 0),
-              expenseDate: e.expenseDate ? String(e.expenseDate).split('T')[0] : '',
-            })),
-          );
-        }
       } catch {
         // Keep empty DB state when offline
       }
@@ -277,7 +218,98 @@ export function ReportsModuleContent() {
   const [filterTenant, setFilterTenant] = useState('All Tenants');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [dateFilterError, setDateFilterError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const check = buildReportDateQuery(startDate, endDate);
+    setDateFilterError(check.error);
+    if (!check.ready || !check.valid) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const qs = check.queryString;
+        const [payRes, maintRes, expRes] = await Promise.all([
+          apiFetch(`/api/v1/payments${qs}`),
+          apiFetch(`/api/v1/maintenance${qs}`),
+          apiFetch(`/api/v1/expenses${qs}`),
+        ]);
+        if (!active) return;
+
+        if (!payRes.ok || !maintRes.ok || !expRes.ok) {
+          const failedRes = !payRes.ok ? payRes : !maintRes.ok ? maintRes : expRes;
+          const errBody = await failedRes.json().catch(() => null);
+          const msg = errBody?.error?.message || errBody?.message;
+          if (msg) {
+            setDateFilterError(Array.isArray(msg) ? msg[0] : String(msg));
+          }
+          return;
+        }
+
+        const [pays, maints, expBody] = await Promise.all([
+          payRes.json(),
+          maintRes.json(),
+          expRes.json(),
+        ]);
+        if (!active) return;
+
+        if (Array.isArray(pays)) {
+          setLivePayments(
+            pays.map((p: any) => ({
+              id: p.id,
+              tenantName: p.tenantName || 'Resident',
+              propertyName: p.propertyName || 'Portfolio',
+              unitNumber: p.unitNumber || 'Unit',
+              amount: Number(p.amount || 0),
+              method: p.method || 'ACH',
+              date: p.paidDate ? String(p.paidDate).split('T')[0] : '',
+              status: p.status || 'PAID',
+            })),
+          );
+        }
+
+        if (Array.isArray(maints)) {
+          setLiveMaintenance(
+            maints.map((m: any) => ({
+              id: m.id,
+              title: m.title || 'Maintenance Request',
+              propertyName: m.propertyName || m.property?.name || 'Property',
+              unitNumber: m.unitNumber || m.unit?.unitNumber || 'Unit',
+              category: m.category || 'General',
+              priority: m.priority || 'MEDIUM',
+              status: m.status || 'OPEN',
+              reportedDate: m.reportedDate ? String(m.reportedDate).split('T')[0] : '',
+              estimatedCost: Number(m.estimatedCost || 0),
+            })),
+          );
+        }
+
+        const expRows = Array.isArray(expBody?.items)
+          ? expBody.items
+          : Array.isArray(expBody)
+            ? expBody
+            : [];
+        setLiveExpenses(
+          expRows.map((e: any) => ({
+            id: e.id,
+            propertyName: e.property?.name || e.propertyName || 'Portfolio',
+            category: e.category || 'General',
+            vendorName: e.vendorName || e.vendor || '',
+            description: e.description || e.category || 'Operating Expense',
+            amount: Number(e.amount || 0),
+            expenseDate: e.expenseDate ? String(e.expenseDate).split('T')[0] : '',
+          })),
+        );
+      } catch {
+        // Keep current state when offline
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [startDate, endDate]);
 
   const [openDropdown, setOpenDropdown] = useState<
     'property' | 'unit' | 'tenant' | null
@@ -294,6 +326,7 @@ export function ReportsModuleContent() {
     setFilterTenant('All Tenants');
     setStartDate('');
     setEndDate('');
+    setDateFilterError(null);
     setSearchQuery('');
     setOpenDropdown(null);
   };
@@ -747,6 +780,24 @@ export function ReportsModuleContent() {
                 </View>
               </View>
             </View>
+
+            {dateFilterError && (
+              <View
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(239, 68, 68, 0.4)',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  marginBottom: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#FCA5A5' }}>
+                  {dateFilterError}
+                </Text>
+              </View>
+            )}
 
             {/* Row 4: Unfilter Button */}
             <TouchableOpacity

@@ -20,7 +20,7 @@ import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
 import { useProperties, useUnits, useRentInvoices, useRentLedger, pmStore, PropertyRecord, UnitRecord } from '@/store/pmStore';
 import { formatCurrency, useCurrency } from '@/store/currencyStore';
-import { showAlert } from '@/utils/crossAlert';
+import { showAlert, showConfirm } from '@/utils/crossAlert';
 import { RazorpayGatewaySetupModal } from '@/components/wll/RazorpayGatewaySetupModal';
 import {
   downloadOwnerFinancialLedgerPdf,
@@ -473,26 +473,107 @@ export function OwnerPortalContent({
     mgmtFee: number;
     netPayout: number;
   } | null>(null);
+  const [ownerPayments, setOwnerPayments] = useState<
+    Array<{
+      id: string;
+      tenantName: string;
+      propertyName: string | null;
+      unitNumber: string | null;
+      amount: number;
+      paidDate: string;
+      status: string;
+      method: string;
+      referenceNo: string | null;
+    }>
+  >([]);
+  const [confirmingCashId, setConfirmingCashId] = useState<string | null>(null);
+  const [statementsLoading, setStatementsLoading] = useState<boolean>(true);
+  const [statementsError, setStatementsError] = useState<string | null>(null);
+
+  const refreshOwnerFinancialData = async () => {
+    setStatementsLoading(true);
+    setStatementsError(null);
+    try {
+      const [summaryRes, paymentsRes, ledgerRes] = await Promise.all([
+        apiFetch('/api/v1/billing/owner-summary'),
+        apiFetch('/api/v1/payments'),
+        apiFetch('/api/v1/billing/audit-ledger'),
+      ]);
+
+      if (summaryRes.ok) {
+        const data = await summaryRes.json();
+        if (data && typeof data.grossCollected === 'number') {
+          setOwnerSummary(data);
+          const nowPeriod = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+          if (data.grossCollected > 0 || data.actualExpenses > 0 || data.netPayout !== 0) {
+            setStatementsList([
+              {
+                id: 'live-owner-summary',
+                period: `${nowPeriod} (Live Summary)`,
+                property: 'All Authorized Properties',
+                grossIncome: Number(data.grossCollected || 0),
+                operatingExpenses: Number(data.actualExpenses || 0),
+                mgmtFee: Number(data.mgmtFee || 0),
+                netPayout: Number(data.netPayout || 0),
+                status: 'Published',
+                date: new Date().toISOString().split('T')[0],
+              },
+            ]);
+          } else {
+            setStatementsList([]);
+          }
+        }
+      } else {
+        setStatementsError('Unable to load owner financial summary from backend.');
+      }
+
+      if (paymentsRes.ok) {
+        const pRows = await paymentsRes.json();
+        if (Array.isArray(pRows)) {
+          setOwnerPayments(pRows);
+        }
+      }
+
+      if (ledgerRes.ok) {
+        const ledgerData = await ledgerRes.json();
+        if (Array.isArray(ledgerData)) {
+          setFinancialsList(
+            ledgerData
+              .filter((entry: any) => entry.type === 'CREDIT' || Number(entry.credit || 0) > 0)
+              .map((entry: any) => {
+                const amount = Number(entry.credit || 0);
+                return {
+                  id: String(entry.id || Math.random()),
+                  date: String(entry.date || '').slice(0, 10),
+                  property: String(entry.description || entry.account || 'Portfolio'),
+                  tenant: String(entry.tenantName || 'Resident'),
+                  category: 'Rental Income',
+                  gross: amount,
+                  net: amount,
+                };
+              }),
+          );
+        }
+      }
+    } catch {
+      setStatementsError('Network error loading owner financial records.');
+    } finally {
+      setStatementsLoading(false);
+    }
+  };
 
   useEffect(() => {
     (async () => {
       try {
-        const [summaryRes, propsRes, ledgerRes, notifRes, maintRes, docsRes, monthlyRentRes, monthlyExpRes] = await Promise.all([
-          apiFetch('/api/v1/billing/owner-summary'),
+        await refreshOwnerFinancialData();
+        const [propsRes, notifRes, maintRes, docsRes, monthlyRentRes, monthlyExpRes] = await Promise.all([
           apiFetch('/api/v1/properties'),
-          apiFetch('/api/v1/billing/audit-ledger'),
           apiFetch('/api/v1/notifications'),
           apiFetch('/api/v1/maintenance'),
           apiFetch('/api/v1/documents'),
           apiFetch('/api/v1/billing/monthly-rent'),
           apiFetch('/api/v1/billing/monthly-expenses'),
         ]);
-        if (summaryRes.ok) {
-          const data = await summaryRes.json();
-          if (data && typeof data.grossCollected === 'number') {
-            setOwnerSummary(data);
-          }
-        }
         if (propsRes.ok) {
           const propData = await propsRes.json();
           if (Array.isArray(propData)) {
@@ -527,27 +608,6 @@ export function OwnerPortalContent({
               });
             });
             pmStore.setUnits(extractedUnits);
-          }
-        }
-        if (ledgerRes.ok) {
-          const ledgerData = await ledgerRes.json();
-          if (Array.isArray(ledgerData)) {
-            setFinancialsList(
-              ledgerData
-                .filter((entry: any) => entry.type === 'CREDIT' || Number(entry.credit || 0) > 0)
-                .map((entry: any) => {
-                  const amount = Number(entry.credit || 0);
-                  return {
-                    id: String(entry.id || Math.random()),
-                    date: String(entry.date || '').slice(0, 10),
-                    property: String(entry.description || entry.account || 'Portfolio'),
-                    tenant: String(entry.tenantName || 'Resident'),
-                    category: 'Rental Income',
-                    gross: amount,
-                    net: amount,
-                  };
-                }),
-            );
           }
         }
         if (maintRes.ok) {
@@ -3397,6 +3457,42 @@ export function OwnerPortalContent({
       return { bg: '#EFF6FF', text: '#1765F5', border: '#BFDBFE' };
     };
 
+    const pendingCashPayments = ownerPayments.filter(
+      (p) => String(p.method || '').toUpperCase() === 'CASH' && String(p.status || '').toUpperCase() === 'PENDING',
+    );
+
+    const handleConfirmCashPayment = (payment: (typeof pendingCashPayments)[number]) => {
+      if (confirmingCashId) return;
+      showConfirm(
+        'Confirm Cash Payment',
+        `Confirm receipt of ${formatCurrency(payment.amount)} in cash from ${payment.tenantName}${
+          payment.propertyName ? ` (${payment.propertyName}${payment.unitNumber ? ` • Unit ${payment.unitNumber}` : ''})` : ''
+        }?`,
+        async () => {
+          setConfirmingCashId(payment.id);
+          try {
+            const res = await apiFetch(`/api/v1/payments/${payment.id}/confirm-cash`, {
+              method: 'PATCH',
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const raw = body?.error?.message ?? body?.message;
+              const msg = Array.isArray(raw) ? raw.join(', ') : raw || 'Could not confirm cash payment.';
+              showAlert('Confirmation Failed', msg);
+              return;
+            }
+            await refreshOwnerFinancialData();
+            showAlert('Cash Confirmed', `Cash payment from ${payment.tenantName} has been marked PAID and applied to the ledger.`);
+          } catch {
+            showAlert('Network Error', 'Unable to reach backend to confirm cash payment.');
+          } finally {
+            setConfirmingCashId(null);
+          }
+        },
+        'Confirm Cash',
+      );
+    };
+
     return (
       <View style={styles.pageContainer}>
         {/* Breadcrumb Navigation */}
@@ -3415,6 +3511,88 @@ export function OwnerPortalContent({
           <Text style={[styles.pageSubHeading, { color: '#64748B' }]}>
             {t('financialLedgerSub')}
           </Text>
+        </View>
+
+        {/* Pending Cash Payments Confirmation Section */}
+        <View
+          style={[
+            {
+              backgroundColor: '#FFFFFF',
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: pendingCashPayments.length > 0 ? '#FDE68A' : '#DCE7F5',
+              padding: 14,
+              marginBottom: 14,
+              gap: 10,
+            },
+            styles.lightCardShadow,
+          ]}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="cash-outline" size={18} color="#D97706" />
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#172B4D' }}>
+                PENDING CASH PAYMENTS ({pendingCashPayments.length})
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => void refreshOwnerFinancialData()}>
+              <Ionicons name="refresh" size={16} color="#1765F5" />
+            </TouchableOpacity>
+          </View>
+
+          {pendingCashPayments.length === 0 ? (
+            <Text style={{ fontSize: 12, color: '#64748B' }}>
+              No pending cash payments awaiting your confirmation.
+            </Text>
+          ) : (
+            pendingCashPayments.map((p) => {
+              const isConfirming = confirmingCashId === p.id;
+              return (
+                <View
+                  key={p.id}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    backgroundColor: '#FFFBEB',
+                    borderWidth: 1,
+                    borderColor: '#FDE68A',
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#172B4D' }}>
+                      {p.tenantName}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      {p.propertyName || 'Authorized Property'}
+                      {p.unitNumber ? ` • Unit ${p.unitNumber}` : ''} • {p.paidDate}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '700', marginTop: 2 }}>
+                      {formatCurrency(p.amount, { includeCode: true })} • {p.method} • {p.status}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    disabled={Boolean(confirmingCashId)}
+                    onPress={() => handleConfirmCashPayment(p)}
+                    style={{
+                      backgroundColor: isConfirming ? '#94A3B8' : '#059669',
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
+                      {isConfirming ? 'Confirming...' : 'Confirm Cash'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
         </View>
 
         {/* Sub-bar: SHOWING X LEDGER POSTINGS + Download / Print Ledger */}
@@ -4068,6 +4246,28 @@ export function OwnerPortalContent({
             {t('statementsSub')}
           </Text>
         </View>
+
+        {statementsLoading && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            <ActivityIndicator size="small" color="#1765F5" />
+            <Text style={{ fontSize: 12, color: '#64748B' }}>Loading live owner financial statement...</Text>
+          </View>
+        )}
+
+        {statementsError && (
+          <View
+            style={{
+              backgroundColor: '#FEF2F2',
+              borderWidth: 1,
+              borderColor: '#FECACA',
+              borderRadius: 8,
+              padding: 10,
+              marginBottom: 10,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#B91C1C' }}>{statementsError}</Text>
+          </View>
+        )}
 
         {/* Live Statements Count Meta Bar */}
         <View
@@ -4857,9 +5057,27 @@ export function OwnerPortalContent({
           <View style={{ flex: 1, marginLeft: 12 }}>
             <View style={styles.linkedBankTitleRow}>
               <Text style={styles.linkedBankName}>{bankName} ({bankAccount})</Text>
-              <View style={styles.verifiedBankBadge}>
-                <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                <Text style={styles.verifiedBankBadgeText}>Verified ACH</Text>
+              <View
+                style={[
+                  styles.verifiedBankBadge,
+                  bankName === 'Not configured'
+                    ? { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }
+                    : { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' },
+                ]}
+              >
+                <Ionicons
+                  name={bankName === 'Not configured' ? 'alert-circle-outline' : 'time-outline'}
+                  size={12}
+                  color={bankName === 'Not configured' ? '#64748B' : '#B45309'}
+                />
+                <Text
+                  style={[
+                    styles.verifiedBankBadgeText,
+                    { color: bankName === 'Not configured' ? '#475569' : '#92400E' },
+                  ]}
+                >
+                  {bankName === 'Not configured' ? 'Not Configured' : 'Pending Verification'}
+                </Text>
               </View>
             </View>
             <Text style={styles.linkedBankSub}>
@@ -4968,9 +5186,11 @@ export function OwnerPortalContent({
         {filteredDists.length === 0 ? (
           <View style={[styles.emptyDistCard, !isDarkMode && styles.lightCardShadow]}>
             <Ionicons name="search-outline" size={44} color="#94A3B8" />
-            <Text style={styles.emptyDistTitle}>No matching distribution records found</Text>
+            <Text style={styles.emptyDistTitle}>No distribution records available</Text>
             <Text style={styles.emptyDistSub}>
-              {distSearch ? `No payouts matching "${distSearch}".` : 'No distribution records available for this filter.'}
+              {distSearch
+                ? `No payouts matching "${distSearch}".`
+                : 'Automated owner distribution / payout persistence is not yet supported by the backend. No payout transactions have been created.'}
             </Text>
             <TouchableOpacity
               style={styles.resetFiltersBtn}
@@ -7936,15 +8156,24 @@ export function OwnerPortalContent({
           Alert.alert('Save Failed', err?.error?.message || err?.message || 'Could not update profile.');
           return;
         }
-        setFirstName(editFirstName.trim());
-        setLastName(editLastName.trim());
-        setProfilePhone(editPhone.trim());
+        const refreshMeRes = await apiFetch('/api/v1/auth/me');
+        if (refreshMeRes.ok) {
+          const me = await refreshMeRes.json();
+          const parts = String(me?.fullName || '').trim().split(/\s+/).filter(Boolean);
+          setFirstName(parts[0] || editFirstName.trim());
+          setLastName(parts.slice(1).join(' ') || editLastName.trim());
+          setProfilePhone(String(me?.phone || editPhone.trim()));
+        } else {
+          setFirstName(editFirstName.trim());
+          setLastName(editLastName.trim());
+          setProfilePhone(editPhone.trim());
+        }
         setProfileAddress(editAddress.trim());
-        setProfileSuccessMsg('Profile saved successfully to database.');
+        setProfileSuccessMsg('Name and phone saved to database. Mailing address is local display only.');
         setProfileMode('view');
         Alert.alert(
           'Profile Saved',
-          'Profile saved successfully to database.\n\nYour contact information has been synchronized.'
+          'Name and phone number saved to database.\n\nNote: Mailing street address is not persisted by the backend.'
         );
         setTimeout(() => {
           setProfileSuccessMsg(null);
@@ -8033,8 +8262,17 @@ export function OwnerPortalContent({
           showAlert('Save Failed', msg);
           return;
         }
-        setBankName(editBankType);
-        setBankAccount(masked);
+        const refreshMeRes = await apiFetch('/api/v1/auth/me');
+        if (refreshMeRes.ok) {
+          const me = await refreshMeRes.json();
+          const payout = String(me?.payoutBankAccount || payoutLabel).trim();
+          const [typePart, ...rest] = payout.split(' • ');
+          setBankName(rest.length ? typePart : editBankType);
+          setBankAccount(rest.length ? rest.join(' • ') : masked);
+        } else {
+          setBankName(editBankType);
+          setBankAccount(masked);
+        }
         setRoutingStatus('PENDING');
         setShowAchModal(false);
         setEditAccountNumber('');
@@ -8165,7 +8403,7 @@ export function OwnerPortalContent({
                     </View>
 
                     <View style={styles.profileFieldBlock}>
-                      <Text style={styles.profileFieldLabel}>MAILING ADDRESS</Text>
+                      <Text style={styles.profileFieldLabel}>MAILING ADDRESS (LOCAL ONLY — NOT PERSISTED)</Text>
                       <Text style={styles.profileFieldValue}>{profileAddress}</Text>
                     </View>
                   </View>
@@ -8261,7 +8499,7 @@ export function OwnerPortalContent({
 
                   {/* Mailing Address Row */}
                   <View>
-                    <Text style={styles.profileInputLabel}>MAILING STREET ADDRESS *</Text>
+                    <Text style={styles.profileInputLabel}>MAILING STREET ADDRESS (LOCAL ONLY — NOT SAVED TO DB)</Text>
                     <TextInput
                       style={styles.profileTextInput}
                       value={editAddress}
@@ -8458,13 +8696,20 @@ export function OwnerPortalContent({
 
             {/* Routing Status Badge */}
             <View style={styles.achRoutingStatusBadge}>
-              <View style={styles.achStatusGreenDot} />
-              <Text style={styles.achRoutingStatusText}>ROUTING STATUS: VERIFIED</Text>
+              <View
+                style={[
+                  styles.achStatusGreenDot,
+                  { backgroundColor: bankName === 'Not configured' ? '#94A3B8' : '#D97706' },
+                ]}
+              />
+              <Text style={styles.achRoutingStatusText}>
+                ROUTING STATUS: {bankName === 'Not configured' ? 'NOT CONFIGURED' : 'PENDING VERIFICATION'}
+              </Text>
             </View>
 
             {/* Reconciliation Note */}
             <Text style={styles.achDescriptionText}>
-              Direct deposit disbursements reconciled with verified banking ledger. All net distributions are credited directly into this checking account.
+              Only a masked payout reference is saved on your user profile. Full ACH bank verification and automated disbursements are not yet supported by the backend.
             </Text>
 
             {/* Interactive Update Bank Account Button */}
@@ -8474,14 +8719,14 @@ export function OwnerPortalContent({
               onPress={handleOpenAchModal}
             >
               <Ionicons name="create-outline" size={16} color="#1765F5" />
-              <Text style={styles.achUpdateBtnText}>Update ACH Bank Account</Text>
+              <Text style={styles.achUpdateBtnText}>Update Masked Payout Label</Text>
             </TouchableOpacity>
 
             {/* Information Notice Box */}
             <View style={[styles.achNoticeBox, { marginTop: 14 }]}>
               <Ionicons name="information-circle-outline" size={16} color="#0284C7" style={{ marginTop: 1 }} />
               <Text style={styles.achNoticeText}>
-                Direct deposit net disbursements disburse on the 1st of every month automatically to this account.
+                Full routing and account numbers are never transmitted or stored in AsyncStorage or the backend database.
               </Text>
             </View>
           </View>

@@ -76,6 +76,8 @@ export class BillingController {
   findAllPayments(
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
     const role = user?.role?.toUpperCase();
     const tenantUserId = role === 'TENANT' ? user?.id : undefined;
@@ -86,6 +88,8 @@ export class BillingController {
       tenantUserId,
       managerId,
       ownerId,
+      startDate,
+      endDate,
     );
   }
 
@@ -281,7 +285,7 @@ export class BillingController {
     @Body() dto: VerifyRazorpayPaymentDto,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
   ) {
-    return this.billingService.verifyRazorpayPayment(dto, this.resolveCompanyId(user));
+    return this.billingService.verifyRazorpayPayment(dto, this.resolveCompanyId(user), user);
   }
 
   @Public()

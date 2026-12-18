@@ -174,11 +174,18 @@ describe('P0.3 Remaining Authorization & Prisma Scoping Suite', () => {
             AND: [
               { id: 't-1' },
               {
-                leases: {
-                  some: {
-                    unit: { property: { companyId: 'comp-1', managerId: 'mgr-1' } },
+                OR: [
+                  {
+                    leases: {
+                      some: {
+                        unit: { property: { companyId: 'comp-1', managerId: 'mgr-1' } },
+                      },
+                    },
                   },
-                },
+                  {
+                    AND: [{ companyId: 'comp-1' }, { leases: { none: {} } }],
+                  },
+                ],
               },
             ],
           },

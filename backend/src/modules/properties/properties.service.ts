@@ -175,13 +175,18 @@ export class PropertiesService {
   }
 
   private mapPropertyType(type?: string): PropertyType {
-    if (!type) return PropertyType.MULTI_FAMILY;
-    const clean = type.toUpperCase().replace(/[\s-]/g, '_');
-    if (clean.includes('COMMERCIAL')) return PropertyType.COMMERCIAL;
-    if (clean.includes('SINGLE')) return PropertyType.SINGLE_FAMILY;
-    if (clean.includes('CONDO')) return PropertyType.LUXURY_CONDO;
-    if (clean.includes('TOWN')) return PropertyType.TOWNHOUSE;
-    return PropertyType.MULTI_FAMILY;
+    if (!type || !type.trim()) return PropertyType.MULTI_FAMILY;
+    const clean = type.trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (clean === 'MULTI_FAMILY' || clean === 'MULTI' || clean === 'APARTMENT') {
+      return PropertyType.MULTI_FAMILY;
+    }
+    if (clean === 'COMMERCIAL' || clean.includes('COMMERCIAL')) return PropertyType.COMMERCIAL;
+    if (clean === 'SINGLE_FAMILY' || clean.includes('SINGLE')) return PropertyType.SINGLE_FAMILY;
+    if (clean === 'LUXURY_CONDO' || clean.includes('CONDO')) return PropertyType.LUXURY_CONDO;
+    if (clean === 'TOWNHOUSE' || clean.includes('TOWN')) return PropertyType.TOWNHOUSE;
+    throw new BadRequestException(
+      `Unsupported property type "${type}". Supported types: MULTI_FAMILY, COMMERCIAL, SINGLE_FAMILY, LUXURY_CONDO, TOWNHOUSE.`,
+    );
   }
 
   async create(

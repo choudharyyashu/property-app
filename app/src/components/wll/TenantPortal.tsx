@@ -23,7 +23,12 @@ import { FontFamilies } from '@/constants/theme';
 import { i18nStore, t as i18nT, TranslationKey, TenantLangCode } from '@/utils/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTenants, useRentInvoices, useRentLedger, useUnits, pmStore } from '@/store/pmStore';
-import { formatCurrency, useCurrency } from '@/store/currencyStore';
+import {
+  formatTenantAmount,
+  getTenantCurrencySymbol,
+  normalizeTenantCurrency,
+  TenantCurrencyCode,
+} from '@/utils/tenantCurrency';
 import { apiFetch } from '@/config/api';
 import { showAlert, showConfirm } from '@/utils/crossAlert';
 import {
@@ -234,7 +239,6 @@ export function TenantPortalContent({
 }: {
   initialMenu?: TenantPortalMenu;
 }) {
-  useCurrency();
   const { width: windowWidth } = useWindowDimensions();
   const isTabletOrDesktop = windowWidth >= 768;
 
@@ -286,6 +290,7 @@ export function TenantPortalContent({
           meRes,
           tenantMeRes,
           docsRes,
+          availRes,
         ] = await Promise.all([
           apiFetch('/api/v1/leases'),
           apiFetch('/api/v1/invoices'),
@@ -295,7 +300,18 @@ export function TenantPortalContent({
           apiFetch('/api/v1/auth/me'),
           apiFetch('/api/v1/tenants/me'),
           apiFetch('/api/v1/documents'),
+          apiFetch('/api/v1/payments/checkout-availability'),
         ]);
+
+        let resolvedCurrency: TenantCurrencyCode = tenantCurrency;
+        if (availRes.ok) {
+          const availData = await availRes.json().catch(() => null);
+          if (availData) {
+            setGatewayAvailability(availData);
+            resolvedCurrency = normalizeTenantCurrency(availData.currency);
+            setTenantCurrency(resolvedCurrency);
+          }
+        }
 
         if (meRes.ok) {
           const meData = await meRes.json();
@@ -327,7 +343,7 @@ export function TenantPortalContent({
             if (tData.phone) setTenantPhone(String(tData.phone));
             const balVal = Number(tData.balance || 0);
             setOutstandingBalanceNum(balVal);
-            setOutstandingBalance(formatCurrency(balVal));
+            setOutstandingBalance(formatTenantAmount(balVal, resolvedCurrency, { includeCode: true }));
             setIsRentPaid(balVal <= 0);
           }
         }
@@ -381,11 +397,11 @@ export function TenantPortalContent({
                 .catch(() => {});
             }
             if (firstActive?.monthlyRent !== undefined) {
-              setCurrentRentAmount(formatCurrency(monthlyRentNum));
+              setCurrentRentAmount(formatTenantAmount(monthlyRentNum, resolvedCurrency, { includeCode: true }));
             }
           } else {
             setActiveLeaseInfo(null);
-            setCurrentRentAmount(formatCurrency(0));
+            setCurrentRentAmount(formatTenantAmount(0, resolvedCurrency, { includeCode: true }));
           }
         }
 
@@ -463,10 +479,10 @@ export function TenantPortalContent({
                 receiptNo: p.referenceNo || `RCP-${1000 + idx}`,
                 refNumber: p.referenceNo || p.id,
                 period: p.paidDate ? String(p.paidDate).slice(0, 7) : 'Current',
-                date: p.paidDate || '',
-                amount: Number(p.amount || 0),
-                method: p.method || 'ACH',
-                status: p.status === 'PENDING' ? 'Pending' : 'Paid',
+                date: p.paidDate ? String(p.paidDate).slice(0, 10) : '',
+                amount: formatTenantAmount(Number(p.amount || 0), resolvedCurrency, { includeCode: true }),
+                method: p.method || 'RAZORPAY',
+                status: p.status === 'PENDING' ? 'Processing' : 'Paid',
                 description: p.invoiceNo ? `Invoice ${p.invoiceNo}` : 'Rent Payment',
               }) as unknown as PaymentReceipt)
             );
@@ -476,20 +492,33 @@ export function TenantPortalContent({
         if (invRes.ok) {
           const invs = await invRes.json();
           if (Array.isArray(invs)) {
+            setOpenInvoices(
+              invs
+                .filter((inv: any) => Number(inv.balanceDue ?? inv.amount ?? 0) > 0 && inv.status !== 'PAID')
+                .map((inv: any) => ({
+                  id: String(inv.id),
+                  invoiceNo: String(inv.invoiceNo || inv.id.slice(0, 6)),
+                  dueDate: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
+                  amount: Number(inv.amount || 0),
+                  paidAmount: Number(inv.paidAmount || 0),
+                  balanceDue: Number(inv.balanceDue ?? inv.amount ?? 0),
+                  status: String(inv.status || 'PENDING'),
+                }))
+            );
             setLedgerEntries(
               invs.map((inv: any) => ({
                 id: inv.id,
-                date: inv.dueDate || '',
+                date: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
                 referenceNumber: inv.invoiceNo || inv.id.slice(0, 6),
                 description: `Invoice ${inv.invoiceNo || inv.id.slice(0, 6)}`,
-                type: 'Charge',
-                invoiceAmount: Number(inv.amount || 0),
-                paymentAmount: Number(inv.paidAmount || 0),
-                additionalCharge: 0,
-                runningBalance: Number(inv.balanceDue ?? inv.amount ?? 0),
+                type: 'Invoice',
+                invoiceAmount: formatTenantAmount(Number(inv.amount || 0), resolvedCurrency, { includeCode: true }),
+                paymentAmount: formatTenantAmount(Number(inv.paidAmount || 0), resolvedCurrency, { includeCode: true }),
+                additionalCharge: formatTenantAmount(0, resolvedCurrency),
+                runningBalance: formatTenantAmount(Number(inv.balanceDue ?? inv.amount ?? 0), resolvedCurrency, { includeCode: true }),
                 amount: Number(inv.amount || 0),
                 balance: Number(inv.balanceDue ?? inv.amount ?? 0),
-                status: inv.status === 'PAID' ? 'Paid' : 'Due',
+                status: inv.status === 'PAID' ? 'Paid' : 'Pending',
               }) as unknown as TenantLedgerEntry)
             );
           }
@@ -632,11 +661,23 @@ export function TenantPortalContent({
     amenities: string[];
   } | null>(null);
   const [outstandingBalanceNum, setOutstandingBalanceNum] = useState<number>(0);
+  const [tenantCurrency, setTenantCurrency] = useState<TenantCurrencyCode>('INR');
   const [isRentPaid, setIsRentPaid] = useState(true);
-  const [currentRentAmount, setCurrentRentAmount] = useState('$0.00');
-  const [outstandingBalance, setOutstandingBalance] = useState('$0.00');
+  const [currentRentAmount, setCurrentRentAmount] = useState('₹0 (INR)');
+  const [outstandingBalance, setOutstandingBalance] = useState('₹0 (INR)');
   const [dueDateText, setDueDateText] = useState('No payment currently scheduled');
   const [receiptsList, setReceiptsList] = useState<PaymentReceipt[]>([]);
+  const [openInvoices, setOpenInvoices] = useState<
+    Array<{
+      id: string;
+      invoiceNo: string;
+      dueDate: string;
+      amount: number;
+      paidAmount: number;
+      balanceDue: number;
+      status: string;
+    }>
+  >([]);
   const [ledgerEntries, setLedgerEntries] = useState<TenantLedgerEntry[]>([]);
 
   // Sub-tabs for Payments screen:
@@ -650,8 +691,12 @@ export function TenantPortalContent({
   // Rent Payment Modal States (Razorpay Online Checkout + Cash Request + Quote Preview):
   const [showPayRentModal, setShowPayRentModal] = useState(false);
   const [payModalStep, setPayModalStep] = useState<
-    'form' | 'processing' | 'unavailable' | 'success' | 'cash_pending'
+    'form' | 'processing' | 'unavailable' | 'success' | 'cash_pending' | 'cancelled' | 'failed'
   >('form');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [selectedInvoiceNo, setSelectedInvoiceNo] = useState<string | null>(null);
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+  const [payErrorMsg, setPayErrorMsg] = useState('');
   const [payOption, setPayOption] = useState<'full' | 'partial'>('full');
   const [payAmountInput, setPayAmountInput] = useState('1850.00');
   const [payMethod, setPayMethod] = useState<'razorpay' | 'cash' | 'ach' | 'credit' | 'debit'>('razorpay');
@@ -737,6 +782,9 @@ export function TenantPortalContent({
 
   // Create Ticket Form State
   const [repairTitle, setRepairTitle] = useState('');
+  const [repairCategory, setRepairCategory] = useState<
+    'PLUMBING' | 'ELECTRICAL' | 'HVAC' | 'APPLIANCE' | 'STRUCTURAL' | 'GENERAL'
+  >('GENERAL');
   const [repairPriority, setRepairPriority] = useState<'Low' | 'Medium' | 'High' | 'Urgent' | 'Emergency'>('Medium');
   const [repairPreferredWindow, setRepairPreferredWindow] = useState('Monday (Morning 8am - 12pm)');
   const [repairDesc, setRepairDesc] = useState('');
@@ -847,14 +895,14 @@ export function TenantPortalContent({
         : 'N/A',
       monthlyRent: currentRentAmount,
       securityDeposit: activeLeaseInfo?.securityDeposit
-        ? formatCurrency(activeLeaseInfo.securityDeposit)
+        ? formatTenantAmount(activeLeaseInfo.securityDeposit, tenantCurrency, { includeCode: true })
         : activeTenant?.securityDeposit
-        ? `${formatCurrency(activeTenant.securityDeposit)}`
-        : formatCurrency(0),
+        ? formatTenantAmount(activeTenant.securityDeposit, tenantCurrency, { includeCode: true })
+        : formatTenantAmount(0, tenantCurrency, { includeCode: true }),
       leaseStart: activeLeaseInfo?.startDate || activeTenant?.leaseStart || 'N/A',
       leaseEnd: activeLeaseInfo?.endDate || activeTenant?.leaseEnd || 'N/A',
     }),
-    [tenantName, tenantEmail, tenantPhone, activeLeaseInfo, activeTenant, currentRentAmount]
+    [tenantName, tenantEmail, tenantPhone, activeLeaseInfo, activeTenant, currentRentAmount, tenantCurrency]
   );
 
   useEffect(() => {
@@ -889,13 +937,13 @@ export function TenantPortalContent({
       const bal = Number(tenantMeProfile?.balance ?? activeTenant.balanceDue ?? 0);
       const rent = Number(activeLeaseInfo?.monthlyRent ?? activeTenant.monthlyRent ?? 0);
       setOutstandingBalanceNum(bal);
-      setCurrentRentAmount(formatCurrency(rent));
-      setOutstandingBalance(formatCurrency(bal));
+      setCurrentRentAmount(formatTenantAmount(rent, tenantCurrency, { includeCode: true }));
+      setOutstandingBalance(formatTenantAmount(bal, tenantCurrency, { includeCode: true }));
       setIsRentPaid(bal <= 0);
       setPayAmountInput(String(bal > 0 ? bal : rent));
       setDueDateText(
         bal > 0
-          ? `Outstanding Balance: ${formatCurrency(bal)}`
+          ? `Outstanding Balance: ${formatTenantAmount(bal, tenantCurrency, { includeCode: true })}`
           : activeLeaseInfo
           ? (leaseDetail?.rentDueDay || activeTenant.rentDueDay)
             ? `Due on Day ${leaseDetail?.rentDueDay || activeTenant.rentDueDay} of month`
@@ -917,10 +965,10 @@ export function TenantPortalContent({
               : 'Invoice') as 'Invoice' | 'Payment',
             description: l.description,
             referenceNumber: l.refInvoiceNo || `REF-${l.id.slice(-6)}`,
-            invoiceAmount: l.charge > 0 ? `$${l.charge.toFixed(2)}` : '$0.00',
-            paymentAmount: l.payment > 0 ? `$${l.payment.toFixed(2)}` : '$0.00',
-            additionalCharge: '$0.00',
-            runningBalance: `$${l.balance.toFixed(2)}`,
+            invoiceAmount: formatTenantAmount(l.charge > 0 ? l.charge : 0, tenantCurrency, { includeCode: true }),
+            paymentAmount: formatTenantAmount(l.payment > 0 ? l.payment : 0, tenantCurrency, { includeCode: true }),
+            additionalCharge: formatTenantAmount(0, tenantCurrency),
+            runningBalance: formatTenantAmount(l.balance, tenantCurrency, { includeCode: true }),
             status: (l.payment > 0 ? 'Cleared' : 'Pending') as
               | 'Paid'
               | 'Cleared'
@@ -929,15 +977,100 @@ export function TenantPortalContent({
         );
       }
     }
-  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger, leaseDetail]);
+  }, [activeTenant, activeLeaseInfo, tenantMeProfile, storeLedger, leaseDetail, tenantCurrency]);
+
+  const refreshTenantFinancials = async (currencyOverride?: TenantCurrencyCode) => {
+    const activeCurr = currencyOverride || tenantCurrency;
+    const [invRes, payRes, meRes] = await Promise.all([
+      apiFetch('/api/v1/invoices'),
+      apiFetch('/api/v1/payments'),
+      apiFetch('/api/v1/tenants/me'),
+    ]);
+    if (payRes.ok) {
+      const payRows = await payRes.json();
+      if (Array.isArray(payRows)) {
+        setReceiptsList(
+          payRows.map((p: any, idx: number) => ({
+            id: String(p.id),
+            receiptNo: p.referenceNo || `RCP-${1000 + idx}`,
+            date: p.paidDate ? String(p.paidDate).slice(0, 10) : '',
+            amount: formatTenantAmount(Number(p.amount || 0), activeCurr, { includeCode: true }),
+            method: String(p.method || 'RAZORPAY'),
+            refNumber: String(p.referenceNo || p.id),
+            period: p.paidDate ? String(p.paidDate).slice(0, 7) : 'Current',
+            status: p.status === 'PENDING' ? 'Processing' : 'Paid',
+            description: p.invoiceNo ? `Invoice ${p.invoiceNo}` : 'Rent Payment',
+          })) as unknown as PaymentReceipt[],
+        );
+      }
+    }
+    if (invRes.ok) {
+      const invRows = await invRes.json();
+      if (Array.isArray(invRows)) {
+        setOpenInvoices(
+          invRows
+            .filter((inv: any) => Number(inv.balanceDue ?? inv.amount ?? 0) > 0 && inv.status !== 'PAID')
+            .map((inv: any) => ({
+              id: String(inv.id),
+              invoiceNo: String(inv.invoiceNo || inv.id.slice(0, 6)),
+              dueDate: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
+              amount: Number(inv.amount || 0),
+              paidAmount: Number(inv.paidAmount || 0),
+              balanceDue: Number(inv.balanceDue ?? inv.amount ?? 0),
+              status: String(inv.status || 'PENDING'),
+            })),
+        );
+        setLedgerEntries(
+          invRows.map((inv: any) => ({
+            id: inv.id,
+            date: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
+            referenceNumber: inv.invoiceNo || inv.id.slice(0, 6),
+            description: `Invoice ${inv.invoiceNo || inv.id.slice(0, 6)}`,
+            type: 'Invoice',
+            invoiceAmount: formatTenantAmount(Number(inv.amount || 0), activeCurr, { includeCode: true }),
+            paymentAmount: formatTenantAmount(Number(inv.paidAmount || 0), activeCurr, { includeCode: true }),
+            additionalCharge: formatTenantAmount(0, activeCurr),
+            runningBalance: formatTenantAmount(Number(inv.balanceDue ?? inv.amount ?? 0), activeCurr, { includeCode: true }),
+            amount: Number(inv.amount || 0),
+            balance: Number(inv.balanceDue ?? inv.amount ?? 0),
+            status: inv.status === 'PAID' ? 'Paid' : 'Pending',
+          })) as unknown as TenantLedgerEntry[],
+        );
+        const totalBal = invRows.reduce((s: number, i: any) => s + Number(i.balanceDue || 0), 0);
+        setOutstandingBalanceNum(totalBal);
+        setOutstandingBalance(formatTenantAmount(totalBal, activeCurr, { includeCode: true }));
+        setIsRentPaid(totalBal <= 0);
+      }
+    }
+    if (meRes.ok) {
+      const tData = await meRes.json().catch(() => null);
+      if (tData && tData.id) {
+        setTenantMeProfile(tData);
+        const balVal = Number(tData.balance || 0);
+        setOutstandingBalanceNum(balVal);
+        setOutstandingBalance(formatTenantAmount(balVal, activeCurr, { includeCode: true }));
+        setIsRentPaid(balVal <= 0);
+      }
+    }
+  };
 
   // Handlers
-  const handleOpenPayRent = () => {
+  const handleOpenPayRent = (invoice?: { id: string; invoiceNo: string; balanceDue: number }) => {
     setPayModalStep('form');
     setPayOption('full');
     setPayResultInfo(null);
-    const targetAmt = outstandingBalanceNum > 0 ? outstandingBalanceNum : (activeLeaseInfo?.monthlyRent || 0);
-    setPayAmountInput(targetAmt.toFixed(2));
+    setPayErrorMsg('');
+    setIsSubmittingPayment(false);
+    if (invoice?.id) {
+      setSelectedInvoiceId(invoice.id);
+      setSelectedInvoiceNo(invoice.invoiceNo);
+      setPayAmountInput(Number(invoice.balanceDue || 0).toFixed(2));
+    } else {
+      setSelectedInvoiceId(null);
+      setSelectedInvoiceNo(null);
+      const targetAmt = outstandingBalanceNum > 0 ? outstandingBalanceNum : (activeLeaseInfo?.monthlyRent || 0);
+      setPayAmountInput(targetAmt.toFixed(2));
+    }
     setShowPayRentModal(true);
 
     apiFetch('/api/v1/payments/checkout-availability')
@@ -945,14 +1078,22 @@ export function TenantPortalContent({
         if (!res.ok) return;
         const avail = await res.json();
         setGatewayAvailability(avail);
+        if (avail?.currency) {
+          setTenantCurrency(normalizeTenantCurrency(avail.currency));
+        }
         setPayMethod(avail?.onlineEnabled ? 'razorpay' : 'cash');
       })
       .catch(() => {});
   };
 
   const handleClosePayModal = () => {
+    if (isSubmittingPayment && payModalStep === 'processing') {
+      return;
+    }
     setShowPayRentModal(false);
     setPayModalStep('form');
+    setPayErrorMsg('');
+    setIsSubmittingPayment(false);
   };
 
   const loadRazorpayWebScript = (): Promise<boolean> => {
@@ -973,10 +1114,17 @@ export function TenantPortalContent({
   };
 
   const handlePayRentSubmit = async () => {
+    if (isSubmittingPayment) return;
     if (numericPayAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid payment amount greater than $0.00.');
+      Alert.alert(
+        'Invalid Amount',
+        `Please enter a valid payment amount greater than ${formatTenantAmount(0, tenantCurrency)}.`,
+      );
       return;
     }
+
+    setIsSubmittingPayment(true);
+    setPayErrorMsg('');
 
     if (payMethod === 'cash') {
       setPayModalStep('processing');
@@ -984,28 +1132,34 @@ export function TenantPortalContent({
       try {
         const res = await apiFetch('/api/v1/payments/cash-request', {
           method: 'POST',
-          body: JSON.stringify({ amount: numericPayAmount }),
+          body: JSON.stringify({
+            amount: numericPayAmount,
+            ...(selectedInvoiceId ? { invoiceId: selectedInvoiceId } : {}),
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           const raw = data?.error?.message ?? data?.message;
           const msg = Array.isArray(raw) ? raw.join(', ') : raw || 'Could not submit cash request.';
-          showAlert('Cash Request Failed', msg);
-          setPayModalStep('form');
+          setPayErrorMsg(msg);
+          setPayModalStep('failed');
           return;
         }
         setPayResultInfo({
           referenceNo: String(data?.referenceNo || 'CASH-PENDING'),
           amount: numericPayAmount,
-          currency: 'USD',
+          currency: tenantCurrency,
           message: 'Cash payment notice submitted. Your balance will update once Property Manager or Owner confirms receipt.',
         });
         setPayModalStep('cash_pending');
+        await refreshTenantFinancials(tenantCurrency);
         return;
       } catch {
-        showAlert('Network Error', 'Unable to submit cash payment notice.');
-        setPayModalStep('form');
+        setPayErrorMsg('Unable to submit cash payment notice. Please check your connection and try again.');
+        setPayModalStep('failed');
         return;
+      } finally {
+        setIsSubmittingPayment(false);
       }
     }
 
@@ -1015,16 +1169,23 @@ export function TenantPortalContent({
       try {
         const orderRes = await apiFetch('/api/v1/payments/razorpay/order', {
           method: 'POST',
-          body: JSON.stringify({ amount: numericPayAmount }),
+          body: JSON.stringify({
+            amount: numericPayAmount,
+            ...(selectedInvoiceId ? { invoiceId: selectedInvoiceId } : {}),
+          }),
         });
         const orderData = await orderRes.json().catch(() => ({}));
         if (!orderRes.ok || !orderData?.providerOrderId) {
           const raw = orderData?.error?.message ?? orderData?.message;
           const msg = Array.isArray(raw) ? raw.join(', ') : raw || 'Could not initialize Razorpay order.';
-          showAlert('Razorpay Order Failed', msg);
-          setPayModalStep('form');
+          setPayErrorMsg(msg);
+          setPayModalStep('failed');
+          setIsSubmittingPayment(false);
           return;
         }
+
+        const orderCurrency = normalizeTenantCurrency(orderData.currency || tenantCurrency);
+        setTenantCurrency(orderCurrency);
 
         if (Platform.OS === 'web') {
           const loaded = await loadRazorpayWebScript();
@@ -1032,7 +1193,7 @@ export function TenantPortalContent({
             const rzp = new (window as any).Razorpay({
               key: orderData.keyId,
               amount: orderData.amountSubunits,
-              currency: orderData.currency || 'INR',
+              currency: orderCurrency,
               name: 'WhatsLandlord',
               description: `Rent Payment • ${orderData.propertyName || 'Property'}`,
               order_id: orderData.providerOrderId,
@@ -1059,69 +1220,60 @@ export function TenantPortalContent({
                   });
                   const verifyData = await verifyRes.json().catch(() => ({}));
                   if (!verifyRes.ok || !verifyData?.verified) {
-                    showAlert('Verification Failed', verifyData?.error?.message || verifyData?.message || 'Payment verification failed.');
-                    setPayModalStep('form');
+                    setPayErrorMsg(
+                      verifyData?.error?.message || verifyData?.message || 'Payment verification failed.',
+                    );
+                    setPayModalStep('failed');
                     return;
                   }
                   setPayResultInfo({
                     referenceNo: response.razorpay_payment_id,
                     amount: Number(orderData.amount || numericPayAmount),
-                    currency: orderData.currency || 'INR',
+                    currency: orderCurrency,
                     message: 'Razorpay payment verified and applied to your rent balance.',
                   });
                   setPayModalStep('success');
-                  const [invRes, payRes] = await Promise.all([
-                    apiFetch('/api/v1/invoices'),
-                    apiFetch('/api/v1/payments'),
-                  ]);
-                  if (payRes.ok) {
-                    const payRows = await payRes.json();
-                    if (Array.isArray(payRows)) {
-                      setReceiptsList(
-                        payRows.map((p: any) => ({
-                          id: String(p.id),
-                          date: p.paidDate ? String(p.paidDate).slice(0, 10) : '',
-                          amount: `$${Number(p.amount || 0).toFixed(2)}`,
-                          method: String(p.method || 'CARD'),
-                          refNumber: String(p.referenceNo || p.id),
-                          period: p.paidDate ? String(p.paidDate).slice(0, 7) : 'Current',
-                          status: p.status === 'PENDING' ? 'Processing' : 'Paid',
-                        })),
-                      );
-                    }
-                  }
-                  if (invRes.ok) {
-                    const invRows = await invRes.json();
-                    if (Array.isArray(invRows)) {
-                      const totalBal = invRows.reduce((s: number, i: any) => s + Number(i.balanceDue || 0), 0);
-                      setOutstandingBalanceNum(totalBal);
-                      setOutstandingBalance(`$${totalBal.toFixed(2)}`);
-                      setIsRentPaid(totalBal <= 0);
-                    }
-                  }
+                  await refreshTenantFinancials(orderCurrency);
                 } catch {
-                  showAlert('Verification Error', 'Could not verify Razorpay payment.');
-                  setPayModalStep('form');
+                  setPayErrorMsg('Could not verify Razorpay payment. If charged, please wait a moment for webhook confirmation.');
+                  setPayModalStep('failed');
+                } finally {
+                  setIsSubmittingPayment(false);
                 }
               },
               modal: {
-                ondismiss: () => setPayModalStep('form'),
+                ondismiss: () => {
+                  setIsSubmittingPayment(false);
+                  setPayModalStep('cancelled');
+                },
               },
             });
+            if (typeof rzp.on === 'function') {
+              rzp.on('payment.failed', (errResp: any) => {
+                setIsSubmittingPayment(false);
+                const desc =
+                  errResp?.error?.description ||
+                  errResp?.error?.reason ||
+                  'Payment could not be completed. No charge was confirmed.';
+                setPayErrorMsg(String(desc));
+                setPayModalStep('failed');
+              });
+            }
             rzp.open();
             return;
           }
         }
 
-        showAlert(
-          'Razorpay Web Checkout Required',
-          `Order ${orderData.providerOrderId} created. Complete online checkout on Web or configure native Razorpay SDK.`,
+        setIsSubmittingPayment(false);
+        setPayErrorMsg(
+          `Native Razorpay SDK is not installed in this Expo build (Order ${orderData.providerOrderId}). Complete checkout on Web or install react-native-razorpay in a custom native build.`,
         );
-        setPayModalStep('form');
+        setPayModalStep('failed');
         return;
       } catch {
-        showAlert('Network Error', 'Unable to connect to Razorpay order service.');
-        setPayModalStep('form');
+        setIsSubmittingPayment(false);
+        setPayErrorMsg('Unable to connect to Razorpay order service.');
+        setPayModalStep('failed');
         return;
       }
     }
@@ -1167,11 +1319,12 @@ export function TenantPortalContent({
 
     setPaymentQuotePreview({
       methodLabel,
-      baseAmount: `$${quotedBase.toFixed(2)}`,
-      convenienceFee: `$${quotedFee.toFixed(2)}`,
-      totalCharged: `$${quotedTotal.toFixed(2)}`,
+      baseAmount: formatTenantAmount(quotedBase, tenantCurrency, { includeCode: true }),
+      convenienceFee: formatTenantAmount(quotedFee, tenantCurrency, { includeCode: true }),
+      totalCharged: formatTenantAmount(quotedTotal, tenantCurrency, { includeCode: true }),
       notice,
     });
+    setIsSubmittingPayment(false);
     setPayModalStep('unavailable');
   };
 
@@ -1215,7 +1368,7 @@ export function TenantPortalContent({
         body: JSON.stringify({
           propertyId: resolvedPropId,
           title: repairTitle.trim(),
-          category: 'GENERAL',
+          category: repairCategory || 'GENERAL',
           priority: priorityMap[repairPriority] || 'MEDIUM',
           description: repairDesc.trim() || `Preferred Window: ${repairPreferredWindow}`,
         }),
@@ -1968,16 +2121,69 @@ export function TenantPortalContent({
                   {/* Gateway Status Badge */}
                   <View style={styles.gatewayHeaderBox}>
                     <View style={styles.gatewayLeft}>
-                      <Ionicons name="information-circle" size={18} color="#B45309" />
+                      <Ionicons
+                        name={gatewayAvailability?.onlineEnabled ? 'shield-checkmark' : 'information-circle'}
+                        size={18}
+                        color={gatewayAvailability?.onlineEnabled ? '#059669' : '#B45309'}
+                      />
                       <View>
-                        <Text style={styles.gatewayTitle}>Online Payment Gateway Not Configured</Text>
-                        <Text style={styles.gatewaySub}>Quote preview available • Settlement recorded by Property Manager</Text>
+                        <Text style={styles.gatewayTitle}>
+                          {gatewayAvailability?.onlineEnabled
+                            ? `Razorpay Online Checkout (${tenantCurrency})`
+                            : 'Online Payment Gateway Not Configured'}
+                        </Text>
+                        <Text style={styles.gatewaySub}>
+                          {gatewayAvailability?.onlineEnabled
+                            ? 'Verified server-side order & signature settlement'
+                            : 'Cash notice available • Settlement recorded by Property Manager'}
+                        </Text>
                       </View>
                     </View>
-                    <View style={[styles.gatewayBadge, { backgroundColor: '#FEF3C7' }]}>
-                      <Text style={[styles.gatewayBadgeText, { color: '#92400E' }]}>Offline</Text>
+                    <View
+                      style={[
+                        styles.gatewayBadge,
+                        { backgroundColor: gatewayAvailability?.onlineEnabled ? '#DCFCE7' : '#FEF3C7' },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.gatewayBadgeText,
+                          { color: gatewayAvailability?.onlineEnabled ? '#166534' : '#92400E' },
+                        ]}
+                      >
+                        {gatewayAvailability?.onlineEnabled ? 'Online' : 'Offline'}
+                      </Text>
                     </View>
                   </View>
+
+                  {selectedInvoiceNo && (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        backgroundColor: '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: '#BFDBFE',
+                        borderRadius: 10,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        marginBottom: 12,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E40AF' }}>
+                        Paying Invoice #{selectedInvoiceNo}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setSelectedInvoiceId(null);
+                          setSelectedInvoiceNo(null);
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#1765F5' }}>Clear</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
 
                   {/* 1. PAYMENT OPTION SELECTOR (PAY IN FULL VS PARTIAL) */}
                   <Text style={styles.fieldSectionLabel}>PAYMENT OPTION</Text>
@@ -2033,7 +2239,9 @@ export function TenantPortalContent({
                   </View>
 
                   {/* 2. PAYMENT AMOUNT INPUT */}
-                  <Text style={styles.fieldSectionLabel}>PAYMENT AMOUNT ($)</Text>
+                  <Text style={styles.fieldSectionLabel}>
+                    PAYMENT AMOUNT ({getTenantCurrencySymbol(tenantCurrency)} {tenantCurrency})
+                  </Text>
                   <TextInput
                     style={styles.payAmountInputBox}
                     keyboardType="decimal-pad"
@@ -2044,7 +2252,7 @@ export function TenantPortalContent({
                   />
                   {payOption === 'partial' && (
                     <Text style={{ fontSize: 11, color: '#1765F5', marginTop: 4, fontWeight: '600' }}>
-                      Remaining balance after this payment: ${remainingAfterPayment.toFixed(2)}
+                      Remaining balance after this payment: {formatTenantAmount(remainingAfterPayment, tenantCurrency, { includeCode: true })}
                     </Text>
                   )}
 
@@ -2268,17 +2476,17 @@ export function TenantPortalContent({
                   <View style={styles.calcBox}>
                     <View style={styles.calcRow}>
                       <Text style={styles.calcLabel}>Base Rent Amount</Text>
-                      <Text style={styles.calcVal}>${numericPayAmount.toFixed(2)}</Text>
+                      <Text style={styles.calcVal}>{formatTenantAmount(numericPayAmount, tenantCurrency, { includeCode: true })}</Text>
                     </View>
                     <View style={styles.calcRow}>
                       <Text style={styles.calcLabel}>
-                        Convenience Fee ({payMethod === 'ach' ? 'ACH Free' : payMethod === 'credit' ? '2.9% Card' : '$4.99 Debit'})
+                        Convenience Fee ({payMethod === 'ach' ? 'ACH Free' : payMethod === 'cash' || payMethod === 'razorpay' ? 'None' : payMethod === 'credit' ? '2.9% Card' : 'Debit'})
                       </Text>
-                      <Text style={styles.calcVal}>+${convenienceFee.toFixed(2)}</Text>
+                      <Text style={styles.calcVal}>+{formatTenantAmount(convenienceFee, tenantCurrency)}</Text>
                     </View>
                     <View style={styles.calcTotalRow}>
                       <Text style={styles.calcTotalLabel}>Total Charge</Text>
-                      <Text style={styles.calcTotalVal}>${totalCharged.toFixed(2)}</Text>
+                      <Text style={styles.calcTotalVal}>{formatTenantAmount(totalCharged, tenantCurrency, { includeCode: true })}</Text>
                     </View>
                     <View style={styles.calcSslBadge}>
                       <Ionicons name="shield-checkmark" size={13} color="#059669" />
@@ -2296,15 +2504,21 @@ export function TenantPortalContent({
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={[styles.primaryActionBtn, { flex: 2, paddingVertical: 12 }]}
+                      style={[
+                        styles.primaryActionBtn,
+                        { flex: 2, paddingVertical: 12, opacity: isSubmittingPayment ? 0.6 : 1 },
+                      ]}
                       activeOpacity={0.8}
+                      disabled={isSubmittingPayment}
                       onPress={handlePayRentSubmit}
                     >
                       <Ionicons name="lock-closed" size={15} color="#FFFFFF" />
                       <Text style={styles.primaryActionBtnText}>
-                        {payMethod === 'cash'
-                          ? `Submit Cash Notice ($${totalCharged.toFixed(2)})`
-                          : `Pay with Razorpay ($${totalCharged.toFixed(2)})`}
+                        {isSubmittingPayment
+                          ? 'Processing...'
+                          : payMethod === 'cash'
+                            ? `Submit Cash Notice (${formatTenantAmount(totalCharged, tenantCurrency)})`
+                            : `Pay with Razorpay (${formatTenantAmount(totalCharged, tenantCurrency)})`}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -2430,7 +2644,7 @@ export function TenantPortalContent({
                     <View style={styles.receiptDetailRow}>
                       <Text style={styles.receiptFieldLabel}>Amount</Text>
                       <Text style={styles.receiptFieldValueBold}>
-                        {payResultInfo.currency} {payResultInfo.amount.toFixed(2)}
+                        {formatTenantAmount(payResultInfo.amount, payResultInfo.currency, { includeCode: true })}
                       </Text>
                     </View>
                     <View style={styles.receiptDetailRow}>
@@ -2446,6 +2660,49 @@ export function TenantPortalContent({
                   >
                     <Text style={styles.primaryActionBtnText}>Done</Text>
                   </TouchableOpacity>
+                </View>
+              )}
+
+              {(payModalStep === 'cancelled' || payModalStep === 'failed') && (
+                <View style={{ paddingVertical: 12, gap: 14, alignItems: 'center' }}>
+                  <View
+                    style={[
+                      styles.receiptSuccessIconCircle,
+                      { backgroundColor: payModalStep === 'cancelled' ? '#D97706' : '#DC2626' },
+                    ]}
+                  >
+                    <Ionicons
+                      name={payModalStep === 'cancelled' ? 'close-circle-outline' : 'alert-circle-outline'}
+                      size={30}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  <Text style={{ fontSize: 19, fontWeight: '900', color: '#142544', textAlign: 'center' }}>
+                    {payModalStep === 'cancelled' ? 'Payment Cancelled' : 'Payment Failed'}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: '#475569', textAlign: 'center', lineHeight: 19 }}>
+                    {payModalStep === 'cancelled'
+                      ? 'You closed the checkout window before completing payment. Your balance has not changed.'
+                      : payErrorMsg || 'Your payment could not be completed. No charge was confirmed.'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 10, width: '100%', marginTop: 4 }}>
+                    <TouchableOpacity
+                      style={[styles.exportBtn, { flex: 1, justifyContent: 'center', paddingVertical: 12 }]}
+                      onPress={() => {
+                        setPayErrorMsg('');
+                        setPayModalStep('form');
+                      }}
+                    >
+                      <Ionicons name="refresh" size={16} color="#142544" />
+                      <Text style={styles.exportBtnText}>Try Again</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.primaryActionBtn, { flex: 1, paddingVertical: 12 }]}
+                      onPress={handleClosePayModal}
+                    >
+                      <Text style={styles.primaryActionBtnText}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}
             </ScrollView>
@@ -2544,12 +2801,12 @@ export function TenantPortalContent({
                   <View style={styles.calcBox}>
                     <View style={styles.calcRow}>
                       <Text style={styles.calcLabel}>Total Billed YTD</Text>
-                      <Text style={styles.calcVal}>{formatCurrency(stInv)}</Text>
+                      <Text style={styles.calcVal}>{formatTenantAmount(stInv, tenantCurrency, { includeCode: true })}</Text>
                     </View>
                     <View style={styles.calcRow}>
                       <Text style={styles.calcLabel}>Total Payments Settled</Text>
                       <Text style={[styles.calcVal, { color: '#059669' }]}>
-                        {formatCurrency(stPaid)}
+                        {formatTenantAmount(stPaid, tenantCurrency, { includeCode: true })}
                       </Text>
                     </View>
                     <View style={styles.calcTotalRow}>
@@ -2635,6 +2892,42 @@ export function TenantPortalContent({
                 value={repairTitle}
                 onChangeText={setRepairTitle}
               />
+
+              {/* Category Selection */}
+              <Text style={styles.repairFieldLabel}>Category</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {([
+                  { value: 'PLUMBING', label: 'Plumbing' },
+                  { value: 'ELECTRICAL', label: 'Electrical' },
+                  { value: 'HVAC', label: 'HVAC' },
+                  { value: 'APPLIANCE', label: 'Appliance' },
+                  { value: 'STRUCTURAL', label: 'Structural' },
+                  { value: 'GENERAL', label: 'General' },
+                ] as const).map((cat) => (
+                  <TouchableOpacity
+                    key={cat.value}
+                    onPress={() => setRepairCategory(cat.value)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: repairCategory === cat.value ? '#1765F5' : '#CBD5E1',
+                      backgroundColor: repairCategory === cat.value ? '#EFF6FF' : '#FFFFFF',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: repairCategory === cat.value ? '#1765F5' : '#475569',
+                      }}
+                    >
+                      {cat.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
 
               {/* Row: Priority Level & Preferred Visit Window (2 Columns Side by Side) */}
               <View style={styles.repairTwoColsRow}>
@@ -3968,7 +4261,7 @@ export function TenantPortalContent({
               <TouchableOpacity
                 style={styles.criticalNoticePayBtn}
                 activeOpacity={0.85}
-                onPress={handleOpenPayRent}
+                onPress={() => handleOpenPayRent()}
               >
                 <Ionicons name="card-outline" size={14} color="#1765F5" />
                 <Text style={styles.criticalNoticePayBtnText}>Pay Rent Now</Text>
@@ -4002,7 +4295,7 @@ export function TenantPortalContent({
               </View>
               <Text style={styles.chartSubtitle}>
                 {activeLeaseInfo
-                  ? `${activeLeaseInfo.propertyName} • ${formatCurrency(activeLeaseInfo.monthlyRent)} / mo`
+                  ? `${activeLeaseInfo.propertyName} • ${formatTenantAmount(activeLeaseInfo.monthlyRent, tenantCurrency, { includeCode: true })} / mo`
                   : 'No active lease assigned'}
               </Text>
             </View>
@@ -4040,7 +4333,7 @@ export function TenantPortalContent({
               }, 0);
               return {
                 m: mLabel,
-                amt: monthSum > 0 ? formatCurrency(monthSum) : '$0',
+                amt: monthSum > 0 ? formatTenantAmount(monthSum, tenantCurrency) : formatTenantAmount(0, tenantCurrency),
                 h: monthSum > 0 ? Math.min(44, Math.max(10, Math.round(monthSum / 60))) : 4,
                 paid: monthSum > 0,
                 current: i === 5,
@@ -4076,13 +4369,13 @@ export function TenantPortalContent({
                 <View style={styles.chartFooterRow}>
                   <View style={styles.chartFooterCol}>
                     <Text style={styles.chartFooterLabel}>TOTAL PAID (YTD)</Text>
-                    <Text style={styles.chartFooterVal}>{formatCurrency(totalPaidReal)}</Text>
+                    <Text style={styles.chartFooterVal}>{formatTenantAmount(totalPaidReal, tenantCurrency, { includeCode: true })}</Text>
                   </View>
                   <View style={styles.chartFooterDivider} />
                   <View style={styles.chartFooterCol}>
                     <Text style={styles.chartFooterLabel}>ACCOUNT LEDGER</Text>
                     <Text style={[styles.chartFooterVal, { color: outstandingBalanceNum > 0 ? '#DC2626' : '#16A34A' }]}>
-                      {outstandingBalanceNum > 0 ? `${formatCurrency(outstandingBalanceNum)} Due` : 'Paid in Full'}
+                      {outstandingBalanceNum > 0 ? `${formatTenantAmount(outstandingBalanceNum, tenantCurrency, { includeCode: true })} Due` : 'Paid in Full'}
                     </Text>
                   </View>
                   <View style={styles.chartFooterDivider} />
@@ -4104,7 +4397,7 @@ export function TenantPortalContent({
           <TouchableOpacity
             style={styles.kpiCardV2}
             activeOpacity={0.8}
-            onPress={handleOpenPayRent}
+            onPress={() => handleOpenPayRent()}
           >
             <View style={styles.kpiHeaderRow}>
               <Ionicons name="calendar-outline" size={15} color="#1765F5" />
@@ -4271,7 +4564,7 @@ export function TenantPortalContent({
             </View>
             <Text style={styles.leaseMetricLabel}>Security Deposit</Text>
             <Text style={styles.leaseMetricValue}>
-              {activeLeaseInfo ? formatCurrency(activeLeaseInfo.securityDeposit) : '—'}
+              {activeLeaseInfo ? formatTenantAmount(activeLeaseInfo.securityDeposit, tenantCurrency, { includeCode: true }) : '—'}
             </Text>
           </View>
 
@@ -4572,7 +4865,7 @@ export function TenantPortalContent({
           <TouchableOpacity
             style={styles.submitPaymentHeaderBtn}
             activeOpacity={0.8}
-            onPress={handleOpenPayRent}
+            onPress={() => handleOpenPayRent()}
           >
             <Ionicons name="card-outline" size={15} color="#FFFFFF" />
             <Text style={styles.submitPaymentHeaderBtnText}>{t('payRentNowBtn')}</Text>
@@ -4648,7 +4941,7 @@ export function TenantPortalContent({
                     <TouchableOpacity
                       style={styles.primaryActionBtn}
                       activeOpacity={0.8}
-                      onPress={handleOpenPayRent}
+                      onPress={() => handleOpenPayRent()}
                     >
                       <Ionicons name="card" size={14} color="#FFFFFF" />
                       <Text style={styles.primaryActionBtnText}>Pay Rent Now</Text>
@@ -4715,6 +5008,44 @@ export function TenantPortalContent({
               </View>
             </View>
 
+            {/* Eligible Invoices Section (Pay Now per open invoice) */}
+            {openInvoices.length > 0 && (
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <Text style={styles.sectionHeaderTitle}>ELIGIBLE INVOICES</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B' }}>
+                    {openInvoices.length} Open
+                  </Text>
+                </View>
+                <View style={styles.contentCard}>
+                  {openInvoices.map((inv, idx) => (
+                    <View key={inv.id}>
+                      <View style={styles.receiptRowItem}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.receiptPeriod}>Invoice #{inv.invoiceNo}</Text>
+                          <Text style={styles.receiptMeta}>
+                            Due {inv.dueDate || '—'} • Total {formatTenantAmount(inv.amount, tenantCurrency, { includeCode: true })}
+                          </Text>
+                          <Text style={styles.receiptRef}>
+                            Balance Due: {formatTenantAmount(inv.balanceDue, tenantCurrency, { includeCode: true })}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.primaryActionBtn}
+                          activeOpacity={0.8}
+                          onPress={() => handleOpenPayRent(inv)}
+                        >
+                          <Ionicons name="card-outline" size={14} color="#FFFFFF" />
+                          <Text style={styles.primaryActionBtnText}>Pay Now</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {idx < openInvoices.length - 1 && <View style={styles.itemDivider} />}
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
             {/* Payment History Ledger Section */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
               <Text style={styles.sectionHeaderTitle}>PAYMENT HISTORY LEDGER</Text>
@@ -4764,8 +5095,20 @@ export function TenantPortalContent({
                       <View style={{ alignItems: 'flex-end', gap: 6 }}>
                         <Text style={styles.receiptAmount}>{r.amount}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <View style={styles.clearedStatusBadge}>
-                            <Text style={styles.clearedStatusBadgeText}>Cleared</Text>
+                          <View
+                            style={[
+                              styles.clearedStatusBadge,
+                              r.status === 'Processing' && { backgroundColor: '#FEF3C7' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.clearedStatusBadgeText,
+                                r.status === 'Processing' && { color: '#92400E' },
+                              ]}
+                            >
+                              {r.status === 'Processing' ? 'Pending' : 'Paid'}
+                            </Text>
                           </View>
                           <TouchableOpacity
                             style={styles.downloadReceiptPill}
@@ -4868,12 +5211,12 @@ export function TenantPortalContent({
                   <View style={styles.ledgerStatsRow}>
                     <View style={styles.ledgerStatBox}>
                       <Text style={styles.ledgerStatLabel}>TOTAL INVOICED</Text>
-                      <Text style={styles.ledgerStatVal}>{formatCurrency(totalInv)}</Text>
+                      <Text style={styles.ledgerStatVal}>{formatTenantAmount(totalInv, tenantCurrency, { includeCode: true })}</Text>
                     </View>
                     <View style={[styles.ledgerStatBox, { borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#DCE6F5', paddingHorizontal: 16 }]}>
                       <Text style={styles.ledgerStatLabel}>TOTAL PAID</Text>
                       <Text style={[styles.ledgerStatVal, { color: '#059669' }]}>
-                        {formatCurrency(totalPd)}
+                        {formatTenantAmount(totalPd, tenantCurrency, { includeCode: true })}
                       </Text>
                     </View>
                     <View style={styles.ledgerStatBox}>
@@ -5000,7 +5343,9 @@ export function TenantPortalContent({
                       <View style={styles.ledgerAmountBlock}>
                         <Text style={styles.ledgerAmountLabel}>PAYMENT AMOUNT</Text>
                         <Text style={[styles.ledgerAmountNum, styles.ledgerAmountNumGreen]}>
-                          {entry.paymentAmount !== '$0.00' ? `+${entry.paymentAmount}` : '$0.00'}
+                          {parseFloat(String(entry.paymentAmount || '0').replace(/[^0-9.]/g, '')) > 0
+                            ? `+${entry.paymentAmount}`
+                            : formatTenantAmount(0, tenantCurrency)}
                         </Text>
                       </View>
 
@@ -5071,7 +5416,7 @@ export function TenantPortalContent({
                         {row.invoiceAmount}
                       </Text>
                       <Text style={[styles.tableCellText, { width: 100, textAlign: 'right', fontWeight: '700', color: '#059669' }]}>
-                        {row.paymentAmount !== '$0.00' ? `+${row.paymentAmount}` : '-'}
+                        {parseFloat(String(row.paymentAmount || '0').replace(/[^0-9.]/g, '')) > 0 ? `+${row.paymentAmount}` : '-'}
                       </Text>
                       <Text style={[styles.tableCellText, { width: 90, textAlign: 'right', fontWeight: '800', color: '#142544' }]}>
                         {row.runningBalance}

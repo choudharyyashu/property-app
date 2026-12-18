@@ -46,6 +46,8 @@ export class MaintenanceController {
   findAll(
     @Query('companyId') companyId?: string,
     @CurrentUser() user?: { id?: string; role?: string; companyId?: string | null },
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
     const role = user?.role?.toUpperCase();
     const tenantUserId = role === 'TENANT' ? user?.id : undefined;
@@ -58,6 +60,8 @@ export class MaintenanceController {
       managerId,
       ownerId,
       staffUserId,
+      startDate,
+      endDate,
     );
   }
 

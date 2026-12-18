@@ -16,6 +16,7 @@ import {
   toCents,
 } from './financial-calculator';
 import { applyAvailableCredits, getTenantLedgerState } from './financial-ledger';
+import { parseDateRangeFilter } from '../../common/utils/date-range.util';
 import {
   decryptGatewaySecret,
   encryptGatewaySecret,
@@ -354,30 +355,67 @@ export class BillingService {
     tenantUserId?: string,
     managerId?: string,
     ownerId?: string,
+    startDate?: string,
+    endDate?: string,
   ) {
     const where = this.buildScopedPaymentWhere(companyId, managerId, ownerId, tenantUserId);
+    const dateRange = parseDateRangeFilter(startDate, endDate);
+    if (dateRange) {
+      where.paidDate = dateRange;
+    }
 
     const payments = await this.prisma.rentPayment.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
       include: {
-        tenant: true,
-        invoice: true,
+        tenant: {
+          include: {
+            leases: {
+              orderBy: { startDate: 'desc' },
+              take: 1,
+              include: {
+                unit: {
+                  include: {
+                    property: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        invoice: {
+          include: {
+            lease: {
+              include: {
+                unit: {
+                  include: {
+                    property: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       orderBy: { paidDate: 'desc' },
     });
 
-    return payments.map((p) => ({
-      id: p.id,
-      invoiceId: p.invoiceId,
-      invoiceNo: p.invoice?.invoiceNo || null,
-      tenantId: p.tenantId,
-      tenantName: p.tenant.name,
-      amount: Number(p.amount),
-      paidDate: p.paidDate.toISOString().split('T')[0],
-      status: p.status,
-      method: p.method,
-      referenceNo: p.referenceNo,
-    }));
+    return payments.map((p) => {
+      const leaseUnit = p.invoice?.lease?.unit || p.tenant?.leases?.[0]?.unit;
+      return {
+        id: p.id,
+        invoiceId: p.invoiceId,
+        invoiceNo: p.invoice?.invoiceNo || null,
+        tenantId: p.tenantId,
+        tenantName: p.tenant.name,
+        propertyName: leaseUnit?.property?.name || null,
+        unitNumber: leaseUnit?.unitNumber || null,
+        amount: Number(p.amount),
+        paidDate: p.paidDate.toISOString().split('T')[0],
+        status: p.status,
+        method: p.method,
+        referenceNo: p.referenceNo,
+      };
+    });
   }
 
   quotePayment(amount: number, method: PaymentMethod = PaymentMethod.ACH_BANK_TRANSFER) {
@@ -1406,10 +1444,30 @@ export class BillingService {
     if (dto.invoiceId) {
       const invoice = await this.prisma.rentInvoice.findFirst({
         where: { id: dto.invoiceId, lease: { tenantId: tenant.id } },
-        select: { id: true },
+        include: {
+          allocations: { include: { payment: { select: { status: true } } } },
+          payments: { where: { status: PaymentStatus.PAID }, select: { id: true, amount: true } },
+        },
       });
       if (!invoice) {
         throw new BadRequestException('Selected invoice does not belong to this tenant');
+      }
+      const allocatedCents = (invoice.allocations || [])
+        .filter((a) => a.payment?.status === PaymentStatus.PAID)
+        .reduce((sum, a) => sum + toCents(Number(a.amount)), 0);
+      const allocatedPaymentIds = new Set((invoice.allocations || []).map((a) => a.paymentId));
+      const legacyPaidCents = (invoice.payments || [])
+        .filter((p) => !allocatedPaymentIds.has(p.id))
+        .reduce((sum, p) => sum + toCents(Number(p.amount)), 0);
+      const remainingCents = Math.max(
+        0,
+        toCents(Number(invoice.amount)) - allocatedCents - legacyPaidCents,
+      );
+      if (invoice.status === PaymentStatus.PAID || remainingCents <= 0) {
+        throw new BadRequestException('Selected invoice is already paid');
+      }
+      if (amountCents > remainingCents) {
+        throw new BadRequestException('Payment amount exceeds remaining invoice balance');
       }
     }
 
@@ -1421,7 +1479,10 @@ export class BillingService {
     }
 
     const keySecret = decryptGatewaySecret(config.keySecretEnc);
-    const currency = (dto.currency || config.currency || 'INR').trim().toUpperCase();
+    const currency = (config.currency || 'INR').trim().toUpperCase();
+    if (dto.currency && dto.currency.trim().toUpperCase() !== currency) {
+      throw new BadRequestException(`Currency mismatch: gateway is configured for ${currency}`);
+    }
     const idempotencyKey = `rzp_${tenant.id}_${randomUUID()}`;
 
     const authHeader = Buffer.from(`${config.keyId}:${keySecret}`).toString('base64');
@@ -1561,6 +1622,7 @@ export class BillingService {
   async verifyRazorpayPayment(
     dto: VerifyRazorpayPaymentDto,
     companyId: string | null | undefined,
+    user?: { id?: string; role?: string },
   ) {
     if (!companyId) {
       throw new ForbiddenException('Verified company context is required');
@@ -1575,6 +1637,16 @@ export class BillingService {
     });
     if (!order) {
       throw new NotFoundException('Razorpay order not found for your company');
+    }
+    const role = (user?.role || '').toUpperCase().replace(/\s+/g, '_');
+    if (role === 'TENANT') {
+      const tenant = await this.prisma.tenant.findFirst({
+        where: { userId: user?.id, companyId },
+        select: { id: true },
+      });
+      if (!tenant || order.tenantId !== tenant.id) {
+        throw new ForbiddenException('You are not authorized to verify this payment order');
+      }
     }
     if (order.status === 'SUCCEEDED' && order.rentPaymentId) {
       return { verified: true, alreadySettled: true, orderId: order.id, paymentId: order.rentPaymentId };
@@ -1812,8 +1884,14 @@ export class BillingService {
     if (!payment) {
       throw new NotFoundException('Payment record not found');
     }
+    if (payment.method !== PaymentMethod.CASH) {
+      throw new BadRequestException('Only cash payments can be confirmed via confirm-cash');
+    }
     if (payment.status === PaymentStatus.PAID) {
       return payment;
+    }
+    if (payment.status !== PaymentStatus.PENDING) {
+      throw new BadRequestException('Only pending cash payments can be confirmed');
     }
 
     const tenantUserId = payment.tenant?.userId;

@@ -16,8 +16,9 @@ export class CreateMaintenanceDto {
   @IsString()
   description?: string;
 
+  @IsOptional()
   @IsEnum(MaintenanceCategory)
-  category!: MaintenanceCategory;
+  category?: MaintenanceCategory;
 
   @IsOptional()
   @IsEnum(PriorityLevel)

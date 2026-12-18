@@ -26,7 +26,7 @@ export class TenantsService {
     ownerId?: string,
   ): Prisma.TenantWhereInput | undefined {
     if (managerId) {
-      return {
+      const assignedLeaseScope: Prisma.TenantWhereInput = {
         leases: {
           some: {
             unit: {
@@ -37,6 +37,17 @@ export class TenantsService {
             },
           },
         },
+      };
+      if (!companyId) {
+        return assignedLeaseScope;
+      }
+      return {
+        OR: [
+          assignedLeaseScope,
+          {
+            AND: [{ companyId }, { leases: { none: {} } }],
+          },
+        ],
       };
     }
     if (ownerId) {
