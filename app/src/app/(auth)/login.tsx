@@ -43,7 +43,9 @@ export interface RoleOption {
   badgeBg: string;
 }
 
-const IS_DEV_DEMO = typeof __DEV__ !== 'undefined' && __DEV__;
+const IS_DEV_DEMO =
+  (typeof __DEV__ !== 'undefined' && __DEV__) ||
+  process.env.EXPO_PUBLIC_SHOW_DEMO_LOGIN === 'true';
 
 export const DEMO_ROLES: RoleOption[] = IS_DEV_DEMO
   ? [

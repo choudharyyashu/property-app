@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { roleStore, useAppLanguage } from '@/store/roleStore';
 import { drawerStore } from '@/store/drawerStore';
 import { apiFetch, downloadBackendFile } from '@/config/api';
@@ -745,11 +745,14 @@ export function OwnerPortalContent({
     })();
   }, []);
 
-  useEffect(() => {
-    if (initialMenu) {
-      roleStore.setOwnerMenu(initialMenu);
-    }
-  }, [initialMenu]);
+  useFocusEffect(
+    useCallback(() => {
+      if (initialMenu) {
+        setActiveMenuState(initialMenu);
+        roleStore.setOwnerMenu(initialMenu);
+      }
+    }, [initialMenu])
+  );
 
   useEffect(() => {
     return roleStore.subscribeOwnerMenu((newMenu) => {

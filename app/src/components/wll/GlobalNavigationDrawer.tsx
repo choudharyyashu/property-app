@@ -114,6 +114,7 @@ export function GlobalNavigationDrawer() {
       // The owner properties screen has no Units/Drafts views, so owners get a direct link.
       hasChevron: role !== 'owner',
       action: () => {
+        if (role === 'owner') roleStore.setOwnerMenu('properties');
         router.replace('/(tabs)/properties' as any);
       },
       subItems: role === 'owner' ? undefined : [

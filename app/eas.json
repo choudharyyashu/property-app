@@ -14,7 +14,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://property-app-backend-yashwant-production.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://property-app-backend-yashwant-production.up.railway.app",
+        "EXPO_PUBLIC_SHOW_DEMO_LOGIN": "true"
       }
     },
     "production": {
@@ -22,7 +23,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://property-app-backend-yashwant-production.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://property-app-backend-yashwant-production.up.railway.app",
+        "EXPO_PUBLIC_SHOW_DEMO_LOGIN": "false"
       }
     }
   },
